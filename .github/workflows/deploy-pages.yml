@@ -47,6 +47,14 @@ jobs:
       - name: Build site
         run: npm run build
 
+      - name: Include runtime app bundle
+        run: |
+          if [ ! -f app.js ]; then
+            echo "app.js was not found at repository root."
+            exit 1
+          fi
+          cp app.js dist/app.js
+
       - name: Configure Pages
         uses: actions/configure-pages@v5
 
