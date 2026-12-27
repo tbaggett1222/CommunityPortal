@@ -64,6 +64,10 @@
           const normalizedBase = normalizeBasePath()
           const firstSegment = path.split('/').filter(Boolean)[0] || ''
           const cacheBuster = `cb=${Date.now()}`
+          const remoteFallbacks = [
+            `https://cdn.jsdelivr.net/gh/tbaggett1222/CommunityPortal@main/app.js?${cacheBuster}`,
+            `https://raw.githubusercontent.com/tbaggett1222/CommunityPortal/main/app.js?${cacheBuster}`,
+          ]
           const urls = [
             `${normalizedBase}app.js?${cacheBuster}`,
             `${normalizedBase}app.js`,
@@ -71,6 +75,7 @@
             `./app.js?${cacheBuster}`,
             'app.js',
             `app.js?${cacheBuster}`,
+            ...remoteFallbacks,
           ]
           if (firstSegment) {
             urls.unshift(`/${firstSegment}/app.js?${cacheBuster}`, `/${firstSegment}/app.js`)
