@@ -939,6 +939,10 @@ function HomePage({
     <>
       <section className="card">
         <h3>One-community status snapshot</h3>
+        <p className="helper-text">
+          This portal is a reusable HOA board template for posting governing documents, collecting resident feedback,
+          tracking covenant-related votes, and keeping board-to-resident communication organized in one place.
+        </p>
         <div className="stat-grid">
           <StatCard label="Total lots" value={totalLots} />
           <StatCard label="Lots with recorded votes" value={votedLots} />
