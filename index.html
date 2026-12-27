@@ -59,24 +59,56 @@
           return `${path}/`
         }
 
-        const base = normalizeBasePath()
-        const scriptCandidates = Array.from(new Set([`${base}app.js`, './app.js', 'app.js']))
-        let candidateIndex = 0
-        const loadNextScript = () => {
-          if (candidateIndex >= scriptCandidates.length) {
-            showFallback(
-              'CommunityPortal script failed to load.',
-              'A required JavaScript bundle could not be loaded by the browser.',
-            )
-            return
+        const buildBundleCandidates = () => {
+          const path = window.location.pathname || '/'
+          const normalizedBase = normalizeBasePath()
+          const firstSegment = path.split('/').filter(Boolean)[0] || ''
+          const cacheBuster = `cb=${Date.now()}`
+          const urls = [
+            `${normalizedBase}app.js?${cacheBuster}`,
+            `${normalizedBase}app.js`,
+            './app.js',
+            `./app.js?${cacheBuster}`,
+            'app.js',
+            `app.js?${cacheBuster}`,
+          ]
+          if (firstSegment) {
+            urls.unshift(`/${firstSegment}/app.js?${cacheBuster}`, `/${firstSegment}/app.js`)
           }
-          const script = document.createElement('script')
-          script.src = scriptCandidates[candidateIndex]
-          candidateIndex += 1
-          script.onerror = loadNextScript
-          document.body.appendChild(script)
+          return Array.from(new Set(urls))
         }
-        loadNextScript()
+
+        const scriptCandidates = buildBundleCandidates()
+
+        const loadBundle = async () => {
+          const failures = []
+          for (const url of scriptCandidates) {
+            try {
+              const response = await fetch(url, { cache: 'no-store' })
+              if (!response.ok) {
+                failures.push(`${url} -> HTTP ${response.status}`)
+                continue
+              }
+              const code = await response.text()
+              if (!code || code.trim().length === 0) {
+                failures.push(`${url} -> empty response`)
+                continue
+              }
+              const script = document.createElement('script')
+              script.text = `${code}\n//# sourceURL=${url}`
+              document.body.appendChild(script)
+              return
+            } catch (error) {
+              failures.push(`${url} -> ${error && error.message ? error.message : 'fetch failed'}`)
+            }
+          }
+          showFallback(
+            'CommunityPortal script failed to load.',
+            `A required JavaScript bundle could not be loaded by the browser.\nTried:\n${failures.join('\n')}`,
+          )
+        }
+
+        loadBundle()
 
         setTimeout(() => {
           showFallback(
