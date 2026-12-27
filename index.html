@@ -48,16 +48,35 @@
           `
         }
 
-        const path = window.location.pathname || '/'
-        const base = path.endsWith('/') ? path : path.replace(/[^/]*$/, '/')
-        const script = document.createElement('script')
-        script.src = `${base}app.js`
-        script.onerror = () =>
-          showFallback(
-            'CommunityPortal script failed to load.',
-            'A required JavaScript bundle could not be loaded by the browser.',
-          )
-        document.body.appendChild(script)
+        const normalizeBasePath = () => {
+          const path = window.location.pathname || '/'
+          if (path.endsWith('/')) return path
+          const slashIndex = path.lastIndexOf('/')
+          const lastSegment = path.slice(slashIndex + 1)
+          if (lastSegment.includes('.')) {
+            return slashIndex >= 0 ? path.slice(0, slashIndex + 1) : '/'
+          }
+          return `${path}/`
+        }
+
+        const base = normalizeBasePath()
+        const scriptCandidates = Array.from(new Set([`${base}app.js`, './app.js', 'app.js']))
+        let candidateIndex = 0
+        const loadNextScript = () => {
+          if (candidateIndex >= scriptCandidates.length) {
+            showFallback(
+              'CommunityPortal script failed to load.',
+              'A required JavaScript bundle could not be loaded by the browser.',
+            )
+            return
+          }
+          const script = document.createElement('script')
+          script.src = scriptCandidates[candidateIndex]
+          candidateIndex += 1
+          script.onerror = loadNextScript
+          document.body.appendChild(script)
+        }
+        loadNextScript()
 
         setTimeout(() => {
           showFallback(
