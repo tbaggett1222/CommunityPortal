@@ -1660,7 +1660,7 @@ function HomePage({ votes, stats, totalLots, votesNeeded }) {
         <div style={{ position:"absolute", right:0, bottom:0, opacity:0.12 }}>
           <svg width="300" height="100" viewBox="0 0 300 100"><polyline points="0,100 60,20 100,55 160,5 220,40 280,15 300,25 300,100" fill={C.white}/></svg>
         </div>
-        <div style={{ fontFamily:"Georgia,serif", fontSize:13, color:C.stone, textTransform:"uppercase", letterSpacing:"0.1em", marginBottom:6 }}>Community HOA Residential Association</div>
+        <div style={{ fontFamily:"Georgia,serif", fontSize:13, color:C.stone, textTransform:"uppercase", letterSpacing:"0.1em", marginBottom:6 }}>Community Governance Working Group</div>
         <h1 style={{ fontFamily:"Georgia,serif", fontSize:28, margin:"0 0 8px", lineHeight:1.2 }}>One Community, One Covenant</h1>
         <p style={{ fontSize:14, color:"rgba(255,255,255,0.8)", maxWidth:560, margin:"0 0 20px", lineHeight:1.6 }}>A community-led effort to adopt a single, legally valid set of CC&Rs binding all {totalLots} lots — transparently, fairly, and permanently.</p>
         <div style={{ display:"flex", gap:12, flexWrap:"wrap" }}>
@@ -1768,7 +1768,7 @@ function HomePage({ votes, stats, totalLots, votesNeeded }) {
 
 // ── DOCUMENTS PAGE ───────────────────────────────────────────────────────────
 const DEFAULT_COVENANT_DOCS = [
-    { id:"2008", year:2008, title:"Master Declaration of CC&Rs", preparer:"Clear Creek Properties LLC · Balch & Bingham LLP", filed:"May 28, 2008", ref:"Deed Book 1479, Page 194 — County Records", status:"original", statusLabel:"Original", sections:[
+    { id:"2008", year:2008, title:"Master Declaration of CC&Rs", preparer:"Original Declarant Record · Counsel of Record", filed:"May 28, 2008", ref:"County record reference — archival filing", status:"original", statusLabel:"Original", sections:[
       { heading:"Amendment threshold", text:"Section 14.2(c): 67% of total Class A votes in the Association. By-Laws set a quorum of 10% for meetings. This is the foundational threshold against which all subsequent amendment attempts must be measured." },
       { heading:"Leasing (Section 10.4)", text:"Lots may be leased for residential purposes only. All leases shall be in writing and for a term of at least one (1) year. No hardship system — leasing was broadly permitted with a 1-year minimum. This is the original standard the working group proposes to restore." },
       { heading:"Short-term rentals", text:"Silent on Short-Term Rentals (STRs) by name — Airbnb/VRBO didn't exist in 2008. However, the 1-year minimum lease requirement in Section 10.4 effectively prohibited rentals shorter than 12 months from day one. Our attorney has confirmed this." },
@@ -1787,7 +1787,7 @@ const DEFAULT_COVENANT_DOCS = [
       { heading:"Georgia POA Act", text:"Not addressed — neither opts in nor opts out. This creates further ambiguity about which statutory protections apply to Phase II lot owners." },
       { heading:"Duration", text:"Runs until January 1, 2040, then auto-renews in 10-year increments. A future expiration date — unlike the 2008 and 2021 documents, which are perpetual." },
     ]},
-    { id:"2021", year:2021, title:"Consolidated, Amended and Restated Declaration", preparer:"Community HOA Residential Association, Inc. · Counsel of Record", filed:"December 3, 2021", ref:"Deed Book 02453 — County Records", status:"disputed", statusLabel:"Disputed — consent form only", sections:[
+    { id:"2021", year:2021, title:"Consolidated, Amended and Restated Declaration", preparer:"Community Association Record · Counsel of Record", filed:"December 3, 2021", ref:"County record reference — consolidated filing", status:"disputed", statusLabel:"Disputed — consent form only", sections:[
       { heading:"Adoption method — the legitimacy issue", text:"The 2021 document was adopted through individual owner consent forms, not a community-wide vote meeting the 67% threshold required by the 2008 and 2014 documents. Only lots whose owners signed consent forms are bound by it. Non-signers remain under their prior declaration. This patchwork is the core legal problem." },
       { heading:"Amendment threshold", text:"2/3 of ALL 200 lot owners (134 votes), regardless of meeting attendance. The most rigorous standard of the three — and the standard the working group proposes to adopt for the unified CC&R, because it prevents a low-turnout meeting from permanently changing everyone's property rights." },
       { heading:"Short-term rentals (Section 8.6)", text:"Absolute prohibition. 'Under no circumstances shall a Unit be leased, rented or used for short-term transient or hotel purposes or rented through short-term internet rental services, including, without limitation, VRBO, Airbnb, HomeAway, or such other similar rental services.' However, this ban only binds consent-form signers." },
