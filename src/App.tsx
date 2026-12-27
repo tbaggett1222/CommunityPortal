@@ -128,7 +128,8 @@ const ADMIN_ALLOWED_USERS = [
   "HOA Admin",
 ];
 const ADMIN_ALLOWED_ALIASES = [
-  // Add explicit admin name variants here when needed.
+  // Common bootstrap alias so first-time setup can use a simple admin name.
+  "Admin",
 ];
 const ADMIN_ACCESS_ENTRIES = [...ADMIN_ALLOWED_USERS, ...ADMIN_ALLOWED_ALIASES];
 const ADMIN_GRADE_OPTIONS = [
@@ -1523,7 +1524,7 @@ function LoginScreen({ onLogin, adminAccessEntries, onRequestReset }) {
         </div>
         <div style={S.alert("info")}>
           Enter your lot number(s), name, and password to access the portal. Primary voter logins lock voting rights by lot to the registered primary voter identity, preventing duplicate voting from alternate IDs.
-          Approved admin names receive admin access automatically.
+          Approved admin names receive admin access automatically (default bootstrap names: HOA Admin or Admin).
         </div>
         {err && <div style={S.alert("danger")}>{err}</div>}
         <form onSubmit={handle}>
