@@ -214,6 +214,18 @@ const COMPARISON_ROWS = [
   },
 ]
 
+function displayNameForUser(user: Pick<PortalUser, 'isAdmin'>) {
+  return user.isAdmin ? 'Board Admin' : 'Resident'
+}
+
+function displayNameForLot(lot: string) {
+  return String(lot || '')
+    .trim()
+    .toUpperCase() === 'ADMIN'
+    ? 'Board Admin'
+    : 'Resident'
+}
+
 function createId(prefix: string) {
   if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
     return `${prefix}-${crypto.randomUUID()}`
@@ -255,7 +267,7 @@ function normalizeLotLabel(value: string) {
 
 function isAdminName(name: string) {
   const normalized = name.trim().toLowerCase()
-  return ADMIN_ALLOWED_USERS.some((entry) => entry.toLowerCase() === normalized)
+  return normalized === 'admin' || ADMIN_ALLOWED_USERS.some((entry) => entry.toLowerCase() === normalized)
 }
 
 function buildLotLabels(totalLots: number) {
@@ -340,12 +352,35 @@ function sanitizeComment(value: unknown): CommunityComment | null {
   return {
     id: row.id,
     lot: row.lot,
-    name: row.name,
+    name: displayNameForLot(row.lot),
     topic: row.topic === 'acc' || row.topic === 'process' || row.topic === 'str' ? row.topic : 'general',
     stance: row.stance === 'oppose' || row.stance === 'support' ? row.stance : 'neutral',
     concern: row.concern,
     message: row.message,
     ts: row.ts,
+  }
+}
+
+function sanitizeStoredUser(value: unknown): PortalUser | null {
+  if (!value || typeof value !== 'object') return null
+  const row = value as Partial<PortalUser>
+  if (
+    typeof row.lot !== 'string' ||
+    !Array.isArray(row.lots) ||
+    typeof row.isAdmin !== 'boolean' ||
+    typeof row.accessRole !== 'string'
+  ) {
+    return null
+  }
+  const safeLots = row.lots.filter((lot): lot is string => typeof lot === 'string' && lot.trim().length > 0)
+  if (safeLots.length === 0) return null
+  return {
+    name: displayNameForUser({ isAdmin: row.isAdmin }),
+    lot: row.lot,
+    lots: safeLots,
+    isAdmin: row.isAdmin,
+    accessRole: row.accessRole === 'commentOnly' ? 'commentOnly' : 'primary',
+    loginSecret: typeof row.loginSecret === 'string' ? row.loginSecret : '',
   }
 }
 
@@ -395,7 +430,7 @@ async function requestApiJson<T>(baseUrl: string, path: string, init?: RequestIn
 }
 
 function App() {
-  const [user, setUser] = useState<PortalUser | null>(() => readStored<PortalUser | null>(STORAGE_KEYS.user, null))
+  const [user, setUser] = useState<PortalUser | null>(() => sanitizeStoredUser(readStored(STORAGE_KEYS.user, null)))
   const [page, setPage] = useState<PageId>('home')
   const [mobileNavOpen, setMobileNavOpen] = useState(false)
   const [viewportWidth, setViewportWidth] = useState<number>(() =>
@@ -405,15 +440,27 @@ function App() {
   const [voteLedger, setVoteLedger] = useState<Record<string, VoteChoice>>(() =>
     readStored<Record<string, VoteChoice>>(STORAGE_KEYS.voteLedger, {}),
   )
-  const [announcements, setAnnouncements] = useState<Announcement[]>(() =>
-    readStored<Announcement[]>(STORAGE_KEYS.announcements, DEFAULT_ANNOUNCEMENTS),
-  )
-  const [documents, setDocuments] = useState<PortalDocument[]>(() =>
-    readStored<PortalDocument[]>(STORAGE_KEYS.documents, DEFAULT_DOCUMENTS),
-  )
-  const [comments, setComments] = useState<CommunityComment[]>(() =>
-    readStored<CommunityComment[]>(STORAGE_KEYS.comments, DEFAULT_COMMENTS),
-  )
+  const [announcements, setAnnouncements] = useState<Announcement[]>(() => {
+    const stored = readStored<unknown>(STORAGE_KEYS.announcements, DEFAULT_ANNOUNCEMENTS)
+    const rows = Array.isArray(stored)
+      ? stored.map(sanitizeAnnouncement).filter((row): row is Announcement => Boolean(row))
+      : []
+    return rows.length > 0 ? dedupeById(rows) : DEFAULT_ANNOUNCEMENTS
+  })
+  const [documents, setDocuments] = useState<PortalDocument[]>(() => {
+    const stored = readStored<unknown>(STORAGE_KEYS.documents, DEFAULT_DOCUMENTS)
+    const rows = Array.isArray(stored)
+      ? stored.map(sanitizeDocument).filter((row): row is PortalDocument => Boolean(row))
+      : []
+    return rows.length > 0 ? dedupeById(rows) : DEFAULT_DOCUMENTS
+  })
+  const [comments, setComments] = useState<CommunityComment[]>(() => {
+    const stored = readStored<unknown>(STORAGE_KEYS.comments, DEFAULT_COMMENTS)
+    const rows = Array.isArray(stored)
+      ? stored.map(sanitizeComment).filter((row): row is CommunityComment => Boolean(row))
+      : []
+    return rows.length > 0 ? dedupeById(rows) : DEFAULT_COMMENTS
+  })
 
   const [apiBaseUrl, setApiBaseUrl] = useState(() => readStored<string>(STORAGE_KEYS.apiBaseUrl, ''))
   const [syncMode, setSyncMode] = useState<SyncMode>('merge')
@@ -555,7 +602,7 @@ function App() {
     const next: CommunityComment = {
       id: createId('comment'),
       lot: user.lot,
-      name: user.name,
+      name: displayNameForUser(user),
       topic: payload.topic,
       stance: payload.stance,
       concern: payload.concern,
@@ -661,7 +708,7 @@ function App() {
         </div>
         <div className="portal-user">
           <p>
-            <strong>{user.name}</strong>
+            <strong>{displayNameForUser(user)}</strong>
           </p>
           <p>{user.lot}</p>
           <span className={`badge ${user.isAdmin ? 'admin' : 'resident'}`}>
@@ -813,7 +860,7 @@ function LoginScreen({ onLogin }: { onLogin: (user: PortalUser) => void }) {
     const nextUser: PortalUser = {
       lot: parsedLots.length === 1 ? parsedLots[0] : parsedLots.join(', '),
       lots: parsedLots,
-      name: trimmedName,
+      name: hasAdminAccess ? 'Board Admin' : 'Resident',
       accessRole: hasAdminAccess ? 'primary' : accessRole,
       isAdmin: hasAdminAccess,
       loginSecret: pw.trim(),
@@ -1109,7 +1156,7 @@ function ProfilePage({ user, voteLedger }: { user: PortalUser; voteLedger: Recor
     <section className="card">
       <h3>Resident profile</h3>
       <p>
-        <strong>Name:</strong> {user.name}
+        <strong>Name:</strong> {displayNameForUser(user)}
       </p>
       <p>
         <strong>Lot(s):</strong> {user.lots.join(', ')}
@@ -1194,7 +1241,7 @@ function CommentsPage({
         <article className="card" key={comment.id}>
           <div className="row-between">
             <h3>
-              {comment.lot} · {comment.name}
+              {comment.lot} · {displayNameForLot(comment.lot)}
             </h3>
             <span className="pill soft">{comment.ts}</span>
           </div>
