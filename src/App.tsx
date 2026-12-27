@@ -9,16 +9,16 @@ const MAX_TOTAL_LOTS = 500
 const MIN_TOTAL_LOTS = 1
 const BACKUP_TYPE = 'communityportal-sync-backup'
 const BACKUP_VERSION = 1
-const ADMIN_ALLOWED_USERS = ['Tracy Baggett']
+const ADMIN_ALLOWED_USERS = ['HOA Admin']
 
 const STORAGE_KEYS = {
-  user: 'fw_user',
-  announcements: 'fw_announcements',
-  documents: 'fw_documents',
-  comments: 'fw_comments',
-  voteLedger: 'fw_vote_ledger',
-  totalLots: 'fw_total_lots',
-  apiBaseUrl: 'fw_db_api_base_url',
+  user: 'cp_user',
+  announcements: 'cp_announcements',
+  documents: 'cp_documents',
+  comments: 'cp_comments',
+  voteLedger: 'cp_vote_ledger',
+  totalLots: 'cp_total_lots',
+  apiBaseUrl: 'cp_db_api_base_url',
 }
 
 type AccessRole = 'primary' | 'commentOnly'
@@ -180,8 +180,8 @@ const DEFAULT_DOCUMENTS: PortalDocument[] = [
 const DEFAULT_COMMENTS: CommunityComment[] = [
   {
     id: 'comment-1',
-    lot: 'Lot 36',
-    name: 'Community Member',
+    lot: 'Lot 1',
+    name: 'Resident',
     topic: 'str',
     stance: 'support',
     concern: 'Traffic and parking pressure',
@@ -656,7 +656,7 @@ function App() {
       <aside className={`portal-sidebar ${isMobile ? 'mobile' : ''} ${mobileNavOpen ? 'open' : ''}`}>
         <div className="portal-brand">
           <p className="brand-kicker">CommunityPortal</p>
-          <h1>Falling Waters</h1>
+          <h1>Community HOA</h1>
           <p>Covenant Unification Framework</p>
         </div>
         <div className="portal-user">
@@ -826,9 +826,9 @@ function LoginScreen({ onLogin }: { onLogin: (user: PortalUser) => void }) {
     <div className="login-screen">
       <section className="login-card">
         <p className="eyebrow">CommunityPortal</p>
-        <h1>Falling Waters Covenant Portal</h1>
+        <h1>Community Covenant Portal</h1>
         <p className="muted">
-          This framework mirrors the Community Covenant Platform layout, role model, and section architecture.
+          This template provides a reusable HOA layout, role model, and governance section architecture.
         </p>
         {error && <Alert type="warn">{error}</Alert>}
         <form className="form-stack" onSubmit={handleSubmit}>
@@ -836,7 +836,7 @@ function LoginScreen({ onLogin }: { onLogin: (user: PortalUser) => void }) {
             <span>Lot number(s)</span>
             <input
               onChange={(event) => setLot(event.target.value)}
-              placeholder="e.g. Lot 36, Lot 37"
+              placeholder="e.g. Lot 1, Lot 2"
               type="text"
               value={lot}
             />
