@@ -21505,6 +21505,7 @@ var FallingWatersPortal = (() => {
   var BACKUP_HEALTH_THRESHOLD_KEY = "cp_backup_health_threshold_days";
   var DB_API_BASE_URL_KEY = "cp_db_api_base_url";
   var LAST_DB_SYNC_AT_KEY = "cp_last_db_sync_at";
+  var COVENANT_ANALYSIS_KEY = "cp_covenant_analysis";
   var PRIMARY_VOTER_TRANSFER_AUDIT_KEY = "cp_primary_voter_transfer_audit";
   var ADMIN_TWO_FACTOR_REGISTRY_KEY = "cp_admin_two_factor_registry";
   var DEFAULT_DB_API_BASE_URL = "";
@@ -22369,6 +22370,164 @@ var FallingWatersPortal = (() => {
     points.push(`Comparison scope: automatic scan evaluated this upload against ${existingDocsCount} covenant record(s) currently stored in the portal.`);
     return points;
   };
+  var safeDocAnalysisText = (doc) => [
+    doc?.title || "",
+    doc?.year || "",
+    doc?.notes || "",
+    Array.isArray(doc?.autoCompareSummary) ? doc.autoCompareSummary.join(" ") : "",
+    Array.isArray(doc?.sections) ? doc.sections.join(" ") : ""
+  ].join(" ").toLowerCase();
+  var analysisDocLabel = (doc) => {
+    const title = String(doc?.title || "Uploaded document").trim();
+    const year = normalizedDocYear(doc);
+    if (year && !title.includes(year)) return `${year} \u2014 ${title}`;
+    return title;
+  };
+  var describeStrPolicy = (text) => {
+    if (/(prohibit|ban|not\s+allowed|forbidden).{0,30}(short[\s-]?term|airbnb|vrbo|transient)|(short[\s-]?term|airbnb|vrbo|transient).{0,30}(prohibit|ban|not\s+allowed|forbidden)/.test(text)) {
+      return "Prohibited / explicitly banned";
+    }
+    if (/(7[\s-]?night|30[\s-]?day|min(imum)?\s+stay|permit required|license)/.test(text)) {
+      return "Permitted with minimum-stay or permit rules";
+    }
+    if (/(short[\s-]?term|airbnb|vrbo|transient)/.test(text)) {
+      return "Mentioned but policy direction is ambiguous";
+    }
+    return "Not specified in extracted text";
+  };
+  var detectOneValue = (text, tests, fallback) => {
+    for (const entry of tests) {
+      if (entry.regex.test(text)) return entry.value;
+    }
+    return fallback;
+  };
+  var buildDocSignalRecord = (doc) => {
+    const text = safeDocAnalysisText(doc);
+    const idMatch = String(doc?.id || "").match(/^upload_(\d+)$/);
+    const uploadedAtMs = Date.parse(String(doc?.uploadedAt || ""));
+    const docOrder = Number.isFinite(uploadedAtMs) ? uploadedAtMs : idMatch ? Number(idMatch[1]) : 0;
+    const amendmentThreshold = detectOneValue(text, [
+      { regex: /(100%|unanimous|all\s+owners)/, value: "100% / unanimous" },
+      { regex: /(3\/4|75%|three[\s-]?quarters)/, value: "75% (3/4)" },
+      { regex: /(2\/3|67%|sixty[\s-]?seven|two[\s-]?thirds)/, value: "67% (2/3)" },
+      { regex: /(majority|50%)/, value: "Simple majority" }
+    ], "Not specified in extracted text");
+    const quorumRule = detectOneValue(text, [
+      { regex: /(51%|more than half|majority).*quorum|quorum.*(51%|more than half|majority)/, value: "Majority quorum" },
+      { regex: /(30%|one[\s-]?third|33%|thirty)/, value: "Around one-third quorum" },
+      { regex: /(10%|15%|20%|25%)/, value: "Low quorum threshold" },
+      { regex: /quorum/, value: "Quorum referenced (threshold not clear)" }
+    ], "Not specified in extracted text");
+    const poaAct = /(o\.?c\.?g\.?a\.?\s*§?\s*44-3-220|poa act|property owners.? association act)/.test(text) ? "Referenced" : "Not referenced";
+    const assessmentCap = detectOneValue(text, [
+      { regex: /(5%)/, value: "5% annual cap language detected" },
+      { regex: /(10%)/, value: "10% annual cap language detected" },
+      { regex: /(15%)/, value: "15% annual cap language detected" },
+      { regex: /(assessment cap|dues cap|max(imum)? annual increase)/, value: "Cap language detected (exact percentage unclear)" }
+    ], "No explicit annual cap detected");
+    const dispute = /(mediation|arbitration|dispute resolution)/.test(text) ? "Mediation / dispute language detected" : "No clear mediation-first language detected";
+    const minHomeSize = detectOneValue(text, [
+      { regex: /(2,?500|2500)\s*(sq|square)/, value: "Approx. 2,500 sq ft minimum detected" },
+      { regex: /(2,?200|2200)\s*(sq|square)/, value: "Approx. 2,200 sq ft minimum detected" },
+      { regex: /(2,?000|2000)\s*(sq|square)/, value: "Approx. 2,000 sq ft minimum detected" },
+      { regex: /(minimum home size|minimum heated|sq\.?\s*ft)/, value: "Minimum home size language detected (exact size unclear)" }
+    ], "Not specified in extracted text");
+    return {
+      id: String(doc?.id || ""),
+      label: analysisDocLabel(doc),
+      order: docOrder,
+      strPolicy: describeStrPolicy(text),
+      amendmentThreshold,
+      quorumRule,
+      poaAct,
+      assessmentCap,
+      dispute,
+      minHomeSize
+    };
+  };
+  var computeTopicRisk = (topic, values) => {
+    const normalized = (Array.isArray(values) ? values : []).map((value) => String(value || "")).filter(Boolean);
+    const specified = normalized.filter((value) => !/not specified|no explicit|not referenced/i.test(value));
+    const distinct = new Set(specified.map((value) => value.toLowerCase()));
+    const missingCount = normalized.length - specified.length;
+    if (specified.length === 0) {
+      return {
+        level: "critical",
+        reason: "No clear language was detected across uploaded documents."
+      };
+    }
+    if (distinct.size >= 2) {
+      return {
+        level: "high",
+        reason: "Documents do not align on this rule, which may create interpretation disputes."
+      };
+    }
+    if (missingCount > 0) {
+      return {
+        level: "medium",
+        reason: "At least one record is missing this clause, reducing consistency across lots."
+      };
+    }
+    if (topic === "Short-term rental policy" && /ambiguous/i.test(specified[0] || "")) {
+      return {
+        level: "high",
+        reason: "STR policy is mentioned but the enforceable posture is unclear."
+      };
+    }
+    return {
+      level: "low",
+      reason: "Language appears consistent across uploaded records."
+    };
+  };
+  var recommendationForTopic = (topic) => {
+    if (topic === "Short-term rental policy") return "Adopt one enforceable STR standard (ban or permit-with-rules) and cross-reference penalties.";
+    if (topic === "Amendment threshold") return "Publish a single amendment threshold and voting procedure in one controlling article.";
+    if (topic === "Quorum requirement") return "Set one quorum floor and fallback meeting process to avoid challenge risk.";
+    if (topic === "POA Act / statutory authority") return "Reference governing statute sections directly and align board authority language.";
+    if (topic === "Assessment cap controls") return "Define a clear annual dues increase cap and emergency exception process.";
+    if (topic === "Dispute resolution path") return "Use a mediation-first sequence before litigation, with timelines and notice rules.";
+    return "Standardize this clause in a single board-approved covenant summary before the next vote cycle.";
+  };
+  var buildCovenantAnalysis = (docs) => {
+    const sourceDocs = sortCovenantDocsForDisplay(Array.isArray(docs) ? docs : []);
+    const signals = sourceDocs.map((doc) => buildDocSignalRecord(doc));
+    const topicRows = [
+      { topic: "Short-term rental policy", key: "strPolicy" },
+      { topic: "Amendment threshold", key: "amendmentThreshold" },
+      { topic: "Quorum requirement", key: "quorumRule" },
+      { topic: "POA Act / statutory authority", key: "poaAct" },
+      { topic: "Assessment cap controls", key: "assessmentCap" },
+      { topic: "Dispute resolution path", key: "dispute" },
+      { topic: "Minimum home size signal", key: "minHomeSize" }
+    ];
+    const rows = topicRows.map((entry) => {
+      const values = signals.map((signal) => signal[entry.key] || "Not specified in extracted text");
+      const risk = computeTopicRisk(entry.topic, values);
+      return {
+        topic: entry.topic,
+        values,
+        risk: risk.level,
+        riskReason: risk.reason,
+        recommendation: recommendationForTopic(entry.topic)
+      };
+    });
+    const riskCards = rows.filter((row) => row.risk === "critical" || row.risk === "high" || row.risk === "medium").map((row) => ({
+      title: row.topic,
+      risk: row.risk,
+      impact: row.riskReason,
+      action: row.recommendation
+    }));
+    const riskLevelRank = { critical: 3, high: 2, medium: 1, low: 0 };
+    const overallLevel = rows.reduce((top, row) => riskLevelRank[row.risk] > riskLevelRank[top] ? row.risk : top, "low");
+    return {
+      generatedAt: (/* @__PURE__ */ new Date()).toISOString(),
+      sourceDocCount: signals.length,
+      columns: signals.map((signal, index) => ({ id: signal.id || `doc_${index + 1}`, label: signal.label || "Uploaded document" })),
+      rows,
+      risks: riskCards,
+      overallLevel
+    };
+  };
   var CANONICAL_DOC_IDS = /* @__PURE__ */ new Set(["2008", "2014", "2021"]);
   var CANONICAL_DECLARATION_YEARS = /* @__PURE__ */ new Set(["2008", "2014", "2021"]);
   var normalizedDocYear = (doc) => {
@@ -22784,7 +22943,7 @@ var FallingWatersPortal = (() => {
       )
     ));
   }
-  function AdminDocumentsPage({ user, docs, onAddDocument, onDeleteDocument, onConsolidateDocuments }) {
+  function AdminDocumentsPage({ user, docs, onAddDocument, onDeleteDocument, onConsolidateDocuments, onRunAnalysis, covenantAnalysis }) {
     const [year, setYear] = (0, import_react.useState)("");
     const [title, setTitle] = (0, import_react.useState)("");
     const [preparer, setPreparer] = (0, import_react.useState)("");
@@ -22798,6 +22957,7 @@ var FallingWatersPortal = (() => {
     const [error, setError] = (0, import_react.useState)("");
     const [success, setSuccess] = (0, import_react.useState)("");
     const uploadedDocs = docs.filter((d) => d.source === "uploaded");
+    const lastAnalysisRunAt = covenantAnalysis?.generatedAt ? formatIsoDateTime(covenantAnalysis.generatedAt) : "";
     const resetForm = () => {
       setYear("");
       setTitle("");
@@ -22818,6 +22978,16 @@ var FallingWatersPortal = (() => {
         return;
       }
       setSuccess(result?.message || "Duplicate entries consolidated.");
+    };
+    const runAnalysis = () => {
+      setError("");
+      setSuccess("");
+      const result = onRunAnalysis?.();
+      if (result?.error) {
+        setError(result.error);
+        return;
+      }
+      setSuccess(result?.message || "Cross-document analysis completed.");
     };
     const saveDocument = async (e) => {
       e.preventDefault();
@@ -22932,7 +23102,15 @@ var FallingWatersPortal = (() => {
         onClick: runConsolidation
       },
       "Consolidate duplicate entries"
-    ), uploadedDocs.length === 0 && /* @__PURE__ */ import_react.default.createElement("div", { style: { fontSize: 12, color: C.muted, lineHeight: 1.6 } }, "No uploads yet. Use the form to add existing covenants and make them available to owners."), uploadedDocs.map((doc) => /* @__PURE__ */ import_react.default.createElement("div", { key: doc.id, style: { border: `1px solid ${C.border}`, borderRadius: 8, padding: "10px 12px", marginBottom: 10 } }, /* @__PURE__ */ import_react.default.createElement("div", { style: { fontWeight: 700, fontSize: 13, color: C.forest } }, doc.title), /* @__PURE__ */ import_react.default.createElement("div", { style: { fontSize: 11, color: C.muted, marginTop: 4 } }, doc.year, " \xB7 ", doc.fileName || (doc.externalUrl ? "External link only" : "No attachment"), " \xB7 ", doc.uploadedAt || "Unknown"), !doc.fileDataUrl && doc.attachmentNotice && /* @__PURE__ */ import_react.default.createElement("div", { style: { fontSize: 11, color: C.amber, marginTop: 6 } }, doc.attachmentNotice), /* @__PURE__ */ import_react.default.createElement(
+    ), /* @__PURE__ */ import_react.default.createElement(
+      "button",
+      {
+        style: { ...S.btn("primary"), marginBottom: 10, marginLeft: 8, padding: "7px 12px", fontSize: 12 },
+        onClick: runAnalysis,
+        disabled: docs.length === 0
+      },
+      "Run cross-document analysis"
+    ), lastAnalysisRunAt && /* @__PURE__ */ import_react.default.createElement("div", { style: { fontSize: 11, color: C.muted, marginBottom: 10 } }, "Last analysis run: ", lastAnalysisRunAt, " across ", covenantAnalysis?.sourceDocCount || docs.length, " document(s)."), uploadedDocs.length === 0 && /* @__PURE__ */ import_react.default.createElement("div", { style: { fontSize: 12, color: C.muted, lineHeight: 1.6 } }, "No uploads yet. Use the form to add existing covenants and make them available to owners."), uploadedDocs.map((doc) => /* @__PURE__ */ import_react.default.createElement("div", { key: doc.id, style: { border: `1px solid ${C.border}`, borderRadius: 8, padding: "10px 12px", marginBottom: 10 } }, /* @__PURE__ */ import_react.default.createElement("div", { style: { fontWeight: 700, fontSize: 13, color: C.forest } }, doc.title), /* @__PURE__ */ import_react.default.createElement("div", { style: { fontSize: 11, color: C.muted, marginTop: 4 } }, doc.year, " \xB7 ", doc.fileName || (doc.externalUrl ? "External link only" : "No attachment"), " \xB7 ", doc.uploadedAt || "Unknown"), !doc.fileDataUrl && doc.attachmentNotice && /* @__PURE__ */ import_react.default.createElement("div", { style: { fontSize: 11, color: C.amber, marginTop: 6 } }, doc.attachmentNotice), /* @__PURE__ */ import_react.default.createElement(
       "button",
       {
         style: { ...S.btn("outline"), marginTop: 8, padding: "6px 10px", fontSize: 12 },
@@ -22941,28 +23119,40 @@ var FallingWatersPortal = (() => {
       "Remove upload"
     ))))));
   }
-  function ComparisonPage() {
-    const rows = [
-      { topic: "Amendment vote", c2008: "67% of all Class A votes; 10% quorum", c2014: "67% of members voting; 50% quorum required", c2021: "2/3 of ALL 200 lots regardless of attendance", risk: "high", proposed: "Adopt 2021 standard \u2014 2/3 of all 200 lots \u2014 with certified mail notice, proxy voting, and attorney-supervised count" },
-      { topic: "Short-term rentals", c2008: "Silent \u2014 but 1-yr lease minimum effectively prohibits", c2014: "\u26A0 Completely silent \u2014 NO restriction confirmed by attorney", c2021: "Absolute ban \u2014 VRBO, Airbnb, HomeAway named (consent-form signers only)", risk: "critical", proposed: "Regulated permission: 7-night minimum stay, HOA registration, $1M liability insurance, occupancy limits, nuisance enforcement OR outright prohibition \u2014 community vote decides" },
-      { topic: "Long-term leasing", c2014: "Not addressed", c2008: "Permitted; 1-year minimum; written lease required", c2021: "Near-total ban \u2014 hardship permit system only", risk: "high", proposed: "Restore 2008 standard: permitted, 1-year minimum, written lease, tenant gets docs, HOA notified within 30 days" },
-      { topic: "Georgia POA Act", c2008: "Explicitly opted OUT", c2014: "Not addressed", c2021: "Explicitly opted IN", risk: "medium", proposed: "Adopt 2021 standard \u2014 submit to O.C.G.A. \xA744-3-220 for stronger enforcement authority and lender-friendly governance" },
-      { topic: "Minimum home size", c2008: "Not specified \u2014 deferred to Architectural Review Board (ARB)", c2014: "1,400 sf (1-level); 1,800 sf (2-level)", c2021: "Not specified \u2014 deferred to ACC", risk: "medium", proposed: "Restore 2014 standard with ACC variance process for unusual lots" },
-      { topic: "Annual assessment cap", c2008: "No cap \u2014 67% vote to disapprove budget", c2014: "Max 10% increase without member vote", c2021: "No cap \u2014 Board full discretion", risk: "medium", proposed: "Restore a 15% cap without member vote; increases above 15% require simple majority vote" },
-      { topic: "Dispute resolution", c2008: "Mediation/arbitration encouraged; 80% to sue", c2014: "Not addressed", c2021: "2/3 vote to sue; no mediation requirement", risk: "medium", proposed: "Restore 2008 mediation-first requirement; keep 2021 litigation threshold (2/3 vote)" },
-      { topic: "Lake & wetlands", c2008: "Comprehensive \u2014 5 detailed sections", c2014: "Not addressed", c2021: "Comprehensive \u2014 mirrors 2008 with updates", risk: "low", proposed: "Retain 2021 lake/wetlands provisions verbatim" },
-      { topic: "Duration", c2008: "Perpetual; 90% to terminate in first 20 yrs", c2014: "Expires Jan 1 2040; auto-renews 10 yrs", c2021: "Perpetual; auto-renews 20 yrs; 2/3 to change", risk: "low", proposed: "Adopt 2021 perpetual model for stability" },
-      { topic: "ACC / Architectural Review Board (ARB) authority", c2008: "Architectural Review Board (ARB) \u2014 Declarant appoints until all lots sold", c2014: "ACC appointed by Executive Board; detailed standards", c2021: "ACC 3\u20135 members; 2-year terms; 'BOD?ACC' confusion in 2026 draft", risk: "medium", proposed: "Clearly separate: ACC handles architecture, Board handles governance; Board appoints ACC but cannot override architectural decisions" },
-      { topic: "Wildlife & outdoor safety rules", c2008: "Not addressed", c2014: "Not addressed", c2021: "Not addressed", risk: "new", proposed: "Future addition candidate: consider a dedicated wildlife and outdoor-safety section in a later amendment after one unified CC&R is adopted." }
+  function ComparisonPage({ covenantAnalysis }) {
+    const hasDynamicAnalysis = Array.isArray(covenantAnalysis?.rows) && covenantAnalysis.rows.length > 0 && Array.isArray(covenantAnalysis?.columns) && covenantAnalysis.columns.length > 0;
+    const fallbackColumns = [
+      { id: "2008", label: "2008 Original" },
+      { id: "2014", label: "2014 Declaration" },
+      { id: "2021", label: "2021 Consolidated" }
     ];
-    const risk = { critical: { label: "Critical", c: C.danger, bg: C.dangerLight }, high: { label: "High", c: "#9A3412", bg: "#FFEDD5" }, medium: { label: "Medium", c: C.amber, bg: C.amberLight }, low: { label: "Low", c: C.success, bg: C.successLight }, new: { label: "New provision", c: "#6B21A8", bg: "#F3E8FF" } };
-    return /* @__PURE__ */ import_react.default.createElement("div", null, /* @__PURE__ */ import_react.default.createElement("div", { style: S.alert("warn") }, /* @__PURE__ */ import_react.default.createElement("strong", null, "Attorney-confirmed:"), " Georgia will not impose a restriction not in an owner's chain of title. Owners whose title only includes the 2014 declaration have no short-term rental restriction today. The unified CC&R is the only way to establish consistent, enforceable rules for all 200 lots."), /* @__PURE__ */ import_react.default.createElement("div", { style: { display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))", gap: 12, marginBottom: 12 } }, [
-      { title: "Biggest legal mismatch", body: "Only the 2021 document uses the strict 2/3 of all lots threshold. 2008 and 2014 rely on quorum-based meeting votes.", color: C.stone },
-      { title: "Biggest Short-Term Rental (STR) mismatch", body: "2014 has no STR language, 2008 implied restriction by 1-year leases, and 2021 has explicit prohibition only for consent-form signers.", color: C.danger },
-      { title: "Biggest owner-protection mismatch", body: "2014 capped annual dues increases at 10%, but 2008 and 2021 do not include a cap.", color: "#1D4ED8" }
-    ].map((item, idx) => /* @__PURE__ */ import_react.default.createElement("div", { key: idx, style: { ...S.card, marginBottom: 0, borderTop: `3px solid ${item.color}` } }, /* @__PURE__ */ import_react.default.createElement("div", { style: { fontWeight: 700, fontSize: 13, color: item.color, marginBottom: 6 } }, item.title), /* @__PURE__ */ import_react.default.createElement("div", { style: { fontSize: 12, color: C.muted, lineHeight: 1.6 } }, item.body)))), /* @__PURE__ */ import_react.default.createElement("div", { style: { ...S.card, padding: 0, overflow: "hidden" } }, /* @__PURE__ */ import_react.default.createElement("div", { style: { overflowX: "auto" } }, /* @__PURE__ */ import_react.default.createElement("table", { style: S.table }, /* @__PURE__ */ import_react.default.createElement("thead", null, /* @__PURE__ */ import_react.default.createElement("tr", null, /* @__PURE__ */ import_react.default.createElement("th", { style: { ...S.th, minWidth: 130 } }, "Provision"), /* @__PURE__ */ import_react.default.createElement("th", { style: { ...S.th, minWidth: 150 } }, "2008 Original"), /* @__PURE__ */ import_react.default.createElement("th", { style: { ...S.th, minWidth: 150 } }, "2014 2014 Declaration"), /* @__PURE__ */ import_react.default.createElement("th", { style: { ...S.th, minWidth: 160 } }, "2021 Consolidated"), /* @__PURE__ */ import_react.default.createElement("th", { style: { ...S.th, minWidth: 80 } }, "Risk"), /* @__PURE__ */ import_react.default.createElement("th", { style: { ...S.th, minWidth: 200 } }, "Proposed unified standard"))), /* @__PURE__ */ import_react.default.createElement("tbody", null, rows.map((r, i) => {
-      const ri = risk[r.risk];
-      return /* @__PURE__ */ import_react.default.createElement("tr", { key: i, style: { background: i % 2 === 0 ? C.white : C.parchment } }, /* @__PURE__ */ import_react.default.createElement("td", { style: { ...S.td, fontWeight: 700, fontSize: 12, color: C.forest } }, r.topic), /* @__PURE__ */ import_react.default.createElement("td", { style: S.td }, r.c2008), /* @__PURE__ */ import_react.default.createElement("td", { style: { ...S.td, background: r.risk === "critical" ? "#FFF7ED" : "inherit" } }, r.c2014), /* @__PURE__ */ import_react.default.createElement("td", { style: S.td }, r.c2021), /* @__PURE__ */ import_react.default.createElement("td", { style: S.td }, /* @__PURE__ */ import_react.default.createElement("span", { style: S.badge(ri.c, ri.bg) }, ri.label)), /* @__PURE__ */ import_react.default.createElement("td", { style: { ...S.td, fontSize: 12, color: C.forest, fontWeight: 500, borderLeft: `2px solid ${C.stone}` } }, r.proposed));
+    const fallbackRows = [
+      { topic: "Amendment threshold", values: ["67% with 10% quorum", "67% of members voting with quorum", "2/3 of all lots"], risk: "high", recommendation: "Use one threshold in one controlling article and publish plain-language voting mechanics." },
+      { topic: "Short-term rental policy", values: ["Implied restriction via one-year lease minimum", "No direct STR restriction language detected", "Explicit STR prohibition language"], risk: "critical", recommendation: "Select one enforceable posture (ban or permit-with-rules) and apply to all lots." },
+      { topic: "POA Act / statutory authority", values: ["Opt-out language", "No explicit reference", "Opt-in language"], risk: "medium", recommendation: "Align statutory authority references so enforcement posture is consistent." },
+      { topic: "Assessment cap controls", values: ["No explicit annual cap", "10% cap language", "No explicit annual cap"], risk: "medium", recommendation: "Define one annual increase cap plus emergency exception rules." },
+      { topic: "Dispute resolution path", values: ["Mediation language present", "No clear dispute sequence", "Litigation threshold language present"], risk: "medium", recommendation: "Adopt mediation-first language and clear escalation steps." }
+    ];
+    const rows = hasDynamicAnalysis ? covenantAnalysis.rows : fallbackRows;
+    const columns = hasDynamicAnalysis ? covenantAnalysis.columns : fallbackColumns;
+    const insights = hasDynamicAnalysis ? rows.filter((row) => row.risk === "critical" || row.risk === "high").slice(0, 3).map((row) => ({
+      title: `${row.topic} mismatch`,
+      body: row.riskReason || "Cross-document mismatch detected.",
+      color: row.risk === "critical" ? C.danger : "#9A3412"
+    })) : [
+      { title: "Biggest legal mismatch", body: "Voting and amendment thresholds diverge across legacy declarations.", color: C.stone },
+      { title: "Biggest STR mismatch", body: "STR language ranges from absent to explicit prohibition across documents.", color: C.danger },
+      { title: "Biggest owner-protection mismatch", body: "Assessment cap treatment is inconsistent across declaration versions.", color: "#1D4ED8" }
+    ];
+    const risk = {
+      critical: { label: "Critical", c: C.danger, bg: C.dangerLight },
+      high: { label: "High", c: "#9A3412", bg: "#FFEDD5" },
+      medium: { label: "Medium", c: C.amber, bg: C.amberLight },
+      low: { label: "Low", c: C.success, bg: C.successLight }
+    };
+    return /* @__PURE__ */ import_react.default.createElement("div", null, /* @__PURE__ */ import_react.default.createElement("div", { style: S.alert("warn") }, /* @__PURE__ */ import_react.default.createElement("strong", null, hasDynamicAnalysis ? "Uploaded-document analysis:" : "Baseline comparison:"), " ", hasDynamicAnalysis ? "this table now reflects clause signals parsed from the documents currently stored in the portal." : "load covenant uploads in Admin Tools and run analysis to replace this baseline table with HOA-specific output."), hasDynamicAnalysis && /* @__PURE__ */ import_react.default.createElement("div", { style: S.alert("info") }, "Analysis generated ", formatIsoDateTime(covenantAnalysis.generatedAt), " from ", covenantAnalysis.sourceDocCount || columns.length, " document(s)."), /* @__PURE__ */ import_react.default.createElement("div", { style: { display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: 12, marginBottom: 12 } }, insights.map((item, idx) => /* @__PURE__ */ import_react.default.createElement("div", { key: idx, style: { ...S.card, marginBottom: 0, borderTop: `3px solid ${item.color}` } }, /* @__PURE__ */ import_react.default.createElement("div", { style: { fontWeight: 700, fontSize: 13, color: item.color, marginBottom: 6 } }, item.title), /* @__PURE__ */ import_react.default.createElement("div", { style: { fontSize: 12, color: C.muted, lineHeight: 1.6 } }, item.body)))), /* @__PURE__ */ import_react.default.createElement("div", { style: { ...S.card, padding: 0, overflow: "hidden" } }, /* @__PURE__ */ import_react.default.createElement("div", { style: { overflowX: "auto" } }, /* @__PURE__ */ import_react.default.createElement("table", { style: S.table }, /* @__PURE__ */ import_react.default.createElement("thead", null, /* @__PURE__ */ import_react.default.createElement("tr", null, /* @__PURE__ */ import_react.default.createElement("th", { style: { ...S.th, minWidth: 180 } }, "Provision"), columns.map((column, idx) => /* @__PURE__ */ import_react.default.createElement("th", { key: column.id || idx, style: { ...S.th, minWidth: 170 } }, column.label)), /* @__PURE__ */ import_react.default.createElement("th", { style: { ...S.th, minWidth: 90 } }, "Risk"), /* @__PURE__ */ import_react.default.createElement("th", { style: { ...S.th, minWidth: 230 } }, "Recommended action"))), /* @__PURE__ */ import_react.default.createElement("tbody", null, rows.map((row, idx) => {
+      const ri = risk[row.risk] || risk.medium;
+      return /* @__PURE__ */ import_react.default.createElement("tr", { key: `${row.topic}-${idx}`, style: { background: idx % 2 === 0 ? C.white : C.parchment } }, /* @__PURE__ */ import_react.default.createElement("td", { style: { ...S.td, fontWeight: 700, fontSize: 12, color: C.forest } }, row.topic), (Array.isArray(row.values) ? row.values : []).map((value, valueIdx) => /* @__PURE__ */ import_react.default.createElement("td", { key: `${row.topic}-value-${valueIdx}`, style: { ...S.td, background: row.risk === "critical" ? "#FFF7ED" : "inherit" } }, value)), /* @__PURE__ */ import_react.default.createElement("td", { style: S.td }, /* @__PURE__ */ import_react.default.createElement("span", { style: S.badge(ri.c, ri.bg) }, ri.label)), /* @__PURE__ */ import_react.default.createElement("td", { style: { ...S.td, fontSize: 12, color: C.forest, fontWeight: 500, borderLeft: `2px solid ${C.stone}` } }, row.recommendation || "Standardize this clause before final board approval."));
     }))))));
   }
   function ProposedCovenantPage() {
@@ -23089,18 +23279,26 @@ var FallingWatersPortal = (() => {
       "Undecided"
     )))))), /* @__PURE__ */ import_react.default.createElement("div", { style: { display: "flex", gap: 12, marginTop: 16, flexWrap: "wrap" } }, /* @__PURE__ */ import_react.default.createElement("button", { style: { ...S.btn(userVoted === "eliminate" ? "danger" : "outline"), borderColor: userVoted === "eliminate" ? C.danger : C.forest, color: userVoted === "eliminate" ? C.white : C.forest, background: userVoted === "eliminate" ? C.danger : "transparent", opacity: canVote ? 1 : 0.55 }, onClick: () => canVote && onVote("eliminate"), disabled: !canVote }, "\u{1F6AB} ", votingLots.length > 1 ? "Apply to all lots: eliminate STRs" : "Eliminate STRs \u2014 prohibit rentals under 12 months"), /* @__PURE__ */ import_react.default.createElement("button", { style: { ...S.btn("outline"), borderColor: userVoted === "permit" ? C.stoneDark : C.border, background: userVoted === "permit" ? C.stone : "transparent", color: userVoted === "permit" ? C.white : C.ink, opacity: canVote ? 1 : 0.55 }, onClick: () => canVote && onVote("permit"), disabled: !canVote }, "\u{1F4CB} ", votingLots.length > 1 ? "Apply to all lots: permit with regulation" : "Permit with regulation \u2014 7-night minimum + rules"), /* @__PURE__ */ import_react.default.createElement("button", { style: { ...S.btn("ghost"), background: userVoted === "undecided" ? C.parchmentDark : "transparent", border: `1px solid ${C.border}`, opacity: canVote ? 1 : 0.55 }, onClick: () => canVote && onVote("undecided"), disabled: !canVote }, "\u2753 ", votingLots.length > 1 ? "Apply to all lots: undecided" : "Undecided \u2014 need more information"))));
   }
-  function RisksPage() {
-    const risks = [
-      { sev: "Critical", title: "Title insurance and property sales", detail: "Title companies must identify the governing covenants before issuing a policy. When three versions compete with incomplete consent-form records, title companies flag the issue, slow closings, or require additional legal opinions at the seller's expense. One owner reported losing a deal in 2025 because of this problem. Every lot in Community HOA is harder to sell today than it would be under a unified CC&R.", color: C.danger, bg: C.dangerLight },
-      { sev: "Critical", title: "Mortgage financing risk", detail: "Lenders \u2014 especially secondary market lenders like Fannie Mae and Freddie Mac \u2014 require clear, enforceable HOA governance documents. Multiple conflicting declarations, a disputed 2021 adoption, and a community operating under three different covenant regimes create underwriting red flags that can result in loan denial or higher interest rates for buyers.", color: C.danger, bg: C.dangerLight },
-      { sev: "Critical", title: "STR enforcement gap \u2014 unequal standards", detail: "Our attorney confirmed that 2014-lot owners have no enforceable STR restriction today. This means some lots can legally operate Airbnb/VRBO while neighboring lots cannot. This inequality breeds exactly the kind of neighbor conflict and resentment that makes governance impossible and erodes community trust.", color: C.danger, bg: C.dangerLight },
-      { sev: "High", title: "2021 enforcement challenges", detail: "Any HOA enforcement action taken under the 2021 declaration could be challenged by a non-signer arguing the document doesn't bind them. Fines, liens, and enforcement letters issued under the 2021 covenant may be legally unenforceable against 2008 and 2014 lot owners who didn't sign the consent form. The HOA's enforcement authority is fundamentally compromised.", color: "#9A3412", bg: "#FFEDD5" },
-      { sev: "High", title: "Uncapped assessment increases", detail: "The 2021 document removed the 2014 declaration's 10% annual assessment cap without highlighting the change during the consent-form process. Under the 2021 document, the Board has unlimited discretion to raise annual assessments. Owners who signed the 2021 consent form may have unknowingly waived the cap that existed in the 2014 document.", color: "#9A3412", bg: "#FFEDD5" },
-      { sev: "High", title: "Covenant expiration in 2040", detail: "The 2014 declaration expires January 1, 2040 \u2014 only 14 years away. Lots governed by the 2014 document will have no governing CC&R after that date unless renewed. A community without CC&Rs loses all restrictions on use, construction standards, and HOA authority. Any buyer purchasing a 2014-lot lot should be aware of this expiration.", color: "#9A3412", bg: "#FFEDD5" },
-      { sev: "Medium", title: "Wildlife and safety policy gap", detail: "Without a unified, enforceable covenant covering all 200 lots, the Association's ability to enforce consistent safety and nuisance standards is limited. Wildlife-specific restrictions are best treated as a future amendment once one community-wide CC&R is in place.", color: C.amber, bg: C.amberLight },
-      { sev: "Medium", title: "Community governance legitimacy", detail: "An HOA board that enforces rules selectively \u2014 because it can only clearly enforce them on some lots \u2014 loses the trust and respect of the broader community. Governance works when rules are fair, consistent, and known. The current three-covenant situation makes genuine community governance nearly impossible.", color: C.amber, bg: C.amberLight }
+  function RisksPage({ covenantAnalysis }) {
+    const dynamicRisks = Array.isArray(covenantAnalysis?.risks) ? covenantAnalysis.risks : [];
+    const hasDynamicRisks = dynamicRisks.length > 0;
+    const risks = hasDynamicRisks ? dynamicRisks.map((risk) => {
+      const level = String(risk.risk || "medium").toLowerCase();
+      const palette = level === "critical" ? { sev: "Critical", color: C.danger, bg: C.dangerLight } : level === "high" ? { sev: "High", color: "#9A3412", bg: "#FFEDD5" } : level === "medium" ? { sev: "Medium", color: C.amber, bg: C.amberLight } : { sev: "Low", color: C.success, bg: C.successLight };
+      return {
+        sev: palette.sev,
+        title: risk.title || "Cross-document covenant risk",
+        detail: `${risk.impact || "Inconsistent language was detected across uploaded records."} Recommended next step: ${risk.action || "normalize this clause in the next board draft."}`,
+        color: palette.color,
+        bg: palette.bg
+      };
+    }) : [
+      { sev: "Critical", title: "Title insurance and property sales", detail: "Conflicting covenant regimes can trigger title review friction, delay closings, and add legal cost for sellers and buyers.", color: C.danger, bg: C.dangerLight },
+      { sev: "Critical", title: "Mortgage financing risk", detail: "Lenders require clear, enforceable HOA governance documents; unresolved declaration conflicts can increase underwriting risk.", color: C.danger, bg: C.dangerLight },
+      { sev: "High", title: "STR enforcement gap", detail: "If STR language differs by title chain, enforcement becomes inconsistent and conflicts escalate between neighbors.", color: "#9A3412", bg: "#FFEDD5" },
+      { sev: "Medium", title: "Governance legitimacy", detail: "Selective enforcement undermines trust and increases procedural disputes over board authority.", color: C.amber, bg: C.amberLight }
     ];
-    return /* @__PURE__ */ import_react.default.createElement("div", null, /* @__PURE__ */ import_react.default.createElement("div", { style: S.alert("danger") }, /* @__PURE__ */ import_react.default.createElement("strong", null, "The status quo is not neutral."), " Failing to adopt a unified CC&R has real, documented financial and legal consequences for every lot owner in Community HOA \u2014 whether or not you are personally affected by any disputed covenant provision today."), risks.map((r, i) => /* @__PURE__ */ import_react.default.createElement("div", { key: i, style: { ...S.card, borderLeft: `4px solid ${r.color}`, background: r.bg } }, /* @__PURE__ */ import_react.default.createElement("div", { style: { display: "flex", gap: 12, alignItems: "flex-start" } }, /* @__PURE__ */ import_react.default.createElement("span", { style: S.badge(r.color, "transparent") }, r.sev, " risk")), /* @__PURE__ */ import_react.default.createElement("div", { style: { fontFamily: "Georgia,serif", fontSize: 16, fontWeight: "bold", color: r.color, margin: "8px 0 6px" } }, r.title), /* @__PURE__ */ import_react.default.createElement("div", { style: { fontSize: 13, color: C.ink, lineHeight: 1.7 } }, r.detail))));
+    return /* @__PURE__ */ import_react.default.createElement("div", null, /* @__PURE__ */ import_react.default.createElement("div", { style: S.alert("danger") }, /* @__PURE__ */ import_react.default.createElement("strong", null, hasDynamicRisks ? "Risk-of-inaction output from uploaded documents:" : "The status quo is not neutral."), " ", hasDynamicRisks ? "the cards below are generated from the latest cross-document analysis run." : "failing to adopt a unified CC&R has financial and legal consequences for owners."), hasDynamicRisks && /* @__PURE__ */ import_react.default.createElement("div", { style: S.alert("info") }, "Analysis generated ", formatIsoDateTime(covenantAnalysis.generatedAt), "."), risks.map((risk, idx) => /* @__PURE__ */ import_react.default.createElement("div", { key: `${risk.title}-${idx}`, style: { ...S.card, borderLeft: `4px solid ${risk.color}`, background: risk.bg } }, /* @__PURE__ */ import_react.default.createElement("div", { style: { display: "flex", gap: 12, alignItems: "flex-start" } }, /* @__PURE__ */ import_react.default.createElement("span", { style: S.badge(risk.color, "transparent") }, risk.sev, " risk")), /* @__PURE__ */ import_react.default.createElement("div", { style: { fontFamily: "Georgia,serif", fontSize: 16, fontWeight: "bold", color: risk.color, margin: "8px 0 6px" } }, risk.title), /* @__PURE__ */ import_react.default.createElement("div", { style: { fontSize: 13, color: C.ink, lineHeight: 1.7 } }, risk.detail))));
   }
   function CommentsPage({ user, comments, onAdd, onUpdate, onDelete }) {
     const [formTopic, setFormTopic] = (0, import_react.useState)("str");
@@ -24604,6 +24802,10 @@ var FallingWatersPortal = (() => {
       const saved = store.get("cp_covenant_docs");
       return Array.isArray(saved) && saved.length ? saved : DEFAULT_COVENANT_DOCS;
     });
+    const [covenantAnalysis, setCovenantAnalysis] = (0, import_react.useState)(() => {
+      const saved = store.get(COVENANT_ANALYSIS_KEY);
+      return saved && typeof saved === "object" ? saved : null;
+    });
     const [ownerActivity, setOwnerActivity] = (0, import_react.useState)(() => normalizeLotKeyedObjectState(store.get("cp_owner_activity")).value);
     const [voteLedger, setVoteLedger] = (0, import_react.useState)(() => normalizeVoteLedgerState(store.get("cp_vote_ledger")).value);
     const [primaryVoterRegistry, setPrimaryVoterRegistry] = (0, import_react.useState)(() => {
@@ -24687,6 +24889,12 @@ var FallingWatersPortal = (() => {
     (0, import_react.useEffect)(() => {
       store.set("cp_covenant_docs", covenantDocs);
     }, [covenantDocs]);
+    (0, import_react.useEffect)(() => {
+      setCovenantAnalysis(buildCovenantAnalysis(covenantDocs));
+    }, [covenantDocs]);
+    (0, import_react.useEffect)(() => {
+      store.set(COVENANT_ANALYSIS_KEY, covenantAnalysis || null);
+    }, [covenantAnalysis]);
     (0, import_react.useEffect)(() => {
       store.set("cp_owner_activity", ownerActivity);
     }, [ownerActivity]);
@@ -25263,6 +25471,17 @@ var FallingWatersPortal = (() => {
       setCovenantDocs(result.docs);
       return {
         message: `Consolidated ${result.removedCount} duplicate entr${result.removedCount === 1 ? "y" : "ies"} across ${result.consolidatedGroups} covenant group${result.consolidatedGroups === 1 ? "" : "s"}.`
+      };
+    };
+    const handleRunCovenantAnalysis = () => {
+      if (!Array.isArray(covenantDocs) || covenantDocs.length === 0) {
+        return { error: "Please upload at least one covenant document before running analysis." };
+      }
+      const nextAnalysis = buildCovenantAnalysis(covenantDocs);
+      setCovenantAnalysis(nextAnalysis);
+      const flaggedRisks = Array.isArray(nextAnalysis?.risks) ? nextAnalysis.risks.length : 0;
+      return {
+        message: `Analysis complete. ${nextAnalysis.sourceDocCount} document(s) scanned with ${flaggedRisks} flagged risk area${flaggedRisks === 1 ? "" : "s"}.`
       };
     };
     const handleUpdateProfile = ({ name, lots, accessRole }) => {
@@ -26220,7 +26439,7 @@ var FallingWatersPortal = (() => {
         disabled: sharedDataBusy
       },
       sharedDataBusy ? "Refreshing\u2026" : "Refresh shared data"
-    ), page !== "str" && /* @__PURE__ */ import_react.default.createElement("button", { style: S.btn("stone"), onClick: () => setPage("str") }, "Short-Term Rental (STR) & Unified CC&R vote \u2192"))), /* @__PURE__ */ import_react.default.createElement("div", { style: contentStyle }, sharedDataErr && /* @__PURE__ */ import_react.default.createElement("div", { style: S.alert("danger") }, /* @__PURE__ */ import_react.default.createElement("strong", null, "Shared data sync issue:"), " ", sharedDataErr), sharedDataMsg && /* @__PURE__ */ import_react.default.createElement("div", { style: S.alert("success") }, sharedDataMsg, lastSharedRefreshAt ? ` Last refresh: ${formatIsoDateTime(lastSharedRefreshAt)}.` : ""), user.isAdmin && /* @__PURE__ */ import_react.default.createElement("div", { style: S.alert("warn") }, /* @__PURE__ */ import_react.default.createElement("strong", null, "Admin Control Mode active:"), " You have access to admin roster tools, lot-count settings, eligibility controls, CSV import/export, and full JSON backup/restore."), page === "home" && /* @__PURE__ */ import_react.default.createElement(HomePage, { votes, stats, totalLots, votesNeeded }), page === "documents" && /* @__PURE__ */ import_react.default.createElement(DocumentsPage, { docs: covenantDocs }), page === "comparison" && /* @__PURE__ */ import_react.default.createElement(ComparisonPage, null), page === "proposed" && /* @__PURE__ */ import_react.default.createElement(ProposedCovenantPage, null), page === "risks" && /* @__PURE__ */ import_react.default.createElement(RisksPage, null), page === "str" && /* @__PURE__ */ import_react.default.createElement(STRPage, { user, votes, voteLedger, onVote: handleVote, totalLots, votesNeeded }), page === "profile" && !user.isAdmin && /* @__PURE__ */ import_react.default.createElement(ProfilePage, { user, voteLedger, onUpdateProfile: handleUpdateProfile }), page === "comments" && /* @__PURE__ */ import_react.default.createElement(CommentsPage, { user, comments, onAdd: handleAddComment, onUpdate: handleUpdateComment, onDelete: handleDeleteComment }), page === "dashboard" && /* @__PURE__ */ import_react.default.createElement(
+    ), page !== "str" && /* @__PURE__ */ import_react.default.createElement("button", { style: S.btn("stone"), onClick: () => setPage("str") }, "Short-Term Rental (STR) & Unified CC&R vote \u2192"))), /* @__PURE__ */ import_react.default.createElement("div", { style: contentStyle }, sharedDataErr && /* @__PURE__ */ import_react.default.createElement("div", { style: S.alert("danger") }, /* @__PURE__ */ import_react.default.createElement("strong", null, "Shared data sync issue:"), " ", sharedDataErr), sharedDataMsg && /* @__PURE__ */ import_react.default.createElement("div", { style: S.alert("success") }, sharedDataMsg, lastSharedRefreshAt ? ` Last refresh: ${formatIsoDateTime(lastSharedRefreshAt)}.` : ""), user.isAdmin && /* @__PURE__ */ import_react.default.createElement("div", { style: S.alert("warn") }, /* @__PURE__ */ import_react.default.createElement("strong", null, "Admin Control Mode active:"), " You have access to admin roster tools, lot-count settings, eligibility controls, CSV import/export, and full JSON backup/restore."), page === "home" && /* @__PURE__ */ import_react.default.createElement(HomePage, { votes, stats, totalLots, votesNeeded }), page === "documents" && /* @__PURE__ */ import_react.default.createElement(DocumentsPage, { docs: covenantDocs }), page === "comparison" && /* @__PURE__ */ import_react.default.createElement(ComparisonPage, { covenantAnalysis }), page === "proposed" && /* @__PURE__ */ import_react.default.createElement(ProposedCovenantPage, null), page === "risks" && /* @__PURE__ */ import_react.default.createElement(RisksPage, { covenantAnalysis }), page === "str" && /* @__PURE__ */ import_react.default.createElement(STRPage, { user, votes, voteLedger, onVote: handleVote, totalLots, votesNeeded }), page === "profile" && !user.isAdmin && /* @__PURE__ */ import_react.default.createElement(ProfilePage, { user, voteLedger, onUpdateProfile: handleUpdateProfile }), page === "comments" && /* @__PURE__ */ import_react.default.createElement(CommentsPage, { user, comments, onAdd: handleAddComment, onUpdate: handleUpdateComment, onDelete: handleDeleteComment }), page === "dashboard" && /* @__PURE__ */ import_react.default.createElement(
       DashboardPage,
       {
         votes,
@@ -26275,9 +26494,11 @@ var FallingWatersPortal = (() => {
       {
         user,
         docs: covenantDocs,
+        covenantAnalysis,
         onAddDocument: handleAddDocument,
         onDeleteDocument: handleDeleteDocument,
-        onConsolidateDocuments: handleConsolidateDocuments
+        onConsolidateDocuments: handleConsolidateDocuments,
+        onRunAnalysis: handleRunCovenantAnalysis
       }
     ))));
   }
