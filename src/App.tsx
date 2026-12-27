@@ -786,7 +786,8 @@ const getInitialAdminAccessEntries = () => {
   const seeded = normalizeAdminAccessEntries(ADMIN_ACCESS_ENTRIES);
   const saved = store.get("cp_admin_access_entries");
   const normalizedSaved = normalizeAdminAccessEntries(saved);
-  return normalizedSaved.length > 0 ? normalizedSaved : seeded;
+  const merged = normalizeAdminAccessEntries([...normalizedSaved, ...seeded]);
+  return merged.length > 0 ? merged : seeded;
 };
 
 const isAdminUserAllowed = (name, adminAccessEntries = ADMIN_ACCESS_ENTRIES) => {
