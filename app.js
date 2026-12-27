@@ -26469,7 +26469,7 @@ react-dom/cjs/react-dom-client.development.js:
     const fab = document.createElement("button");
     fab.id = "cp-change-request-fab";
     fab.type = "button";
-    fab.textContent = "Change requests";
+    fab.textContent = "Open Change Requests";
     Object.assign(fab.style, {
       position: "fixed",
       right: "18px",
@@ -26477,11 +26477,11 @@ react-dom/cjs/react-dom-client.development.js:
       zIndex: "1200",
       border: "none",
       borderRadius: "999px",
-      padding: "10px 14px",
+      padding: "11px 16px",
       background: "#1C3A2E",
       color: "#FFFFFF",
       fontWeight: "700",
-      fontSize: "13px",
+      fontSize: "14px",
       boxShadow: "0 8px 20px rgba(0,0,0,0.25)",
       cursor: "pointer"
     });
@@ -26530,6 +26530,7 @@ react-dom/cjs/react-dom-client.development.js:
           <div>
             <div style="font-family:Georgia,serif;font-size:20px;font-weight:700;color:#1C3A2E;">Change Request Center</div>
             <div style="font-size:12px;color:#6B7280;">Collect improvement requests, track status, and hand off implementation requests to the code owner/Grok Bot workflow.</div>
+            ${!user ? `<div style="margin-top:6px;font-size:12px;color:#9A3412;">Sign in to submit and manage change requests.</div>` : ""}
           </div>
           <button type="button" id="cp-cr-close" style="border:1px solid #D4CFC6;background:#fff;border-radius:8px;padding:7px 10px;cursor:pointer;">Close</button>
         </div>
@@ -26689,9 +26690,9 @@ react-dom/cjs/react-dom-client.development.js:
     });
 
     const refreshFabVisibility = () => {
-      const hasSession = !!getSessionUser();
-      fab.style.display = hasSession ? "inline-flex" : "none";
-      if (!hasSession) closeOverlay();
+      const portalMounted = ensureMountedPortalUi();
+      fab.style.display = portalMounted ? "inline-flex" : "none";
+      if (!portalMounted) closeOverlay();
     };
 
     refreshFabVisibility();
