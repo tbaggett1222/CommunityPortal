@@ -26376,3 +26376,342 @@ react-dom/cjs/react-dom-client.development.js:
    * LICENSE file in the root directory of this source tree.
    *)
 */
+
+;(() => {
+  const CHANGE_REQUESTS_KEY = "cp_change_requests";
+  const STATUS_ORDER = ["Pending Admin Approval", "Approved for Owner Review", "In Progress", "Deployed", "Declined"];
+  const OWNER_REVIEW_READY_STATUSES = new Set(["Approved for Owner Review", "In Progress"]);
+  const STATUS_STYLES = {
+    "Pending Admin Approval": { fg: "#1E40AF", bg: "#DBEAFE" },
+    "Approved for Owner Review": { fg: "#9A3412", bg: "#FFEDD5" },
+    "In Progress": { fg: "#78350F", bg: "#FEF3C7" },
+    "Deployed": { fg: "#14532D", bg: "#DCFCE7" },
+    "Declined": { fg: "#7F1D1D", bg: "#FEE2E2" }
+  };
+
+  const safeParse = (raw, fallback) => {
+    try {
+      return JSON.parse(raw);
+    } catch {
+      return fallback;
+    }
+  };
+
+  const getSessionUser = () => {
+    if (typeof localStorage === "undefined") return null;
+    return safeParse(localStorage.getItem("cp_user"), null);
+  };
+
+  const isAdminSession = () => !!getSessionUser()?.isAdmin;
+
+  const readRequests = () => {
+    if (typeof localStorage === "undefined") return [];
+    const rows = safeParse(localStorage.getItem(CHANGE_REQUESTS_KEY), []);
+    return Array.isArray(rows) ? rows : [];
+  };
+
+  const writeRequests = (rows) => {
+    if (typeof localStorage === "undefined") return;
+    localStorage.setItem(CHANGE_REQUESTS_KEY, JSON.stringify(rows));
+  };
+
+  const escapeHtml = (value) =>
+    String(value == null ? "" : value)
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;");
+
+  const formatDateTime = (iso) => {
+    const parsed = new Date(iso);
+    if (Number.isNaN(parsed.getTime())) return String(iso || "");
+    return parsed.toLocaleString("en-US", { month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit" });
+  };
+
+  const getStatusStyle = (status) => STATUS_STYLES[status] || { fg: "#6B7280", bg: "#EDE9E0" };
+
+  const ensureMountedPortalUi = () => {
+    const root = document.getElementById("root");
+    return !!(root && root.firstChild);
+  };
+
+  const buildGroSummary = (rows) => {
+    const readyRows = rows.filter((row) => OWNER_REVIEW_READY_STATUSES.has(row.status));
+    if (!readyRows.length) {
+      return "No admin-approved change requests are currently ready for code-owner/Grok Bot handoff.";
+    }
+    const grouped = STATUS_ORDER.reduce((acc, status) => {
+      acc[status] = readyRows.filter((row) => row.status === status);
+      return acc;
+    }, {});
+    const lines = ["# CommunityPortal Admin-Approved Change Request Queue", ""];
+    STATUS_ORDER.forEach((status) => {
+      const items = grouped[status];
+      if (!items.length) return;
+      lines.push(`## ${status} (${items.length})`);
+      items.forEach((item) => {
+        lines.push(`- **${item.title || "Untitled request"}** (${item.priority || "Medium"} · ${item.area || "General"})`);
+        lines.push(`  - Requested by: ${item.requestedByName || "Unknown"} (${item.requestedByLot || "N/A"}) on ${formatDateTime(item.createdAt)}`);
+        lines.push(`  - Details: ${item.details || "No details provided."}`);
+        if (item.ownerNote) {
+          lines.push(`  - Owner/Admin note: ${item.ownerNote}`);
+        }
+      });
+      lines.push("");
+    });
+    return lines.join("\n");
+  };
+
+  const ensureWidget = () => {
+    if (document.getElementById("cp-change-request-fab")) return;
+
+    const fab = document.createElement("button");
+    fab.id = "cp-change-request-fab";
+    fab.type = "button";
+    fab.textContent = "Change requests";
+    Object.assign(fab.style, {
+      position: "fixed",
+      right: "18px",
+      bottom: "18px",
+      zIndex: "1200",
+      border: "none",
+      borderRadius: "999px",
+      padding: "10px 14px",
+      background: "#1C3A2E",
+      color: "#FFFFFF",
+      fontWeight: "700",
+      fontSize: "13px",
+      boxShadow: "0 8px 20px rgba(0,0,0,0.25)",
+      cursor: "pointer"
+    });
+
+    const overlay = document.createElement("div");
+    overlay.id = "cp-change-request-overlay";
+    Object.assign(overlay.style, {
+      position: "fixed",
+      inset: "0",
+      background: "rgba(0,0,0,0.45)",
+      zIndex: "1300",
+      display: "none",
+      alignItems: "center",
+      justifyContent: "center",
+      padding: "16px"
+    });
+
+    const panel = document.createElement("div");
+    Object.assign(panel.style, {
+      width: "min(1080px, 96vw)",
+      maxHeight: "92vh",
+      overflow: "auto",
+      background: "#FFFFFF",
+      borderRadius: "10px",
+      border: "1px solid #D4CFC6",
+      boxShadow: "0 20px 50px rgba(0,0,0,0.3)",
+      fontFamily: "system-ui,-apple-system,Segoe UI,Roboto,sans-serif",
+      color: "#1A1A1A"
+    });
+    overlay.appendChild(panel);
+
+    let requests = readRequests();
+    let statusMessage = "";
+
+    const closeOverlay = () => {
+      overlay.style.display = "none";
+    };
+
+    const render = () => {
+      const user = getSessionUser();
+      const isAdmin = isAdminSession();
+      const sortedRows = [...requests].sort((a, b) => Date.parse(b.createdAt || "") - Date.parse(a.createdAt || ""));
+
+      panel.innerHTML = `
+        <div style="display:flex;justify-content:space-between;align-items:center;padding:14px 16px;border-bottom:1px solid #D4CFC6;gap:10px;">
+          <div>
+            <div style="font-family:Georgia,serif;font-size:20px;font-weight:700;color:#1C3A2E;">Change Request Center</div>
+            <div style="font-size:12px;color:#6B7280;">Collect improvement requests, track status, and hand off implementation requests to the code owner/Grok Bot workflow.</div>
+          </div>
+          <button type="button" id="cp-cr-close" style="border:1px solid #D4CFC6;background:#fff;border-radius:8px;padding:7px 10px;cursor:pointer;">Close</button>
+        </div>
+        <div style="display:grid;grid-template-columns:minmax(280px,1fr) minmax(340px,1.4fr);gap:14px;padding:14px;">
+          <section style="border:1px solid #D4CFC6;border-radius:8px;padding:12px;background:#F7F4EF;">
+            <div style="font-weight:700;color:#1C3A2E;margin-bottom:8px;">Submit a change request</div>
+            <form id="cp-cr-form">
+              <label style="display:block;font-size:11px;font-weight:700;color:#6B7280;margin-bottom:4px;letter-spacing:.04em;text-transform:uppercase;">Title</label>
+              <input id="cp-cr-title" required maxlength="120" style="width:100%;box-sizing:border-box;padding:8px 10px;border:1px solid #D4CFC6;border-radius:7px;margin-bottom:10px;" placeholder="Example: Add exportable owner outreach report" />
+              <label style="display:block;font-size:11px;font-weight:700;color:#6B7280;margin-bottom:4px;letter-spacing:.04em;text-transform:uppercase;">Area</label>
+              <select id="cp-cr-area" style="width:100%;box-sizing:border-box;padding:8px 10px;border:1px solid #D4CFC6;border-radius:7px;margin-bottom:10px;">
+                <option>Documents & analysis</option>
+                <option>Voting & governance</option>
+                <option>Community comments</option>
+                <option>Admin operations</option>
+                <option>UX / content</option>
+                <option>Other</option>
+              </select>
+              <label style="display:block;font-size:11px;font-weight:700;color:#6B7280;margin-bottom:4px;letter-spacing:.04em;text-transform:uppercase;">Priority</label>
+              <select id="cp-cr-priority" style="width:100%;box-sizing:border-box;padding:8px 10px;border:1px solid #D4CFC6;border-radius:7px;margin-bottom:10px;">
+                <option>High</option>
+                <option selected>Medium</option>
+                <option>Low</option>
+              </select>
+              <label style="display:block;font-size:11px;font-weight:700;color:#6B7280;margin-bottom:4px;letter-spacing:.04em;text-transform:uppercase;">Details</label>
+              <textarea id="cp-cr-details" required minlength="20" rows="5" style="width:100%;box-sizing:border-box;padding:8px 10px;border:1px solid #D4CFC6;border-radius:7px;margin-bottom:10px;" placeholder="Describe the problem, desired behavior, and what success looks like."></textarea>
+              <button type="submit" style="border:none;background:#1C3A2E;color:#fff;border-radius:8px;padding:9px 12px;font-weight:700;cursor:pointer;width:100%;">Submit request</button>
+            </form>
+            <div style="font-size:11px;color:#6B7280;line-height:1.5;margin-top:10px;">
+              Requests enter the queue as pending admin approval. After admin review, approved items can be copied into a Grok Bot / code-owner backlog.
+            </div>
+          </section>
+          <section style="border:1px solid #D4CFC6;border-radius:8px;padding:12px;background:#fff;">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;">
+              <div style="font-weight:700;color:#1C3A2E;">Request queue (${sortedRows.length})</div>
+              ${isAdmin ? `<button id="cp-cr-copy" type="button" style="border:1px solid #1C3A2E;background:#fff;color:#1C3A2E;border-radius:8px;padding:6px 10px;font-size:12px;font-weight:700;cursor:pointer;">Copy approved summary for Grok Bot</button>` : ""}
+            </div>
+            ${statusMessage ? `<div style="margin-bottom:8px;padding:8px 10px;border:1px solid #3B82F6;border-radius:6px;background:#EFF6FF;color:#1E40AF;font-size:12px;">${escapeHtml(statusMessage)}</div>` : ""}
+            <div id="cp-cr-list" style="display:grid;gap:10px;">
+              ${sortedRows.length === 0 ? `<div style="font-size:12px;color:#6B7280;border:1px dashed #D4CFC6;border-radius:8px;padding:12px;">No requests yet. Submit one from the form.</div>` : sortedRows.map((row) => {
+                const style = getStatusStyle(row.status);
+                const adminControls = isAdmin
+                  ? `
+                    <div style="display:grid;grid-template-columns:170px 1fr auto;gap:8px;margin-top:8px;">
+                      <select data-field="status" data-id="${escapeHtml(row.id)}" style="padding:7px;border:1px solid #D4CFC6;border-radius:6px;">
+                        ${STATUS_ORDER.map((status) => `<option value="${status}" ${row.status === status ? "selected" : ""}>${status}</option>`).join("")}
+                      </select>
+                      <input data-field="ownerNote" data-id="${escapeHtml(row.id)}" value="${escapeHtml(row.ownerNote || "")}" placeholder="Owner/admin note (optional)" style="padding:7px;border:1px solid #D4CFC6;border-radius:6px;" />
+                      <button data-action="save" data-id="${escapeHtml(row.id)}" type="button" style="border:none;background:#1C3A2E;color:#fff;border-radius:6px;padding:7px 10px;font-weight:700;cursor:pointer;">Save</button>
+                    </div>
+                  `
+                  : row.ownerNote
+                    ? `<div style="font-size:12px;color:#6B7280;margin-top:6px;"><strong>Owner note:</strong> ${escapeHtml(row.ownerNote)}</div>`
+                    : "";
+
+                return `
+                  <article style="border:1px solid #D4CFC6;border-radius:8px;padding:10px 12px;background:#fff;" data-id="${escapeHtml(row.id)}">
+                    <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;">
+                      <div>
+                        <div style="font-weight:700;color:#1C3A2E;">${escapeHtml(row.title || "Untitled request")}</div>
+                        <div style="font-size:11px;color:#6B7280;margin-top:2px;">
+                          ${escapeHtml(row.priority || "Medium")} priority · ${escapeHtml(row.area || "General")} · ${escapeHtml(row.requestedByName || "Unknown requester")} (${escapeHtml(row.requestedByLot || "N/A")})
+                        </div>
+                      </div>
+                      <span style="font-size:11px;padding:3px 8px;border-radius:999px;font-weight:700;background:${style.bg};color:${style.fg};">${escapeHtml(row.status || "Submitted")}</span>
+                    </div>
+                    <div style="font-size:12px;color:#1A1A1A;line-height:1.55;margin-top:6px;">${escapeHtml(row.details || "")}</div>
+                    <div style="font-size:11px;color:#6B7280;margin-top:6px;">Submitted ${escapeHtml(formatDateTime(row.createdAt))}${row.updatedAt ? ` · Updated ${escapeHtml(formatDateTime(row.updatedAt))}` : ""}</div>
+                    ${adminControls}
+                  </article>
+                `;
+              }).join("")}
+            </div>
+          </section>
+        </div>
+      `;
+
+      panel.querySelector("#cp-cr-close")?.addEventListener("click", closeOverlay);
+      panel.querySelector("#cp-cr-copy")?.addEventListener("click", async () => {
+        const summary = buildGroSummary(sortedRows);
+        try {
+          await navigator.clipboard.writeText(summary);
+          statusMessage = "Admin-approved request summary copied to clipboard.";
+        } catch {
+          statusMessage = "Could not copy automatically. Select and copy manually from request cards.";
+        }
+        render();
+      });
+
+      panel.querySelector("#cp-cr-form")?.addEventListener("submit", (event) => {
+        event.preventDefault();
+        const title = panel.querySelector("#cp-cr-title")?.value?.trim() || "";
+        const area = panel.querySelector("#cp-cr-area")?.value?.trim() || "General";
+        const priority = panel.querySelector("#cp-cr-priority")?.value?.trim() || "Medium";
+        const details = panel.querySelector("#cp-cr-details")?.value?.trim() || "";
+        if (!title || details.length < 20) {
+          statusMessage = "Please provide a title and at least 20 characters of detail.";
+          render();
+          return;
+        }
+        const sessionUser = user || getSessionUser() || {};
+        const createdAt = new Date().toISOString();
+        const next = {
+          id: `cr_${Date.now()}_${Math.random().toString(16).slice(2, 8)}`,
+          title,
+          area,
+          priority,
+          details,
+          status: "Pending Admin Approval",
+          requestedByName: sessionUser.name || "Portal user",
+          requestedByLot: sessionUser.lot || "N/A",
+          createdAt,
+          updatedAt: createdAt,
+          ownerNote: "",
+          source: "portal-change-center"
+        };
+        requests = [next, ...requests];
+        writeRequests(requests);
+        statusMessage = "Change request submitted.";
+        render();
+      });
+
+      if (isAdmin) {
+        panel.querySelectorAll('[data-action="save"]').forEach((button) => {
+          button.addEventListener("click", () => {
+            const id = button.getAttribute("data-id");
+            if (!id) return;
+            const statusValue = panel.querySelector(`[data-field="status"][data-id="${CSS.escape(id)}"]`)?.value || "Pending Admin Approval";
+            const ownerNote = panel.querySelector(`[data-field="ownerNote"][data-id="${CSS.escape(id)}"]`)?.value || "";
+            requests = requests.map((row) =>
+              row.id === id
+                ? {
+                    ...row,
+                    status: STATUS_ORDER.includes(statusValue) ? statusValue : row.status,
+                    ownerNote: ownerNote.trim(),
+                    updatedAt: new Date().toISOString()
+                  }
+                : row
+            );
+            writeRequests(requests);
+            statusMessage = "Request status updated.";
+            render();
+          });
+        });
+      }
+    };
+
+    fab.addEventListener("click", () => {
+      requests = readRequests();
+      overlay.style.display = "flex";
+      statusMessage = "";
+      render();
+    });
+
+    overlay.addEventListener("click", (event) => {
+      if (event.target === overlay) closeOverlay();
+    });
+
+    const refreshFabVisibility = () => {
+      const hasSession = !!getSessionUser();
+      fab.style.display = hasSession ? "inline-flex" : "none";
+      if (!hasSession) closeOverlay();
+    };
+
+    refreshFabVisibility();
+    setInterval(refreshFabVisibility, 1500);
+
+    document.body.appendChild(fab);
+    document.body.appendChild(overlay);
+  };
+
+  const boot = () => {
+    if (!ensureMountedPortalUi()) return false;
+    ensureWidget();
+    return true;
+  };
+
+  if (!boot()) {
+    let attempts = 0;
+    const timer = setInterval(() => {
+      attempts += 1;
+      if (boot() || attempts > 30) clearInterval(timer);
+    }, 1000);
+  }
+})();
