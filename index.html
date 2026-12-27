@@ -31,8 +31,8 @@
         if (!root) return
 
         const startupHelp = [
-          'If this is GitHub Pages, set Settings -> Pages -> Source to "GitHub Actions" so the built dist files are deployed.',
-          'Then rerun the "Deploy to GitHub Pages" workflow and hard refresh.',
+          'If this is GitHub Pages, hard refresh after deployment (Ctrl+Shift+R or Cmd+Shift+R).',
+          'If it still fails, rerun the "Deploy to GitHub Pages" workflow.',
         ]
 
         const showFallback = (headline, detail) => {
@@ -48,28 +48,24 @@
           `
         }
 
-        window.addEventListener(
-          'error',
-          (event) => {
-            const target = event.target
-            if (target && target.tagName === 'SCRIPT') {
-              showFallback(
-                'CommunityPortal script failed to load.',
-                'A required JavaScript file could not be loaded by the browser.',
-              )
-            }
-          },
-          true,
-        )
+        const path = window.location.pathname || '/'
+        const base = path.endsWith('/') ? path : path.replace(/[^/]*$/, '/')
+        const script = document.createElement('script')
+        script.src = `${base}app.js`
+        script.onerror = () =>
+          showFallback(
+            'CommunityPortal script failed to load.',
+            'A required JavaScript bundle could not be loaded by the browser.',
+          )
+        document.body.appendChild(script)
 
         setTimeout(() => {
           showFallback(
             'CommunityPortal did not start.',
             'The page loaded, but the app did not mount in time.',
           )
-        }, 3000)
+        }, 4000)
       })()
     </script>
-    <script type="module" src="./src/main.tsx"></script>
   </body>
 </html>
