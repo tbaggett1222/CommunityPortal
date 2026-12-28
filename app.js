@@ -21526,6 +21526,12 @@ var FallingWatersPortal = (() => {
     homeHeroKicker: "Community Governance Working Group",
     homeHeroTitle: "One Community, One Covenant",
     homeHeroSummary: "A community-led effort to adopt a single, legally valid set of CC&Rs binding all {totalLots} lots — transparently, fairly, and permanently.",
+    homePhaseTag: "\u2696 Phase 1 \u2014 Legal review in progress",
+    homePhaseMeta: "Attorney engaged \xB7 Aug 2026",
+    homeEngagementCardTitle: "Overall engagement",
+    homeEngagementCardSummary: "Owners who have participated in the survey process",
+    homeStrProgressCardTitle: "Short-Term Rental (STR) vote progress",
+    homeStrProgressCardSummary: "Current Short-Term Rental (STR) policy preference within the one-community CC&R campaign",
     homeWhyCardTitle: "Why this matters — the urgent case for a unified CC&R",
     logoUrl: "",
     themeId: "forest"
@@ -21642,6 +21648,12 @@ var FallingWatersPortal = (() => {
     const homeHeroKicker = String(source.homeHeroKicker || DEFAULT_BRANDING_SETTINGS.homeHeroKicker).trim().slice(0, 100) || DEFAULT_BRANDING_SETTINGS.homeHeroKicker;
     const homeHeroTitle = String(source.homeHeroTitle || DEFAULT_BRANDING_SETTINGS.homeHeroTitle).trim().slice(0, 100) || DEFAULT_BRANDING_SETTINGS.homeHeroTitle;
     const homeHeroSummary = String(source.homeHeroSummary || DEFAULT_BRANDING_SETTINGS.homeHeroSummary).trim().slice(0, 500) || DEFAULT_BRANDING_SETTINGS.homeHeroSummary;
+    const homePhaseTag = String(source.homePhaseTag || DEFAULT_BRANDING_SETTINGS.homePhaseTag).trim().slice(0, 140) || DEFAULT_BRANDING_SETTINGS.homePhaseTag;
+    const homePhaseMeta = String(source.homePhaseMeta || DEFAULT_BRANDING_SETTINGS.homePhaseMeta).trim().slice(0, 120) || DEFAULT_BRANDING_SETTINGS.homePhaseMeta;
+    const homeEngagementCardTitle = String(source.homeEngagementCardTitle || DEFAULT_BRANDING_SETTINGS.homeEngagementCardTitle).trim().slice(0, 120) || DEFAULT_BRANDING_SETTINGS.homeEngagementCardTitle;
+    const homeEngagementCardSummary = String(source.homeEngagementCardSummary || DEFAULT_BRANDING_SETTINGS.homeEngagementCardSummary).trim().slice(0, 280) || DEFAULT_BRANDING_SETTINGS.homeEngagementCardSummary;
+    const homeStrProgressCardTitle = String(source.homeStrProgressCardTitle || DEFAULT_BRANDING_SETTINGS.homeStrProgressCardTitle).trim().slice(0, 140) || DEFAULT_BRANDING_SETTINGS.homeStrProgressCardTitle;
+    const homeStrProgressCardSummary = String(source.homeStrProgressCardSummary || DEFAULT_BRANDING_SETTINGS.homeStrProgressCardSummary).trim().slice(0, 320) || DEFAULT_BRANDING_SETTINGS.homeStrProgressCardSummary;
     const homeWhyCardTitle = String(source.homeWhyCardTitle || DEFAULT_BRANDING_SETTINGS.homeWhyCardTitle).trim().slice(0, 140) || DEFAULT_BRANDING_SETTINGS.homeWhyCardTitle;
     return {
       portalTitle,
@@ -21651,6 +21663,12 @@ var FallingWatersPortal = (() => {
       homeHeroKicker,
       homeHeroTitle,
       homeHeroSummary,
+      homePhaseTag,
+      homePhaseMeta,
+      homeEngagementCardTitle,
+      homeEngagementCardSummary,
+      homeStrProgressCardTitle,
+      homeStrProgressCardSummary,
       homeWhyCardTitle,
       logoUrl: sanitizePortalLogoUrl(source.logoUrl),
       themeId: normalizeThemePresetId(source.themeId)
@@ -23201,7 +23219,34 @@ var FallingWatersPortal = (() => {
     const heroKicker = String(homeContent?.homeHeroKicker || DEFAULT_BRANDING_SETTINGS.homeHeroKicker);
     const heroTitle = String(homeContent?.homeHeroTitle || DEFAULT_BRANDING_SETTINGS.homeHeroTitle);
     const heroSummary = resolveHomeHeroSummary(homeContent?.homeHeroSummary, totalLots);
+    const heroPhaseTag = String(homeContent?.homePhaseTag || DEFAULT_BRANDING_SETTINGS.homePhaseTag);
+    const heroPhaseMeta = String(homeContent?.homePhaseMeta || DEFAULT_BRANDING_SETTINGS.homePhaseMeta);
+    const engagementCardTitle = String(homeContent?.homeEngagementCardTitle || DEFAULT_BRANDING_SETTINGS.homeEngagementCardTitle);
+    const engagementCardSummary = String(homeContent?.homeEngagementCardSummary || DEFAULT_BRANDING_SETTINGS.homeEngagementCardSummary);
+    const strProgressCardTitle = String(homeContent?.homeStrProgressCardTitle || DEFAULT_BRANDING_SETTINGS.homeStrProgressCardTitle);
+    const strProgressCardSummary = String(homeContent?.homeStrProgressCardSummary || DEFAULT_BRANDING_SETTINGS.homeStrProgressCardSummary);
     const whyCardTitle = String(homeContent?.homeWhyCardTitle || DEFAULT_BRANDING_SETTINGS.homeWhyCardTitle);
+    (0, import_react.useEffect)(() => {
+      if (typeof document === "undefined") return;
+      const replacements = [
+        ["\u2696 Phase 1 \u2014 Legal review in progress", heroPhaseTag],
+        ["Attorney engaged \xB7 Aug 2026", heroPhaseMeta],
+        ["Overall engagement", engagementCardTitle],
+        ["Owners who have participated in the survey process", engagementCardSummary],
+        ["Short-Term Rental (STR) vote progress", strProgressCardTitle],
+        ["Current Short-Term Rental (STR) policy preference within the one-community CC&R campaign", strProgressCardSummary]
+      ];
+      const nodes = Array.from(document.querySelectorAll("div,span,p,h1,h2,h3"));
+      replacements.forEach(([from, to]) => {
+        const target = String(to || "").trim();
+        if (!target || from === target) return;
+        nodes.forEach((node) => {
+          if (node.childElementCount === 0 && node.textContent === from) {
+            node.textContent = target;
+          }
+        });
+      });
+    }, [heroPhaseTag, heroPhaseMeta, engagementCardTitle, engagementCardSummary, strProgressCardTitle, strProgressCardSummary]);
     return /* @__PURE__ */ import_react.default.createElement("div", null, /* @__PURE__ */ import_react.default.createElement("div", { style: { background: `linear-gradient(135deg, ${C.forest} 0%, ${C.forestLight} 100%)`, borderRadius: 10, padding: "28px 32px", marginBottom: 20, color: C.white, position: "relative", overflow: "hidden" } }, /* @__PURE__ */ import_react.default.createElement("div", { style: { position: "absolute", right: 0, bottom: 0, opacity: 0.12 } }, /* @__PURE__ */ import_react.default.createElement("svg", { width: "300", height: "100", viewBox: "0 0 300 100" }, /* @__PURE__ */ import_react.default.createElement("polyline", { points: "0,100 60,20 100,55 160,5 220,40 280,15 300,25 300,100", fill: C.white }))), /* @__PURE__ */ import_react.default.createElement("div", { style: { fontFamily: "Georgia,serif", fontSize: 13, color: C.stone, textTransform: "uppercase", letterSpacing: "0.1em", marginBottom: 6 } }, heroKicker), /* @__PURE__ */ import_react.default.createElement("h1", { style: { fontFamily: "Georgia,serif", fontSize: 28, margin: "0 0 8px", lineHeight: 1.2 } }, heroTitle), /* @__PURE__ */ import_react.default.createElement("p", { style: { fontSize: 14, color: "rgba(255,255,255,0.8)", maxWidth: 560, margin: "0 0 20px", lineHeight: 1.6 } }, heroSummary), /* @__PURE__ */ import_react.default.createElement("div", { style: { display: "flex", gap: 12, flexWrap: "wrap" } }, /* @__PURE__ */ import_react.default.createElement("span", { style: { background: "rgba(196,168,130,0.25)", border: `1px solid ${C.stone}`, color: C.stone, padding: "4px 14px", borderRadius: 20, fontSize: 12, fontWeight: 600 } }, "\u2696 Phase 1 \u2014 Legal review in progress"), /* @__PURE__ */ import_react.default.createElement("span", { style: { background: "rgba(255,255,255,0.1)", color: "rgba(255,255,255,0.8)", padding: "4px 14px", borderRadius: 20, fontSize: 12 } }, "Attorney engaged \xB7 Aug 2026"))), /* @__PURE__ */ import_react.default.createElement("div", { style: S.statGrid }, [
       { num: totalLots, label: "Total lots", accent: C.forest },
       { num: votesNeeded, label: "Votes needed (2/3)", accent: C.stone },
@@ -25213,6 +25258,22 @@ var FallingWatersPortal = (() => {
         value: draft.homeHeroSummary || "",
         onChange: (event) => updateField("homeHeroSummary", event.target.value)
       }
+    ), /* @__PURE__ */ import_react.default.createElement("label", { style: { ...S.label, marginTop: 10 } }, "Home hero phase tag"), /* @__PURE__ */ import_react.default.createElement(
+      "input",
+      {
+        style: S.input,
+        maxLength: 140,
+        value: draft.homePhaseTag || "",
+        onChange: (event) => updateField("homePhaseTag", event.target.value)
+      }
+    ), /* @__PURE__ */ import_react.default.createElement("label", { style: { ...S.label, marginTop: 10 } }, "Home hero phase meta"), /* @__PURE__ */ import_react.default.createElement(
+      "input",
+      {
+        style: S.input,
+        maxLength: 120,
+        value: draft.homePhaseMeta || "",
+        onChange: (event) => updateField("homePhaseMeta", event.target.value)
+      }
     ), /* @__PURE__ */ import_react.default.createElement("label", { style: { ...S.label, marginTop: 10 } }, "Home \"Why this matters\" title"), /* @__PURE__ */ import_react.default.createElement(
       "input",
       {
@@ -25220,6 +25281,38 @@ var FallingWatersPortal = (() => {
         maxLength: 140,
         value: draft.homeWhyCardTitle || "",
         onChange: (event) => updateField("homeWhyCardTitle", event.target.value)
+      }
+    ), /* @__PURE__ */ import_react.default.createElement("label", { style: { ...S.label, marginTop: 10 } }, "Engagement card title"), /* @__PURE__ */ import_react.default.createElement(
+      "input",
+      {
+        style: S.input,
+        maxLength: 120,
+        value: draft.homeEngagementCardTitle || "",
+        onChange: (event) => updateField("homeEngagementCardTitle", event.target.value)
+      }
+    ), /* @__PURE__ */ import_react.default.createElement("label", { style: { ...S.label, marginTop: 10 } }, "Engagement card summary"), /* @__PURE__ */ import_react.default.createElement(
+      "textarea",
+      {
+        style: { ...S.textarea, minHeight: 72 },
+        maxLength: 280,
+        value: draft.homeEngagementCardSummary || "",
+        onChange: (event) => updateField("homeEngagementCardSummary", event.target.value)
+      }
+    ), /* @__PURE__ */ import_react.default.createElement("label", { style: { ...S.label, marginTop: 10 } }, "STR progress card title"), /* @__PURE__ */ import_react.default.createElement(
+      "input",
+      {
+        style: S.input,
+        maxLength: 140,
+        value: draft.homeStrProgressCardTitle || "",
+        onChange: (event) => updateField("homeStrProgressCardTitle", event.target.value)
+      }
+    ), /* @__PURE__ */ import_react.default.createElement("label", { style: { ...S.label, marginTop: 10 } }, "STR progress card summary"), /* @__PURE__ */ import_react.default.createElement(
+      "textarea",
+      {
+        style: { ...S.textarea, minHeight: 72 },
+        maxLength: 320,
+        value: draft.homeStrProgressCardSummary || "",
+        onChange: (event) => updateField("homeStrProgressCardSummary", event.target.value)
       }
     ), /* @__PURE__ */ import_react.default.createElement("label", { style: { ...S.label, marginTop: 10 } }, "Logo URL (https://, /path, or base64 data URL)"), /* @__PURE__ */ import_react.default.createElement(
       "input",
