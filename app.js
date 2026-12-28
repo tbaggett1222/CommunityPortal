@@ -26988,7 +26988,9 @@ var FallingWatersPortal = (() => {
       transform: mobileNavOpen ? "translateX(0)" : "translateX(-110%)",
       transition: "transform 180ms ease",
       boxShadow: mobileNavOpen ? "0 14px 30px rgba(0,0,0,0.28)" : "none"
-    } : S.sidebar;
+    } : {
+      ...S.sidebar
+    };
     const topbarStyle = {
       ...S.topbar,
       padding: isMobile ? "12px 14px" : S.topbar.padding,
@@ -27031,7 +27033,7 @@ var FallingWatersPortal = (() => {
           cursor: "pointer"
         }
       }
-    ), /* @__PURE__ */ import_react.default.createElement("div", { style: sidebarStyle }, /* @__PURE__ */ import_react.default.createElement("div", { style: S.sidebarTop }, portalLogoUrl && /* @__PURE__ */ import_react.default.createElement("img", { src: portalLogoUrl, alt: "Community logo", style: { width: 42, height: 42, objectFit: "contain", background: C.white, borderRadius: 6, padding: 4, marginBottom: 8 } }), /* @__PURE__ */ import_react.default.createElement("div", { style: S.sidebarLogo }, portalTitle), /* @__PURE__ */ import_react.default.createElement("div", { style: S.sidebarSub }, portalSubtitle)), /* @__PURE__ */ import_react.default.createElement("div", { style: S.sidebarUser }, /* @__PURE__ */ import_react.default.createElement("div", { style: { display: "flex", alignItems: "center", gap: 6 } }, /* @__PURE__ */ import_react.default.createElement(Icon.user, null), /* @__PURE__ */ import_react.default.createElement("span", null, user.name)), /* @__PURE__ */ import_react.default.createElement("div", { style: { marginTop: 2, opacity: 0.7 } }, getUserLotDisplay(user), user.isAdmin ? " \xB7 Admin" : ""), !user.isAdmin && /* @__PURE__ */ import_react.default.createElement("div", { style: { marginTop: 2, opacity: 0.7 } }, accessRoleLabel(user.accessRole)), /* @__PURE__ */ import_react.default.createElement("div", { style: { marginTop: 8 } }, /* @__PURE__ */ import_react.default.createElement(
+    ), /* @__PURE__ */ import_react.default.createElement("div", { style: sidebarStyle }, /* @__PURE__ */ import_react.default.createElement("div", { style: { ...S.sidebarTop } }, portalLogoUrl && /* @__PURE__ */ import_react.default.createElement("img", { src: portalLogoUrl, alt: "Community logo", style: { width: 42, height: 42, objectFit: "contain", background: C.white, borderRadius: 6, padding: 4, marginBottom: 8 } }), /* @__PURE__ */ import_react.default.createElement("div", { style: { ...S.sidebarLogo } }, portalTitle), /* @__PURE__ */ import_react.default.createElement("div", { style: { ...S.sidebarSub } }, portalSubtitle)), /* @__PURE__ */ import_react.default.createElement("div", { style: { ...S.sidebarUser } }, /* @__PURE__ */ import_react.default.createElement("div", { style: { display: "flex", alignItems: "center", gap: 6 } }, /* @__PURE__ */ import_react.default.createElement(Icon.user, null), /* @__PURE__ */ import_react.default.createElement("span", null, user.name)), /* @__PURE__ */ import_react.default.createElement("div", { style: { marginTop: 2, opacity: 0.7 } }, getUserLotDisplay(user), user.isAdmin ? " \xB7 Admin" : ""), !user.isAdmin && /* @__PURE__ */ import_react.default.createElement("div", { style: { marginTop: 2, opacity: 0.7 } }, accessRoleLabel(user.accessRole)), /* @__PURE__ */ import_react.default.createElement("div", { style: { marginTop: 8 } }, /* @__PURE__ */ import_react.default.createElement(
       "span",
       {
         style: S.badge(
@@ -27040,10 +27042,10 @@ var FallingWatersPortal = (() => {
         )
       },
       user.isAdmin ? "Admin control mode" : "Resident portal mode"
-    ))), /* @__PURE__ */ import_react.default.createElement("nav", { style: S.sidebarNav }, navItems.map((item) => /* @__PURE__ */ import_react.default.createElement("div", { key: item.id, style: S.navItem(page === item.id), onClick: () => navigateToPage(item.id) }, item.icon, item.label))), /* @__PURE__ */ import_react.default.createElement("div", { style: S.sidebarBottom }, /* @__PURE__ */ import_react.default.createElement(
+    ))), /* @__PURE__ */ import_react.default.createElement("nav", { style: { ...S.sidebarNav } }, navItems.map((item) => /* @__PURE__ */ import_react.default.createElement("div", { key: item.id, style: S.navItem(page === item.id), onClick: () => navigateToPage(item.id) }, item.icon, item.label))), /* @__PURE__ */ import_react.default.createElement("div", { style: { ...S.sidebarBottom } }, /* @__PURE__ */ import_react.default.createElement(
       "div",
       {
-        style: { cursor: "pointer", display: "flex", alignItems: "center", gap: 8, fontSize: 13, color: "rgba(255,255,255,0.5)" },
+        style: { cursor: "pointer", display: "flex", alignItems: "center", gap: 8, fontSize: 13, color: C.stone },
         onClick: () => {
           closeMobileNav();
           handleLogout();
