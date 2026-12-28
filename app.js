@@ -22942,7 +22942,7 @@ var FallingWatersPortal = (() => {
         return;
       }
       if (hasAdminApproval && pendingForCurrentAdmin && normalizedMfaCode.length !== ADMIN_MFA_DIGITS) {
-        setErr("Enter the 6-digit code from your authenticator app to finish admin MFA enrollment.");
+        setErr("Enter the 6-digit code from your authenticator app to finish admin 2FA enrollment.");
         return;
       }
       const isAdmin = lots.length === 1 && lots[0] === "ADMIN";
@@ -22987,10 +22987,10 @@ var FallingWatersPortal = (() => {
             secret: enrollmentSecret,
             otpauthUri: enrollmentResponse.otpauthUri || createOtpAuthUri(trimmedName, enrollmentSecret)
           });
-          setInfo(enrollmentResponse.message || "Admin MFA enrollment required. Add the secret to your authenticator app and enter the 6-digit code to continue.");
+          setInfo(enrollmentResponse.message || "Admin 2FA enrollment required. Add the secret to your authenticator app and enter the 6-digit code to continue.");
           setErr("");
         } else {
-          setErr("Admin MFA setup could not start. Please try again.");
+          setErr("Admin 2FA setup could not start. Please try again.");
         }
         return;
       }
@@ -23003,7 +23003,7 @@ var FallingWatersPortal = (() => {
       setPendingAdminEnrollment(null);
       setAdminMfaCode("");
     };
-    return /* @__PURE__ */ import_react.default.createElement("div", { style: { minHeight: "100vh", background: C.forest, display: "flex", alignItems: "center", justifyContent: "center", padding: 24 } }, /* @__PURE__ */ import_react.default.createElement("div", { style: { background: C.white, borderRadius: 12, padding: 40, width: "100%", maxWidth: 460, boxShadow: "0 20px 60px rgba(0,0,0,0.3)" } }, /* @__PURE__ */ import_react.default.createElement("div", { style: { textAlign: "center", marginBottom: 28 } }, /* @__PURE__ */ import_react.default.createElement("div", { style: { display: "flex", justifyContent: "center", marginBottom: 8 } }, /* @__PURE__ */ import_react.default.createElement(Icon.mountain, null)), /* @__PURE__ */ import_react.default.createElement("div", { style: { fontFamily: "Georgia,serif", fontSize: 22, fontWeight: "bold", color: C.forest, lineHeight: 1.2 } }, "Community HOA"), /* @__PURE__ */ import_react.default.createElement("div", { style: { fontSize: 13, color: C.muted, marginTop: 4 } }, "Community Covenant Portal")), /* @__PURE__ */ import_react.default.createElement("div", { style: S.alert("info") }, "Enter your lot number(s), name, and password to access the portal. Primary voter logins lock voting rights by lot to the registered primary voter identity. Admin users must also pass MFA and use a stronger password."), recognizedAdmin && /* @__PURE__ */ import_react.default.createElement("div", { style: S.alert(adminMfaConfigured ? "warn" : "info") }, adminMfaConfigured ? "Admin account recognized. Enter your authenticator code to continue." : "Admin enrollment required. Add a new authenticator entry and verify one code before first admin sign-in."), pendingForCurrentAdmin && /* @__PURE__ */ import_react.default.createElement("div", { style: { ...S.card, borderColor: C.amber, background: C.amberLight, padding: "12px 14px", marginBottom: 12 } }, /* @__PURE__ */ import_react.default.createElement("div", { style: { fontSize: 12, fontWeight: 700, color: C.amber, marginBottom: 6, textTransform: "uppercase", letterSpacing: "0.05em" } }, "Admin MFA setup secret"), /* @__PURE__ */ import_react.default.createElement("div", { style: { fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace", fontSize: 12, color: C.forest, marginBottom: 6, wordBreak: "break-all" } }, pendingForCurrentAdmin.secret), adminOtpUri && /* @__PURE__ */ import_react.default.createElement("div", { style: { fontSize: 11, color: C.muted, lineHeight: 1.5 } }, "If your app supports URI import, use this value: ", /* @__PURE__ */ import_react.default.createElement("span", { style: { fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace" } }, adminOtpUri))), info && /* @__PURE__ */ import_react.default.createElement("div", { style: S.alert("success") }, info), err && /* @__PURE__ */ import_react.default.createElement("div", { style: S.alert("danger") }, err), /* @__PURE__ */ import_react.default.createElement("form", { onSubmit: handle }, /* @__PURE__ */ import_react.default.createElement("div", { style: { marginBottom: 14 } }, /* @__PURE__ */ import_react.default.createElement("label", { style: S.label }, "Lot number(s)"), /* @__PURE__ */ import_react.default.createElement(
+    return /* @__PURE__ */ import_react.default.createElement("div", { style: { minHeight: "100vh", background: C.forest, display: "flex", alignItems: "center", justifyContent: "center", padding: 24 } }, /* @__PURE__ */ import_react.default.createElement("div", { style: { background: C.white, borderRadius: 12, padding: 40, width: "100%", maxWidth: 460, boxShadow: "0 20px 60px rgba(0,0,0,0.3)" } }, /* @__PURE__ */ import_react.default.createElement("div", { style: { textAlign: "center", marginBottom: 28 } }, /* @__PURE__ */ import_react.default.createElement("div", { style: { display: "flex", justifyContent: "center", marginBottom: 8 } }, /* @__PURE__ */ import_react.default.createElement(Icon.mountain, null)), /* @__PURE__ */ import_react.default.createElement("div", { style: { fontFamily: "Georgia,serif", fontSize: 22, fontWeight: "bold", color: C.forest, lineHeight: 1.2 } }, "Community HOA"), /* @__PURE__ */ import_react.default.createElement("div", { style: { fontSize: 13, color: C.muted, marginTop: 4 } }, "Community Covenant Portal")), /* @__PURE__ */ import_react.default.createElement("div", { style: S.alert("info") }, "Enter your lot number(s), name, and password to access the portal. Primary voter logins lock voting rights by lot to the registered primary voter identity. Admin users must also pass 2FA and use a stronger password."), recognizedAdmin && /* @__PURE__ */ import_react.default.createElement("div", { style: S.alert(adminMfaConfigured ? "warn" : "info") }, adminMfaConfigured ? "Admin account recognized. Enter your authenticator code to continue." : "Admin 2FA enrollment required. Add a new authenticator entry and verify one code before first admin sign-in."), pendingForCurrentAdmin && /* @__PURE__ */ import_react.default.createElement("div", { style: { ...S.card, borderColor: C.amber, background: C.amberLight, padding: "12px 14px", marginBottom: 12 } }, /* @__PURE__ */ import_react.default.createElement("div", { style: { fontSize: 12, fontWeight: 700, color: C.amber, marginBottom: 6, textTransform: "uppercase", letterSpacing: "0.05em" } }, "Admin 2FA setup secret"), /* @__PURE__ */ import_react.default.createElement("div", { style: { fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace", fontSize: 12, color: C.forest, marginBottom: 6, wordBreak: "break-all" } }, pendingForCurrentAdmin.secret), adminOtpUri && /* @__PURE__ */ import_react.default.createElement("div", { style: { fontSize: 11, color: C.muted, lineHeight: 1.5 } }, "If your app supports URI import, use this value: ", /* @__PURE__ */ import_react.default.createElement("span", { style: { fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace" } }, adminOtpUri))), info && /* @__PURE__ */ import_react.default.createElement("div", { style: S.alert("success") }, info), err && /* @__PURE__ */ import_react.default.createElement("div", { style: S.alert("danger") }, err), /* @__PURE__ */ import_react.default.createElement("form", { onSubmit: handle }, /* @__PURE__ */ import_react.default.createElement("div", { style: { marginBottom: 14 } }, /* @__PURE__ */ import_react.default.createElement("label", { style: S.label }, "Lot number(s)"), /* @__PURE__ */ import_react.default.createElement(
       "input",
       {
         style: S.input,
@@ -23027,7 +23027,7 @@ var FallingWatersPortal = (() => {
         autoCorrect: "on",
         enterKeyHint: "next"
       }
-    ), recognizedAdmin && /* @__PURE__ */ import_react.default.createElement("div", { style: { fontSize: 11, color: C.success, marginTop: 6, fontWeight: 600 } }, "Admin recognized. MFA verification is required for Admin Control Mode.")), /* @__PURE__ */ import_react.default.createElement("div", { style: { marginBottom: recognizedAdmin ? 14 : 20 } }, /* @__PURE__ */ import_react.default.createElement("label", { style: S.label }, recognizedAdmin ? "Admin password" : "Create / enter a password"), /* @__PURE__ */ import_react.default.createElement(
+    ), recognizedAdmin && /* @__PURE__ */ import_react.default.createElement("div", { style: { fontSize: 11, color: C.success, marginTop: 6, fontWeight: 600 } }, "Admin recognized. 2FA verification is required for Admin Control Mode.")), /* @__PURE__ */ import_react.default.createElement("div", { style: { marginBottom: recognizedAdmin ? 14 : 20 } }, /* @__PURE__ */ import_react.default.createElement("label", { style: S.label }, recognizedAdmin ? "Admin password" : "Create / enter a password"), /* @__PURE__ */ import_react.default.createElement(
       "input",
       {
         style: S.input,
@@ -25612,7 +25612,7 @@ var FallingWatersPortal = (() => {
         const normalizedAdminRegistry = normalizeAdminTwoFactorRegistry(adminTwoFactorRegistry);
         const adminRecord = normalizedAdminRegistry[adminNameKey] || null;
         if (adminRecord && adminRecord.enabled === false) {
-          return "Admin MFA is disabled for this account. Contact another admin to re-enable access.";
+          return "Admin 2FA is disabled for this account. Contact another admin to re-enable access.";
         }
         if (adminRecord?.lockedUntil && !isIsoExpired(adminRecord.lockedUntil)) {
           return `Admin sign-in is temporarily locked until ${formatIsoDateTime(adminRecord.lockedUntil)}.`;
@@ -25690,7 +25690,7 @@ var FallingWatersPortal = (() => {
           if (adminMfaCode.length !== ADMIN_MFA_DIGITS) {
             return {
               enrollmentRequired: true,
-              message: "Admin MFA enrollment required. Add the setup secret to your authenticator app, then enter a valid 6-digit code.",
+              message: "Admin 2FA enrollment required. Add the setup secret to your authenticator app, then enter a valid 6-digit code.",
               secret: enrollmentSecret,
               otpauthUri: createOtpAuthUri(normalizedUser.name, enrollmentSecret)
             };
@@ -25702,7 +25702,7 @@ var FallingWatersPortal = (() => {
           const passwordSalt = createPasswordSalt();
           const passwordHash = await deriveAdminPasswordHash(loginSecret, passwordSalt);
           if (!passwordHash) {
-            return "Admin password could not be secured. Retry sign-in to re-run MFA enrollment.";
+            return "Admin password could not be secured. Retry sign-in to re-run 2FA enrollment.";
           }
           const enrolledAtIso = (/* @__PURE__ */ new Date()).toISOString();
           setAdminTwoFactorRegistry((prev) => {
