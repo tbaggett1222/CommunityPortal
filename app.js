@@ -22932,8 +22932,17 @@ var FallingWatersPortal = (() => {
       const hasAdminApproval = isAdminUserAllowed(trimmedName, adminAccessEntries);
       const lots = hasAdminApproval ? ["ADMIN"] : parseLotsInput(lot);
       const minSecretLength = hasAdminApproval ? MIN_ADMIN_LOGIN_SECRET_LENGTH : MIN_LOGIN_SECRET_LENGTH;
+      const normalizedMfaCode = sanitizeMfaCode(adminMfaCode);
       if (!hasAdminApproval && lots.length === 0 || !trimmedName || pw.length < minSecretLength) {
-        setErr(`Please enter your name, lot number(s), and a password (min ${minSecretLength} characters).`);
+        if (hasAdminApproval) {
+          setErr(`Admin login requires your name and a password of at least ${minSecretLength} characters. A 6-digit authenticator code is also required to complete sign-in.`);
+        } else {
+          setErr(`Please enter your name, lot number(s), and a password (min ${minSecretLength} characters).`);
+        }
+        return;
+      }
+      if (hasAdminApproval && pendingForCurrentAdmin && normalizedMfaCode.length !== ADMIN_MFA_DIGITS) {
+        setErr("Enter the 6-digit code from your authenticator app to finish admin MFA enrollment.");
         return;
       }
       const isAdmin = lots.length === 1 && lots[0] === "ADMIN";
@@ -22952,7 +22961,7 @@ var FallingWatersPortal = (() => {
         accessRole: isAdmin ? ACCESS_ROLES.primary : normalizeAccessRole(accessRole),
         isAdmin,
         loginSecret: pw,
-        adminMfaCode: sanitizeMfaCode(adminMfaCode),
+        adminMfaCode: normalizedMfaCode,
         adminMfaSecret
       };
       setBusy(true);
