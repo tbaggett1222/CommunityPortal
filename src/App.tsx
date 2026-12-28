@@ -884,6 +884,264 @@ const parseCsvText = (text) => {
   });
 };
 
+const readFileAsArrayBuffer = (file) =>
+  new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result);
+    reader.onerror = () => reject(new Error("Could not read spreadsheet file."));
+    reader.readAsArrayBuffer(file);
+  });
+
+const ZIP_SIGNATURES = {
+  localFileHeader: 0x04034b50,
+  centralDirectory: 0x02014b50,
+  endOfCentralDirectory: 0x06054b50,
+};
+
+const uint16LE = (bytes, offset) => bytes[offset] | (bytes[offset + 1] << 8);
+const uint32LE = (bytes, offset) =>
+  bytes[offset]
+  | (bytes[offset + 1] << 8)
+  | (bytes[offset + 2] << 16)
+  | (bytes[offset + 3] << 24);
+
+const decodeUtf8 = (bytes) => new TextDecoder("utf-8").decode(bytes);
+
+const findZipEndOfCentralDirectoryOffset = (bytes) => {
+  for (let offset = bytes.length - 22; offset >= 0; offset -= 1) {
+    if (uint32LE(bytes, offset) === ZIP_SIGNATURES.endOfCentralDirectory) {
+      return offset;
+    }
+  }
+  return -1;
+};
+
+const parseZipEntries = (bytes) => {
+  const eocdOffset = findZipEndOfCentralDirectoryOffset(bytes);
+  if (eocdOffset < 0) throw new Error("Excel file is not a valid ZIP archive.");
+
+  const entryCount = uint16LE(bytes, eocdOffset + 10);
+  const centralDirectoryOffset = uint32LE(bytes, eocdOffset + 16);
+  const entries = new Map();
+  let offset = centralDirectoryOffset;
+
+  for (let idx = 0; idx < entryCount; idx += 1) {
+    if (uint32LE(bytes, offset) !== ZIP_SIGNATURES.centralDirectory) {
+      throw new Error("Excel archive is malformed (central directory).");
+    }
+    const compressionMethod = uint16LE(bytes, offset + 10);
+    const compressedSize = uint32LE(bytes, offset + 20);
+    const fileNameLength = uint16LE(bytes, offset + 28);
+    const extraFieldLength = uint16LE(bytes, offset + 30);
+    const fileCommentLength = uint16LE(bytes, offset + 32);
+    const localHeaderOffset = uint32LE(bytes, offset + 42);
+    const fileNameStart = offset + 46;
+    const fileNameEnd = fileNameStart + fileNameLength;
+    const fileName = decodeUtf8(bytes.slice(fileNameStart, fileNameEnd));
+    entries.set(fileName, {
+      compressionMethod,
+      compressedSize,
+      localHeaderOffset,
+    });
+    offset = fileNameEnd + extraFieldLength + fileCommentLength;
+  }
+
+  return entries;
+};
+
+const inflateZipEntry = async (compressedBytes, compressionMethod) => {
+  if (compressionMethod === 0) return compressedBytes;
+  if (compressionMethod !== 8) {
+    throw new Error("Excel file uses an unsupported compression method.");
+  }
+  if (typeof DecompressionStream === "undefined") {
+    throw new Error("This browser cannot decompress Excel files. Please import CSV instead.");
+  }
+  const stream = new Blob([compressedBytes]).stream().pipeThrough(new DecompressionStream("deflate-raw"));
+  const decompressed = await new Response(stream).arrayBuffer();
+  return new Uint8Array(decompressed);
+};
+
+const readZipEntryText = async (bytes, entries, entryPath) => {
+  const entry = entries.get(entryPath);
+  if (!entry) return null;
+  const localHeaderOffset = entry.localHeaderOffset;
+  if (uint32LE(bytes, localHeaderOffset) !== ZIP_SIGNATURES.localFileHeader) {
+    throw new Error(`Excel archive is malformed (missing local header for ${entryPath}).`);
+  }
+  const fileNameLength = uint16LE(bytes, localHeaderOffset + 26);
+  const extraFieldLength = uint16LE(bytes, localHeaderOffset + 28);
+  const dataStart = localHeaderOffset + 30 + fileNameLength + extraFieldLength;
+  const compressedBytes = bytes.slice(dataStart, dataStart + entry.compressedSize);
+  const uncompressedBytes = await inflateZipEntry(compressedBytes, entry.compressionMethod);
+  return decodeUtf8(uncompressedBytes);
+};
+
+const parseXmlOrThrow = (xmlText, label) => {
+  const parser = new DOMParser();
+  const xml = parser.parseFromString(xmlText, "application/xml");
+  if (xml.getElementsByTagName("parsererror").length > 0) {
+    throw new Error(`Excel ${label} could not be parsed.`);
+  }
+  return xml;
+};
+
+const resolveZipPath = (basePath, targetPath) => {
+  if (!targetPath) return "";
+  const normalizedTarget = String(targetPath || "").trim().replace(/\\/g, "/");
+  if (!normalizedTarget) return "";
+  if (normalizedTarget.startsWith("/")) return normalizedTarget.replace(/^\/+/, "");
+  const baseParts = String(basePath || "").split("/");
+  baseParts.pop();
+  normalizedTarget.split("/").forEach((part) => {
+    if (!part || part === ".") return;
+    if (part === "..") {
+      if (baseParts.length > 0) baseParts.pop();
+      return;
+    }
+    baseParts.push(part);
+  });
+  return baseParts.join("/");
+};
+
+const parseSharedStrings = (sharedStringsXmlText) => {
+  if (!sharedStringsXmlText) return [];
+  const sharedStringsXml = parseXmlOrThrow(sharedStringsXmlText, "shared strings");
+  return Array.from(sharedStringsXml.getElementsByTagName("si")).map((item) =>
+    Array.from(item.getElementsByTagName("t"))
+      .map((node) => node.textContent || "")
+      .join(""));
+};
+
+const excelColumnRefToIndex = (cellRef = "") => {
+  const letters = String(cellRef || "").replace(/[^A-Za-z]/g, "").toUpperCase();
+  if (!letters) return -1;
+  let index = 0;
+  for (let i = 0; i < letters.length; i += 1) {
+    index = index * 26 + (letters.charCodeAt(i) - 64);
+  }
+  return index - 1;
+};
+
+const readSheetCellText = (cellNode, sharedStrings) => {
+  const type = cellNode.getAttribute("t");
+  if (type === "inlineStr") {
+    const inlineNode = cellNode.getElementsByTagName("is")[0];
+    if (!inlineNode) return "";
+    return Array.from(inlineNode.getElementsByTagName("t"))
+      .map((node) => node.textContent || "")
+      .join("");
+  }
+  const valueNode = cellNode.getElementsByTagName("v")[0];
+  const rawValue = valueNode?.textContent || "";
+  if (type === "s") {
+    const sharedIndex = Number.parseInt(rawValue, 10);
+    return Number.isFinite(sharedIndex) ? (sharedStrings[sharedIndex] || "") : "";
+  }
+  if (type === "b") return rawValue === "1" ? "true" : "false";
+  return rawValue;
+};
+
+const parseFirstWorksheetRows = (sheetXmlText, sharedStrings) => {
+  const sheetXml = parseXmlOrThrow(sheetXmlText, "worksheet");
+  const rowNodes = Array.from(sheetXml.getElementsByTagName("row"));
+  const rows = [];
+  rowNodes.forEach((rowNode) => {
+    const cellNodes = Array.from(rowNode.getElementsByTagName("c"));
+    const rowValues = [];
+    let impliedColumn = 0;
+    cellNodes.forEach((cellNode) => {
+      const cellRef = cellNode.getAttribute("r") || "";
+      const resolvedColumn = excelColumnRefToIndex(cellRef);
+      const columnIndex = resolvedColumn >= 0 ? resolvedColumn : impliedColumn;
+      rowValues[columnIndex] = readSheetCellText(cellNode, sharedStrings);
+      impliedColumn = columnIndex + 1;
+    });
+    rows.push(rowValues);
+  });
+  return rows;
+};
+
+const rowsToRecords = (rows) => {
+  if (!Array.isArray(rows) || rows.length === 0) return [];
+  const headerIndex = rows.findIndex((row) =>
+    Array.isArray(row) && row.some((cell) => String(cell || "").trim().length > 0));
+  if (headerIndex < 0) return [];
+  const headerRow = rows[headerIndex] || [];
+  const headers = headerRow.map((cell) => String(cell || "").trim());
+  const records = [];
+  rows.slice(headerIndex + 1).forEach((row) => {
+    const values = Array.isArray(row) ? row : [];
+    const hasData = values.some((cell) => String(cell || "").trim().length > 0);
+    if (!hasData) return;
+    const record = {};
+    headers.forEach((header, idx) => {
+      if (!header) return;
+      record[header] = String(values[idx] || "").trim();
+    });
+    records.push(record);
+  });
+  return records;
+};
+
+const parseXlsxRows = async (file) => {
+  const buffer = await readFileAsArrayBuffer(file);
+  const bytes = new Uint8Array(buffer);
+  const entries = parseZipEntries(bytes);
+  const workbookXmlText = await readZipEntryText(bytes, entries, "xl/workbook.xml");
+  const workbookRelsText = await readZipEntryText(bytes, entries, "xl/_rels/workbook.xml.rels");
+  if (!workbookXmlText || !workbookRelsText) {
+    throw new Error("Excel file is missing workbook metadata.");
+  }
+
+  const workbookXml = parseXmlOrThrow(workbookXmlText, "workbook");
+  const workbookRelsXml = parseXmlOrThrow(workbookRelsText, "relationship map");
+  const firstSheet = workbookXml.getElementsByTagName("sheet")[0];
+  if (!firstSheet) {
+    throw new Error("Excel workbook does not contain any worksheets.");
+  }
+  const sheetRelationshipId = firstSheet.getAttribute("r:id");
+  if (!sheetRelationshipId) {
+    throw new Error("Excel workbook is missing a worksheet relationship.");
+  }
+  const relationshipNodes = Array.from(workbookRelsXml.getElementsByTagName("Relationship"));
+  const sheetRelationship = relationshipNodes.find((node) => node.getAttribute("Id") === sheetRelationshipId);
+  if (!sheetRelationship) {
+    throw new Error("Excel workbook could not resolve the first worksheet.");
+  }
+  const target = sheetRelationship.getAttribute("Target");
+  const sheetPath = resolveZipPath("xl/workbook.xml", target);
+  const sheetXmlText = await readZipEntryText(bytes, entries, sheetPath);
+  if (!sheetXmlText) {
+    throw new Error("Excel workbook first worksheet could not be loaded.");
+  }
+
+  const sharedStringsPath = resolveZipPath("xl/workbook.xml", "sharedStrings.xml");
+  const sharedStringsXmlText = await readZipEntryText(bytes, entries, sharedStringsPath);
+  const sharedStrings = parseSharedStrings(sharedStringsXmlText);
+  const worksheetRows = parseFirstWorksheetRows(sheetXmlText, sharedStrings);
+  return rowsToRecords(worksheetRows);
+};
+
+const parseImportSpreadsheetRows = async (file) => {
+  const name = String(file?.name || "").toLowerCase();
+  if (name.endsWith(".csv")) {
+    const csvText = await readFileAsText(file);
+    return parseCsvText(csvText);
+  }
+  if (name.endsWith(".xlsx") || name.endsWith(".xlsm")) {
+    return parseXlsxRows(file);
+  }
+  if (name.endsWith(".xls")) {
+    throw new Error("Legacy .xls files are not supported yet. Please save as .xlsx or .csv.");
+  }
+  if (String(file?.type || "").includes("csv")) {
+    const csvText = await readFileAsText(file);
+    return parseCsvText(csvText);
+  }
+  throw new Error("Unsupported spreadsheet type. Upload CSV, XLSX, or XLSM.");
+};
+
 const readFileAsDataUrl = (file) =>
   new Promise((resolve, reject) => {
     const reader = new FileReader();
@@ -3874,20 +4132,19 @@ function AdminVotingPage({
     setImportMsg("");
     setImporting(true);
     try {
-      const csvText = await readFileAsText(file);
-      const rows = parseCsvText(csvText);
+      const rows = await parseImportSpreadsheetRows(file);
       if (rows.length === 0) {
-        setImportErr("CSV appears empty or missing data rows.");
+        setImportErr("Spreadsheet appears empty or missing data rows.");
         return;
       }
       const result = onImportCsv(rows);
       if (result?.error) {
         setImportErr(result.error);
       } else {
-        setImportMsg(result?.message || `Imported ${rows.length} CSV rows.`);
+        setImportMsg(result?.message || `Imported ${rows.length} spreadsheet rows.`);
       }
     } catch (err) {
-      setImportErr(err?.message || "Could not import CSV file.");
+      setImportErr(err?.message || "Could not import spreadsheet file.");
     } finally {
       setImporting(false);
       event.target.value = "";
@@ -4422,13 +4679,13 @@ function AdminVotingPage({
       </div>
 
       <div style={S.card}>
-        <div style={S.cardTitle}>Import master spreadsheet (CSV)</div>
+        <div style={S.cardTitle}>Import master spreadsheet (CSV or Excel)</div>
         <div style={{ fontSize: 12, color: C.muted, lineHeight: 1.6, marginBottom: 10 }}>
-          Accepted columns (case-insensitive): Lot, Vote Choice, Vote Eligible, Ineligible Reason, Primary Voter, Owner Name (if known), Commented, Last Active, Contacted, Outreach Notes, Last Contact Date.
+          Accepted file types: CSV, XLSX, XLSM. Accepted columns (case-insensitive): Lot, Vote Choice, Vote Eligible, Ineligible Reason, Primary Voter, Owner Name (if known), Commented, Last Active, Contacted, Outreach Notes, Last Contact Date.
         </div>
         {importErr && <div style={S.alert("danger")}>{importErr}</div>}
         {importMsg && <div style={S.alert("success")}>{importMsg}</div>}
-        <input style={{ ...S.input, padding: "7px 10px" }} type="file" accept=".csv,text/csv" onChange={handleImport} disabled={importing} />
+        <input style={{ ...S.input, padding: "7px 10px" }} type="file" accept=".csv,.xlsx,.xlsm,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel.sheet.macroenabled.12" onChange={handleImport} disabled={importing} />
       </div>
 
       <div style={S.card}>
