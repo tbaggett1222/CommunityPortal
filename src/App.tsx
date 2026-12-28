@@ -1493,9 +1493,6 @@ const summarizeUploadedCovenant = (rawText, existingDocsCount) => {
   return points;
 };
 
-const CANONICAL_DOC_IDS = new Set(["2008", "2014", "2021"]);
-const CANONICAL_DECLARATION_YEARS = new Set(["2008", "2014", "2021"]);
-
 const normalizedDocYear = (doc) => {
   const match = String(doc?.year || "").match(/\d{4}/) || String(doc?.title || "").match(/\b(19|20)\d{2}\b/);
   return match ? match[0] : "";
@@ -1517,6 +1514,21 @@ const isDeclarationStyleDoc = (doc) => {
   );
 };
 
+const isUploadDrivenDoc = (doc) =>
+  !!(
+    doc
+    && (
+      doc?.source === "uploaded"
+      || doc?.uploadedBy
+      || doc?.fileDataUrl
+      || doc?.fileAssetKey
+      || doc?.externalUrl
+    )
+  );
+
+const toUploadDrivenDocs = (docs) =>
+  (Array.isArray(docs) ? docs : []).filter((doc) => isUploadDrivenDoc(doc));
+
 const docRecencyScore = (doc) => {
   const idMatch = String(doc?.id || "").match(/^upload_(\d+)$/);
   if (idMatch) return Number(idMatch[1]);
@@ -1527,13 +1539,13 @@ const docRecencyScore = (doc) => {
 
 const covenantDocDedupKey = (doc) => {
   const year = normalizedDocYear(doc);
-  if (year && (isDeclarationStyleDoc(doc) || CANONICAL_DECLARATION_YEARS.has(year))) return `declaration-year:${year}`;
+  if (year && isDeclarationStyleDoc(doc)) return `declaration-year:${year}`;
   const titleKey = normalizedDocTitleKey(doc?.title);
   return `${year || "na"}|${titleKey || String(doc?.id || "")}`;
 };
 
 const consolidateCovenantDocs = (docs) => {
-  const sourceDocs = Array.isArray(docs) ? docs : [];
+  const sourceDocs = toUploadDrivenDocs(docs);
   const buckets = {};
   const order = [];
   sourceDocs.forEach((doc) => {
@@ -1556,13 +1568,12 @@ const consolidateCovenantDocs = (docs) => {
       return;
     }
     consolidatedGroups += 1;
-    const canonicalDoc = group.find((doc) => CANONICAL_DOC_IDS.has(String(doc?.id || "")));
     const richestDoc = [...group].sort(
       (a, b) => (Array.isArray(b?.sections) ? b.sections.length : 0) - (Array.isArray(a?.sections) ? a.sections.length : 0)
     )[0];
-    const keepDoc = canonicalDoc || richestDoc || group[0];
+    const keepDoc = richestDoc || group[0];
     const uploadLikeDocs = group.filter(
-      (doc) => doc?.source === "uploaded" || doc?.uploadedBy || doc?.fileDataUrl || doc?.fileAssetKey || doc?.externalUrl
+      (doc) => isUploadDrivenDoc(doc)
     );
     const latestUploadLike = [...uploadLikeDocs].sort((a, b) => docRecencyScore(b) - docRecencyScore(a))[0] || null;
     let mergedDoc = { ...keepDoc };
@@ -1612,15 +1623,12 @@ const cleanupRemovedCovenantAssets = (removedDocs, keptDocs) => {
 };
 
 const covenantDisplayRank = (doc) => {
-  const year = normalizedDocYear(doc);
-  if (String(doc?.id || "") === "2008" || year === "2008") return 0;
-  if (String(doc?.id || "") === "2014" || year === "2014") return 1;
-  if (String(doc?.id || "") === "2021" || year === "2021") return 2;
-  return 3;
+  const parsedYear = Number.parseInt(normalizedDocYear(doc), 10);
+  return Number.isFinite(parsedYear) ? parsedYear : 9999;
 };
 
 const sortCovenantDocsForDisplay = (docs) =>
-  (Array.isArray(docs) ? docs : [])
+  toUploadDrivenDocs(docs)
     .map((doc, idx) => ({ doc, idx }))
     .sort((a, b) => {
       const rankDiff = covenantDisplayRank(a.doc) - covenantDisplayRank(b.doc);
@@ -1630,6 +1638,127 @@ const sortCovenantDocsForDisplay = (docs) =>
       return a.idx - b.idx;
     })
     .map((entry) => entry.doc);
+
+const ANALYSIS_TOPIC_CONFIG = [
+  {
+    key: "str",
+    label: "STR / leasing language",
+    prefix: "Short-Term Rental (STR)/Leasing signal:",
+    matchers: ["short-term rental (str)/leasing signal"],
+    recommendation: "Define one enforceable STR/leasing posture and align all governing records."
+  },
+  {
+    key: "amendment",
+    label: "Amendment threshold signal",
+    prefix: "Governance signal:",
+    matchers: ["supermajority amendment"],
+    recommendation: "Publish one amendment threshold and plain-language vote mechanics."
+  },
+  {
+    key: "quorum",
+    label: "Quorum signal",
+    prefix: "Governance signal:",
+    matchers: ["quorum"],
+    recommendation: "Clarify quorum requirements to avoid low-attendance governance changes."
+  },
+  {
+    key: "poa",
+    label: "POA Act signal",
+    prefix: "Enforcement signal: POA Act",
+    matchers: ["enforcement signal: poa act"],
+    recommendation: "Align statutory authority references across all uploaded records."
+  },
+  {
+    key: "assessments",
+    label: "Assessment-cap signal",
+    prefix: "Financial signal:",
+    matchers: ["financial signal:"],
+    recommendation: "Set one assessment-cap and exception policy for budget transparency."
+  },
+  {
+    key: "disputes",
+    label: "Dispute-resolution signal",
+    prefix: "Dispute signal:",
+    matchers: ["dispute signal:"],
+    recommendation: "Adopt one mediation/arbitration sequence and escalation path."
+  },
+];
+
+const extractAutoSummaryValue = (doc, topic) => {
+  const summaryPoints = Array.isArray(doc?.autoCompareSummary) ? doc.autoCompareSummary : [];
+  const match = summaryPoints.find((line) => {
+    const normalizedLine = normalizeSignalText(line);
+    return (topic.matchers || []).every((matcher) => normalizedLine.includes(normalizeSignalText(matcher)));
+  });
+  if (!match) return "No signal captured from this upload.";
+  const text = String(match || "");
+  if (topic.prefix && text.startsWith(topic.prefix)) {
+    return text.slice(topic.prefix.length).trim() || text;
+  }
+  return text;
+};
+
+const normalizeSignalText = (value) =>
+  String(value || "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim();
+
+const computeAnalysisRisk = (topicKey, values) => {
+  const normalizedValues = values.map((value) => normalizeSignalText(value)).filter(Boolean);
+  const uniqueValues = [...new Set(normalizedValues)];
+  if (uniqueValues.length === 0) {
+    return { level: "medium", reason: "No extractable language was found across uploaded documents." };
+  }
+  if (uniqueValues.length > 1) {
+    return {
+      level: topicKey === "str" ? "critical" : "high",
+      reason: "Uploaded records show conflicting language signals for this topic."
+    };
+  }
+  const onlyValue = uniqueValues[0];
+  if (/no clear|no explicit|not detected|unavailable|no signal/.test(onlyValue)) {
+    return { level: "medium", reason: "Uploaded language is incomplete or unclear for this topic." };
+  }
+  return { level: "low", reason: "Uploaded records appear aligned on this topic." };
+};
+
+const buildUploadDrivenAnalysisModel = (docs) => {
+  const uploadDocs = sortCovenantDocsForDisplay(docs);
+  const columns = uploadDocs.map((doc, idx) => {
+    const year = normalizedDocYear(doc);
+    const title = String(doc?.title || "").trim() || `Uploaded document ${idx + 1}`;
+    return {
+      id: String(doc?.id || `upload-col-${idx}`),
+      label: year ? `${year} · ${title}` : title,
+    };
+  });
+  const rows = ANALYSIS_TOPIC_CONFIG.map((topic) => {
+    const values = uploadDocs.map((doc) => extractAutoSummaryValue(doc, topic));
+    const risk = computeAnalysisRisk(topic.key, values);
+    return {
+      topic: topic.label,
+      values,
+      risk: risk.level,
+      riskReason: risk.reason,
+      recommendation: topic.recommendation,
+    };
+  });
+  const risks = rows
+    .filter((row) => row.risk === "critical" || row.risk === "high" || row.risk === "medium")
+    .map((row) => ({
+      title: row.topic,
+      risk: row.risk,
+      detail: row.riskReason,
+      recommendation: row.recommendation,
+    }));
+  return {
+    docs: uploadDocs,
+    columns,
+    rows,
+    risks,
+  };
+};
 
 // ── ICONS ────────────────────────────────────────────────────────────────────
 const Icon = {
@@ -2026,37 +2155,7 @@ function HomePage({ votes, stats, totalLots, votesNeeded }) {
 }
 
 // ── DOCUMENTS PAGE ───────────────────────────────────────────────────────────
-const DEFAULT_COVENANT_DOCS = [
-    { id:"2008", year:2008, title:"Master Declaration of CC&Rs", preparer:"Legacy Declarant Record · Counsel of Record", filed:"May 28, 2008", ref:"County record reference — archival filing", status:"original", statusLabel:"Original", sections:[
-      { heading:"Amendment threshold", text:"Section 14.2(c): 67% of total Class A votes in the Association. By-Laws set a quorum of 10% for meetings. This is the foundational threshold against which all subsequent amendment attempts must be measured." },
-      { heading:"Leasing (Section 10.4)", text:"Lots may be leased for residential purposes only. All leases shall be in writing and for a term of at least one (1) year. No hardship system — leasing was broadly permitted with a 1-year minimum. This is the original standard the working group proposes to restore." },
-      { heading:"Short-term rentals", text:"Silent on Short-Term Rentals (STRs) by name — Airbnb/VRBO didn't exist in 2008. However, the 1-year minimum lease requirement in Section 10.4 effectively prohibited rentals shorter than 12 months from day one. Our attorney has confirmed this." },
-      { heading:"Georgia POA Act", text:"Explicitly opted OUT of O.C.G.A. §44-3-220. The 2008 document states it was not intended to create a property owners' development within the meaning of that Act. This is a developer protection, not an owner protection." },
-      { heading:"Minimum home size", text:"Not specified in the declaration — deferred entirely to the Architectural Review Board (ARB) and design guidelines. No square footage minimums are set in the 2008 document itself." },
-      { heading:"Assessment cap", text:"No annual increase cap. Budget may be disapproved by 67% of Class A votes. The Board sets amounts at its discretion." },
-      { heading:"Dispute resolution (Section 14.5)", text:"Strongly encourages mediation and arbitration before litigation. Litigation requires 80% of Class A votes — a high bar designed to prevent the Association from becoming litigious." },
-      { heading:"Duration", text:"Perpetual. Auto-renews every 20 years. Termination within first 20 years requires 90% owner consent — very high bar for dissolution." },
-    ]},
-    { id:"2014", year:2014, title:"Declaration of Covenants, Reservations and Restrictions", preparer:"Legacy Declarant Record · Counsel of Record", filed:"April 14, 2014", ref:"Deed Book reference — County Records", status:"active2014", statusLabel:"Active — Phase II lots", sections:[
-      { heading:"Amendment threshold", text:"67% of members voting at a duly noticed meeting, with a 50% quorum required. This is meaningfully different from the 2008 document — with 50% quorum (100 lots present), only 67 votes could pass an amendment. The lower turnout required makes this easier to satisfy." },
-      { heading:"Short-term rentals — THE CRITICAL GAP", text:"Completely silent. No rental restriction of any kind appears in this document. Our attorney has confirmed that under Georgia law, which disfavors restrictions on land use, a 2014-lot owner whose chain of title does not include the 2008 document has no enforceable Short-Term Rental (STR) restriction. This is the gap the unified CC&R must close." },
-      { heading:"Long-term leasing", text:"Also not addressed. The 2014 document contains no leasing section whatsoever, creating uncertainty for tenants, lenders, and title companies on Phase II lots." },
-      { heading:"Minimum home size", text:"1,400 sf for single-level residences; 1,800 sf for two-level residences; minimum 1,400 sf on first floor. The only document of the three to specify minimums. The working group proposes restoring this standard in the unified CC&R." },
-      { heading:"Assessment cap", text:"Maximum 10% annual increase without a member vote. The only document with a cap. This provision protects owners from unchecked dues increases and was quietly removed in the 2021 document." },
-      { heading:"Georgia POA Act", text:"Not addressed — neither opts in nor opts out. This creates further ambiguity about which statutory protections apply to Phase II lot owners." },
-      { heading:"Duration", text:"Runs until January 1, 2040, then auto-renews in 10-year increments. A future expiration date — unlike the 2008 and 2021 documents, which are perpetual." },
-    ]},
-    { id:"2021", year:2021, title:"Consolidated, Amended and Restated Declaration", preparer:"Association Governance Record · Counsel of Record", filed:"December 3, 2021", ref:"County record reference — consolidated filing", status:"disputed", statusLabel:"Disputed — consent form only", sections:[
-      { heading:"Adoption method — the legitimacy issue", text:"The 2021 document was adopted through individual owner consent forms, not a community-wide vote meeting the 67% threshold required by the 2008 and 2014 documents. Only lots whose owners signed consent forms are bound by it. Non-signers remain under their prior declaration. This patchwork is the core legal problem." },
-      { heading:"Amendment threshold", text:"2/3 of ALL 200 lot owners (134 votes), regardless of meeting attendance. The most rigorous standard of the three — and the standard the working group proposes to adopt for the unified CC&R, because it prevents a low-turnout meeting from permanently changing everyone's property rights." },
-      { heading:"Short-term rentals (Section 8.6)", text:"Absolute prohibition. 'Under no circumstances shall a Unit be leased, rented or used for short-term transient or hotel purposes or rented through short-term internet rental services, including, without limitation, VRBO, Airbnb, HomeAway, or such other similar rental services.' However, this ban only binds consent-form signers." },
-      { heading:"Long-term leasing (Section 8.5)", text:"Near-total prohibition — a hardship permit system requiring board approval for any leasing. Hardship defined narrowly as death, involuntary relocation, or temporary absence. Attorney has flagged this as legally risky given recent Georgia POAA changes protecting leasing rights. The working group proposes replacing this with the 2008 standard." },
-      { heading:"Georgia POA Act", text:"Explicitly submits the community to O.C.G.A. §44-3-220. The working group endorses retaining this — POA Act submission gives the HOA clearer enforcement tools and lender-friendly governance." },
-      { heading:"Minimum home size", text:"Not specified — deferred to ACC and Community-Wide Standard. Reverts to the ambiguity of the 2008 document, losing the clarity that the 2014 document established." },
-      { heading:"Assessment cap", text:"No cap. Board has full discretion to set annual assessments at any amount. The removal of the 2014 document's 10% cap was not highlighted during the consent form process and is a significant change most owners may not be aware of." },
-      { heading:"Dispute resolution", text:"2/3 vote required to authorize litigation. No mandatory mediation. The working group proposes restoring the 2008 document's mediation-first requirement." },
-    ]},
-];
+const DEFAULT_COVENANT_DOCS = [];
 
 function DocumentsPage({ docs }) {
   const [open, setOpen] = useState(null);
@@ -2105,7 +2204,14 @@ function DocumentsPage({ docs }) {
 
   return (
     <div>
-      <div style={S.alert("info")}><strong>These are the covenant records currently in Community HOA.</strong> Depending on your lot number and whether you signed the 2021 consent form, one of these documents governs your property. Click any document to read key provisions and uploaded comparison notes.</div>
+      <div style={S.alert("info")}><strong>Uploaded covenant records.</strong> This library is upload-driven: only documents added by your HOA admin appear here. Open any record to review sections, notes, and auto-compare signals.</div>
+      {safeDocs.length === 0 && (
+        <div style={S.card}>
+          <div style={{ fontSize: 13, color: C.muted, lineHeight: 1.7 }}>
+            No covenant uploads are available yet. Ask an HOA admin to upload documents in <strong>Admin Tools → Upload covenant document</strong>.
+          </div>
+        </div>
+      )}
       {safeDocs.map(doc => {
         const sc = statusColors[doc.status] || statusColors.uploaded;
         return (
@@ -2489,60 +2595,81 @@ function AdminDocumentsPage({ user, docs, onAddDocument, onDeleteDocument, onCon
 }
 
 // ── COMPARISON PAGE ──────────────────────────────────────────────────────────
-function ComparisonPage() {
-  const rows = [
-    { topic:"Amendment vote", c2008:"67% of all Class A votes; 10% quorum", c2014:"67% of members voting; 50% quorum required", c2021:"2/3 of ALL 200 lots regardless of attendance", risk:"high", proposed:"Adopt 2021 standard — 2/3 of all 200 lots — with certified mail notice, proxy voting, and attorney-supervised count" },
-    { topic:"Short-term rentals", c2008:"Silent — but 1-yr lease minimum effectively prohibits", c2014:"⚠ Completely silent — NO restriction confirmed by attorney", c2021:"Absolute ban — VRBO, Airbnb, HomeAway named (consent-form signers only)", risk:"critical", proposed:"Regulated permission: 7-night minimum stay, HOA registration, $1M liability insurance, occupancy limits, nuisance enforcement OR outright prohibition — community vote decides" },
-    { topic:"Long-term leasing", c2014:"Not addressed", c2008:"Permitted; 1-year minimum; written lease required", c2021:"Near-total ban — hardship permit system only", risk:"high", proposed:"Restore 2008 standard: permitted, 1-year minimum, written lease, tenant gets docs, HOA notified within 30 days" },
-    { topic:"Georgia POA Act", c2008:"Explicitly opted OUT", c2014:"Not addressed", c2021:"Explicitly opted IN", risk:"medium", proposed:"Adopt 2021 standard — submit to O.C.G.A. §44-3-220 for stronger enforcement authority and lender-friendly governance" },
-    { topic:"Minimum home size", c2008:"Not specified — deferred to Architectural Review Board (ARB)", c2014:"1,400 sf (1-level); 1,800 sf (2-level)", c2021:"Not specified — deferred to ACC", risk:"medium", proposed:"Restore 2014 standard with ACC variance process for unusual lots" },
-    { topic:"Annual assessment cap", c2008:"No cap — 67% vote to disapprove budget", c2014:"Max 10% increase without member vote", c2021:"No cap — Board full discretion", risk:"medium", proposed:"Restore a 15% cap without member vote; increases above 15% require simple majority vote" },
-    { topic:"Dispute resolution", c2008:"Mediation/arbitration encouraged; 80% to sue", c2014:"Not addressed", c2021:"2/3 vote to sue; no mediation requirement", risk:"medium", proposed:"Restore 2008 mediation-first requirement; keep 2021 litigation threshold (2/3 vote)" },
-    { topic:"Lake & wetlands", c2008:"Comprehensive — 5 detailed sections", c2014:"Not addressed", c2021:"Comprehensive — mirrors 2008 with updates", risk:"low", proposed:"Retain 2021 lake/wetlands provisions verbatim" },
-    { topic:"Duration", c2008:"Perpetual; 90% to terminate in first 20 yrs", c2014:"Expires Jan 1 2040; auto-renews 10 yrs", c2021:"Perpetual; auto-renews 20 yrs; 2/3 to change", risk:"low", proposed:"Adopt 2021 perpetual model for stability" },
-    { topic:"ACC / Architectural Review Board (ARB) authority", c2008:"Architectural Review Board (ARB) — Declarant appoints until all lots sold", c2014:"ACC appointed by Executive Board; detailed standards", c2021:"ACC 3–5 members; 2-year terms; 'BOD?ACC' confusion in 2026 draft", risk:"medium", proposed:"Clearly separate: ACC handles architecture, Board handles governance; Board appoints ACC but cannot override architectural decisions" },
-    { topic:"Wildlife & outdoor safety rules", c2008:"Not addressed", c2014:"Not addressed", c2021:"Not addressed", risk:"new", proposed:"Future addition candidate: consider a dedicated wildlife and outdoor-safety section in a later amendment after one unified CC&R is adopted." },
-  ];
-  const risk = { critical:{ label:"Critical", c:C.danger, bg:C.dangerLight }, high:{ label:"High", c:"#9A3412", bg:"#FFEDD5" }, medium:{ label:"Medium", c:C.amber, bg:C.amberLight }, low:{ label:"Low", c:C.success, bg:C.successLight }, new:{ label:"New provision", c:"#6B21A8", bg:"#F3E8FF" } };
+function ComparisonPage({ docs }) {
+  const analysis = buildUploadDrivenAnalysisModel(docs);
+  const hasData = analysis.docs.length > 0;
+  const risk = {
+    critical: { label: "Critical", c: C.danger, bg: C.dangerLight },
+    high: { label: "High", c: "#9A3412", bg: "#FFEDD5" },
+    medium: { label: "Medium", c: C.amber, bg: C.amberLight },
+    low: { label: "Low", c: C.success, bg: C.successLight },
+  };
+
+  if (!hasData) {
+    return (
+      <div>
+        <div style={S.alert("info")}>
+          <strong>Upload-driven comparison is waiting for source files.</strong> Upload covenant documents in Admin Tools to generate side-by-side analysis.
+        </div>
+      </div>
+    );
+  }
+
+  const insightRows = analysis.rows
+    .filter((row) => row.risk === "critical" || row.risk === "high")
+    .slice(0, 3);
+
   return (
     <div>
-      <div style={S.alert("warn")}><strong>Attorney-confirmed:</strong> Georgia will not impose a restriction not in an owner's chain of title. Owners whose title only includes the 2014 declaration have no short-term rental restriction today. The unified CC&R is the only way to establish consistent, enforceable rules for all 200 lots.</div>
-      <div style={{ display:"grid", gridTemplateColumns:"repeat(auto-fit, minmax(180px, 1fr))", gap:12, marginBottom:12 }}>
-        {[
-          { title:"Biggest legal mismatch", body:"Only the 2021 document uses the strict 2/3 of all lots threshold. 2008 and 2014 rely on quorum-based meeting votes.", color:C.stone },
-          { title:"Biggest Short-Term Rental (STR) mismatch", body:"2014 has no STR language, 2008 implied restriction by 1-year leases, and 2021 has explicit prohibition only for consent-form signers.", color:C.danger },
-          { title:"Biggest owner-protection mismatch", body:"2014 capped annual dues increases at 10%, but 2008 and 2021 do not include a cap.", color:"#1D4ED8" },
-        ].map((item, idx) => (
-          <div key={idx} style={{ ...S.card, marginBottom:0, borderTop:`3px solid ${item.color}` }}>
-            <div style={{ fontWeight:700, fontSize:13, color:item.color, marginBottom:6 }}>{item.title}</div>
-            <div style={{ fontSize:12, color:C.muted, lineHeight:1.6 }}>{item.body}</div>
-          </div>
-        ))}
+      <div style={S.alert("warn")}>
+        <strong>Upload-driven analysis:</strong> this comparison is generated only from documents uploaded in this portal.
       </div>
-      <div style={{ ...S.card, padding:0, overflow:"hidden" }}>
-        <div style={{ overflowX:"auto" }}>
+      <div style={S.alert("info")}>
+        {analysis.docs.length} uploaded document{analysis.docs.length === 1 ? "" : "s"} are included in this analysis.
+      </div>
+
+      {insightRows.length > 0 && (
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: 12, marginBottom: 12 }}>
+          {insightRows.map((row, idx) => {
+            const ri = risk[row.risk] || risk.medium;
+            return (
+              <div key={`${row.topic}-${idx}`} style={{ ...S.card, marginBottom: 0, borderTop: `3px solid ${ri.c}` }}>
+                <div style={{ fontWeight: 700, fontSize: 13, color: ri.c, marginBottom: 6 }}>{row.topic}</div>
+                <div style={{ fontSize: 12, color: C.muted, lineHeight: 1.6 }}>{row.riskReason}</div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      <div style={{ ...S.card, padding: 0, overflow: "hidden" }}>
+        <div style={{ overflowX: "auto" }}>
           <table style={S.table}>
             <thead>
               <tr>
-                <th style={{ ...S.th, minWidth:130 }}>Provision</th>
-                <th style={{ ...S.th, minWidth:150 }}>2008 Original</th>
-                <th style={{ ...S.th, minWidth:150 }}>2014 Declaration</th>
-                <th style={{ ...S.th, minWidth:160 }}>2021 Consolidated</th>
-                <th style={{ ...S.th, minWidth:80 }}>Risk</th>
-                <th style={{ ...S.th, minWidth:200 }}>Proposed unified standard</th>
+                <th style={{ ...S.th, minWidth: 190 }}>Provision signal</th>
+                {analysis.columns.map((column) => (
+                  <th key={column.id} style={{ ...S.th, minWidth: 220 }}>{column.label}</th>
+                ))}
+                <th style={{ ...S.th, minWidth: 90 }}>Risk</th>
+                <th style={{ ...S.th, minWidth: 260 }}>Recommended action</th>
               </tr>
             </thead>
             <tbody>
-              {rows.map((r,i) => {
-                const ri = risk[r.risk];
+              {analysis.rows.map((row, rowIdx) => {
+                const ri = risk[row.risk] || risk.medium;
                 return (
-                  <tr key={i} style={{ background: i%2===0 ? C.white : C.parchment }}>
-                    <td style={{ ...S.td, fontWeight:700, fontSize:12, color:C.forest }}>{r.topic}</td>
-                    <td style={S.td}>{r.c2008}</td>
-                    <td style={{ ...S.td, background: r.risk==="critical" ? "#FFF7ED" : "inherit" }}>{r.c2014}</td>
-                    <td style={S.td}>{r.c2021}</td>
-                    <td style={S.td}><span style={S.badge(ri.c, ri.bg)}>{ri.label}</span></td>
-                    <td style={{ ...S.td, fontSize:12, color:C.forest, fontWeight:500, borderLeft:`2px solid ${C.stone}` }}>{r.proposed}</td>
+                  <tr key={`${row.topic}-${rowIdx}`} style={{ background: rowIdx % 2 === 0 ? C.white : C.parchment }}>
+                    <td style={{ ...S.td, fontWeight: 700, fontSize: 12, color: C.forest }}>{row.topic}</td>
+                    {row.values.map((value, valueIdx) => (
+                      <td key={`${row.topic}-${valueIdx}`} style={S.td}>{value}</td>
+                    ))}
+                    <td style={S.td}>
+                      <span style={S.badge(ri.c, ri.bg)}>{ri.label}</span>
+                    </td>
+                    <td style={{ ...S.td, fontSize: 12, color: C.forest, fontWeight: 500, borderLeft: `2px solid ${C.stone}` }}>
+                      {row.recommendation}
+                    </td>
                   </tr>
                 );
               })}
@@ -2845,29 +2972,55 @@ function STRPage({ user, votes, voteLedger, onVote, totalLots, votesNeeded }) {
 }
 
 // ── RISKS PAGE ───────────────────────────────────────────────────────────────
-function RisksPage() {
-  const risks = [
-    { sev:"Critical", title:"Title insurance and property sales", detail:"Title companies must identify the governing covenants before issuing a policy. When three versions compete with incomplete consent-form records, title companies flag the issue, slow closings, or require additional legal opinions at the seller's expense. One owner reported losing a deal in 2025 because of this problem. Every lot in Community HOA is harder to sell today than it would be under a unified CC&R.", color:C.danger, bg:C.dangerLight },
-    { sev:"Critical", title:"Mortgage financing risk", detail:"Lenders — especially secondary market lenders like Fannie Mae and Freddie Mac — require clear, enforceable HOA governance documents. Multiple conflicting declarations, a disputed 2021 adoption, and a community operating under three different covenant regimes create underwriting red flags that can result in loan denial or higher interest rates for buyers.", color:C.danger, bg:C.dangerLight },
-    { sev:"Critical", title:"STR enforcement gap — unequal standards", detail:"Our attorney confirmed that 2014-lot owners have no enforceable STR restriction today. This means some lots can legally operate Airbnb/VRBO while neighboring lots cannot. This inequality breeds exactly the kind of neighbor conflict and resentment that makes governance impossible and erodes community trust.", color:C.danger, bg:C.dangerLight },
-    { sev:"High", title:"2021 enforcement challenges", detail:"Any HOA enforcement action taken under the 2021 declaration could be challenged by a non-signer arguing the document doesn't bind them. Fines, liens, and enforcement letters issued under the 2021 covenant may be legally unenforceable against 2008 and 2014 lot owners who didn't sign the consent form. The HOA's enforcement authority is fundamentally compromised.", color:"#9A3412", bg:"#FFEDD5" },
-    { sev:"High", title:"Uncapped assessment increases", detail:"The 2021 document removed the 2014 declaration's 10% annual assessment cap without highlighting the change during the consent-form process. Under the 2021 document, the Board has unlimited discretion to raise annual assessments. Owners who signed the 2021 consent form may have unknowingly waived the cap that existed in the 2014 document.", color:"#9A3412", bg:"#FFEDD5" },
-    { sev:"High", title:"Covenant expiration in 2040", detail:"The 2014 declaration expires January 1, 2040 — only 14 years away. Lots governed by the 2014 document will have no governing CC&R after that date unless renewed. A community without CC&Rs loses all restrictions on use, construction standards, and HOA authority. Any buyer purchasing a 2014-lot lot should be aware of this expiration.", color:"#9A3412", bg:"#FFEDD5" },
-    { sev:"Medium", title:"Wildlife and safety policy gap", detail:"Without a unified, enforceable covenant covering all 200 lots, the Association's ability to enforce consistent safety and nuisance standards is limited. Wildlife-specific restrictions are best treated as a future amendment once one community-wide CC&R is in place.", color:C.amber, bg:C.amberLight },
-    { sev:"Medium", title:"Community governance legitimacy", detail:"An HOA board that enforces rules selectively — because it can only clearly enforce them on some lots — loses the trust and respect of the broader community. Governance works when rules are fair, consistent, and known. The current three-covenant situation makes genuine community governance nearly impossible.", color:C.amber, bg:C.amberLight },
-  ];
+function RisksPage({ docs }) {
+  const analysis = buildUploadDrivenAnalysisModel(docs);
+  const severityStyle = {
+    critical: { label: "Critical", color: C.danger, bg: C.dangerLight },
+    high: { label: "High", color: "#9A3412", bg: "#FFEDD5" },
+    medium: { label: "Medium", color: C.amber, bg: C.amberLight },
+    low: { label: "Low", color: C.success, bg: C.successLight },
+  };
+  const riskCards = analysis.risks.length > 0
+    ? analysis.risks
+    : [{
+      title: "No major risk conflicts detected",
+      risk: "low",
+      detail: "Uploaded documents appear aligned on the tracked signal categories.",
+      recommendation: "Continue documenting board decisions and keep uploads current.",
+    }];
+
+  if (analysis.docs.length === 0) {
+    return (
+      <div>
+        <div style={S.alert("info")}>
+          <strong>No upload-driven risks yet.</strong> Upload covenant documents to generate risk-of-inaction and conflict signals for your HOA.
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div>
-      <div style={S.alert("danger")}><strong>The status quo is not neutral.</strong> Failing to adopt a unified CC&R has real, documented financial and legal consequences for every lot owner in Community HOA — whether or not you are personally affected by any disputed covenant provision today.</div>
-      {risks.map((r,i) => (
-        <div key={i} style={{ ...S.card, borderLeft:`4px solid ${r.color}`, background:r.bg }}>
-          <div style={{ display:"flex", gap:12, alignItems:"flex-start" }}>
-            <span style={S.badge(r.color, "transparent")}>{r.sev} risk</span>
+      <div style={S.alert("danger")}>
+        <strong>Upload-driven risk view:</strong> these risk cards come from differences and gaps detected across uploaded covenant records.
+      </div>
+      {riskCards.map((risk, idx) => {
+        const style = severityStyle[risk.risk] || severityStyle.medium;
+        return (
+          <div key={`${risk.title}-${idx}`} style={{ ...S.card, borderLeft: `4px solid ${style.color}`, background: style.bg }}>
+            <div style={{ display: "flex", gap: 12, alignItems: "flex-start" }}>
+              <span style={S.badge(style.color, "transparent")}>{style.label} risk</span>
+            </div>
+            <div style={{ fontFamily: "Georgia,serif", fontSize: 16, fontWeight: "bold", color: style.color, margin: "8px 0 6px" }}>
+              {risk.title}
+            </div>
+            <div style={{ fontSize: 13, color: C.ink, lineHeight: 1.7 }}>{risk.detail}</div>
+            <div style={{ marginTop: 8, fontSize: 12, color: C.forest }}>
+              <strong>Recommended action:</strong> {risk.recommendation}
+            </div>
           </div>
-          <div style={{ fontFamily:"Georgia,serif", fontSize:16, fontWeight:"bold", color:r.color, margin:"8px 0 6px" }}>{r.title}</div>
-          <div style={{ fontSize:13, color:C.ink, lineHeight:1.7 }}>{r.detail}</div>
-        </div>
-      ))}
+        );
+      })}
     </div>
   );
 }
@@ -5458,7 +5611,8 @@ export default function App() {
   });
   const [covenantDocs, setCovenantDocs] = useState(() => {
     const saved = store.get("cp_covenant_docs");
-    return Array.isArray(saved) && saved.length ? saved : DEFAULT_COVENANT_DOCS;
+    const uploadDocs = toUploadDrivenDocs(saved);
+    return uploadDocs.length ? uploadDocs : DEFAULT_COVENANT_DOCS;
   });
   const [ownerActivity, setOwnerActivity] = useState(() => normalizeLotKeyedObjectState(store.get("cp_owner_activity")).value);
   const [voteLedger, setVoteLedger] = useState(() => normalizeVoteLedgerState(store.get("cp_vote_ledger")).value);
@@ -7496,9 +7650,9 @@ export default function App() {
           )}
           {page === "home" && <HomePage votes={votes} stats={stats} totalLots={totalLots} votesNeeded={votesNeeded}/>}
           {page === "documents" && <DocumentsPage docs={covenantDocs}/>}
-          {page === "comparison" && <ComparisonPage/>}
+          {page === "comparison" && <ComparisonPage docs={covenantDocs}/>}
           {page === "proposed" && <ProposedCovenantPage/>}
-          {page === "risks" && <RisksPage/>}
+          {page === "risks" && <RisksPage docs={covenantDocs}/>}
           {page === "str" && <STRPage user={user} votes={votes} voteLedger={voteLedger} onVote={handleVote} totalLots={totalLots} votesNeeded={votesNeeded}/>}
           {page === "profile" && !user.isAdmin && <ProfilePage user={user} voteLedger={voteLedger} onUpdateProfile={handleUpdateProfile} onChangeVotingPassword={handleChangeVotingPassword}/>}
           {page === "comments" && <CommentsPage user={user} comments={comments} onAdd={handleAddComment} onUpdate={handleUpdateComment} onDelete={handleDeleteComment}/>}
