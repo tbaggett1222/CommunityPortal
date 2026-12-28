@@ -58,6 +58,7 @@ const SHARED_REFRESH_INTERVAL_MS = 12 * 60 * 1000;
 const PRIMARY_VOTER_TRANSFER_AUDIT_KEY = "cp_primary_voter_transfer_audit";
 const ADMIN_TWO_FACTOR_REGISTRY_KEY = "cp_admin_two_factor_registry";
 const DEFAULT_DB_API_BASE_URL = "";
+const PORTAL_BUILD_VERSION = "2026.12.28.2";
 const MAX_INLINE_ATTACHMENT_BYTES = 1024 * 1024 * 1.5;
 const MAX_UPLOAD_BYTES = 1024 * 1024 * 12;
 const STR_CONCERN_OPTIONS = [
@@ -5681,6 +5682,22 @@ export default function App() {
   const [sharedSyncNonce, setSharedSyncNonce] = useState(0);
   const allLotLabels = buildLotLabels(totalLots);
   const votesNeeded = votesNeededForLots(totalLots);
+  const uploadDrivenDocCount = covenantDocs.length;
+  const uploadDrivenStatusBadge = uploadDrivenDocCount > 0
+    ? {
+      label: `Upload-driven (${uploadDrivenDocCount} uploaded doc${uploadDrivenDocCount === 1 ? "" : "s"})`,
+      color: C.success,
+      bg: C.successLight,
+      alertType: "success",
+      detail: `${uploadDrivenDocCount} uploaded document${uploadDrivenDocCount === 1 ? "" : "s"} currently power Documents, Comparison, and Risks pages.`,
+    }
+    : {
+      label: "Upload-driven (no uploads yet)",
+      color: C.amber,
+      bg: C.amberLight,
+      alertType: "info",
+      detail: "No uploaded covenant documents detected yet. Upload files in Admin Tools to populate Documents, Comparison, and Risks pages.",
+    };
 
   useEffect(() => {
     const migratedLegacyVotes = migrateLegacyVoteStorageLots();
@@ -7619,6 +7636,12 @@ export default function App() {
             <div style={{ ...S.topbarTitle, fontSize: isMobile ? 18 : S.topbarTitle.fontSize }}>{pageTitles[page]}</div>
           </div>
           <div style={topbarMetaStyle}>
+            <span style={S.badge(C.forest, C.parchmentDark)}>
+              Build {PORTAL_BUILD_VERSION}
+            </span>
+            <span style={S.badge(uploadDrivenStatusBadge.color, uploadDrivenStatusBadge.bg)}>
+              {uploadDrivenStatusBadge.label}
+            </span>
             <span style={{ fontSize:12, color:C.muted }}>Need {votesNeeded} votes ·</span>
             <span style={{ fontSize:12, fontWeight:700, color:C.danger }}>{votes.eliminate} votes to eliminate STRs so far</span>
             <button
@@ -7643,6 +7666,9 @@ export default function App() {
               {lastSharedRefreshAt ? ` Last refresh: ${formatIsoDateTime(lastSharedRefreshAt)}.` : ""}
             </div>
           )}
+          <div style={S.alert(uploadDrivenStatusBadge.alertType)}>
+            <strong>Portal build/status:</strong> Build {PORTAL_BUILD_VERSION} · {uploadDrivenStatusBadge.detail}
+          </div>
           {user.isAdmin && (
             <div style={S.alert("warn")}>
               <strong>Admin Control Mode active:</strong> You have access to admin roster tools, lot-count settings, eligibility controls, CSV import/export, and full JSON backup/restore.
