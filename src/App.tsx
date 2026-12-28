@@ -1769,7 +1769,7 @@ function HomePage({ votes, stats, totalLots, votesNeeded }) {
 
 // ── DOCUMENTS PAGE ───────────────────────────────────────────────────────────
 const DEFAULT_COVENANT_DOCS = [
-    { id:"2008", year:2008, title:"Master Declaration of CC&Rs", preparer:"Original Declarant Record · Counsel of Record", filed:"May 28, 2008", ref:"County record reference — archival filing", status:"original", statusLabel:"Original", sections:[
+    { id:"2008", year:2008, title:"Master Declaration of CC&Rs", preparer:"Legacy Declarant Record · Counsel of Record", filed:"May 28, 2008", ref:"County record reference — archival filing", status:"original", statusLabel:"Original", sections:[
       { heading:"Amendment threshold", text:"Section 14.2(c): 67% of total Class A votes in the Association. By-Laws set a quorum of 10% for meetings. This is the foundational threshold against which all subsequent amendment attempts must be measured." },
       { heading:"Leasing (Section 10.4)", text:"Lots may be leased for residential purposes only. All leases shall be in writing and for a term of at least one (1) year. No hardship system — leasing was broadly permitted with a 1-year minimum. This is the original standard the working group proposes to restore." },
       { heading:"Short-term rentals", text:"Silent on Short-Term Rentals (STRs) by name — Airbnb/VRBO didn't exist in 2008. However, the 1-year minimum lease requirement in Section 10.4 effectively prohibited rentals shorter than 12 months from day one. Our attorney has confirmed this." },
