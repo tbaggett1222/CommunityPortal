@@ -22897,34 +22897,17 @@ var FallingWatersPortal = (() => {
     const [pw, setPw] = (0, import_react.useState)("");
     const [accessRole, setAccessRole] = (0, import_react.useState)(ACCESS_ROLES.primary);
     const [adminMfaCode, setAdminMfaCode] = (0, import_react.useState)("");
-    const [pendingAdminEnrollment, setPendingAdminEnrollment] = (0, import_react.useState)(null);
     const [err, setErr] = (0, import_react.useState)("");
-    const [info, setInfo] = (0, import_react.useState)("");
     const [busy, setBusy] = (0, import_react.useState)(false);
     const normalizedName = name.trim();
     const recognizedAdmin = isAdminUserAllowed(normalizedName, adminAccessEntries);
     const adminRegistry = normalizeAdminTwoFactorRegistry(adminTwoFactorRegistry);
     const adminNameKey = normalizeNameKey(normalizedName);
     const adminSecurityRecord = recognizedAdmin ? adminRegistry[adminNameKey] || null : null;
-    const adminMfaConfigured = recognizedAdmin && isAdminMfaConfigured(adminSecurityRecord);
+    const adminTwoFactorEnabled = recognizedAdmin && isAdminMfaConfigured(adminSecurityRecord);
     const adminLockIso = recognizedAdmin ? String(adminSecurityRecord?.lockedUntil || "").trim() : "";
     const adminLocked = !!(adminLockIso && !isIsoExpired(adminLockIso));
-    const pendingForCurrentAdmin = pendingAdminEnrollment?.nameKey === adminNameKey ? pendingAdminEnrollment : null;
-    const adminMfaSecret = pendingForCurrentAdmin?.secret || "";
-    const adminOtpUri = pendingForCurrentAdmin?.otpauthUri || "";
-    (0, import_react.useEffect)(() => {
-      if (!recognizedAdmin) {
-        setPendingAdminEnrollment(null);
-        setAdminMfaCode("");
-        setInfo("");
-        return;
-      }
-      if (!pendingAdminEnrollment) return;
-      if (pendingAdminEnrollment.nameKey !== adminNameKey) {
-        setPendingAdminEnrollment(null);
-        setAdminMfaCode("");
-      }
-    }, [recognizedAdmin, adminNameKey, pendingAdminEnrollment]);
+    const adminMfaSecret = "";
     const handle = async (e) => {
       e.preventDefault();
       if (busy) return;
@@ -22935,14 +22918,14 @@ var FallingWatersPortal = (() => {
       const normalizedMfaCode = sanitizeMfaCode(adminMfaCode);
       if (!hasAdminApproval && lots.length === 0 || !trimmedName || pw.length < minSecretLength) {
         if (hasAdminApproval) {
-          setErr(`Admin login requires your name and a password of at least ${minSecretLength} characters. A 6-digit authenticator code is also required to complete sign-in.`);
+          setErr(adminTwoFactorEnabled ? `Admin login requires your name, a password of at least ${minSecretLength} characters, and a 6-digit authenticator code.` : `Admin login requires your name and a password of at least ${minSecretLength} characters.`);
         } else {
           setErr(`Please enter your name, lot number(s), and a password (min ${minSecretLength} characters).`);
         }
         return;
       }
-      if (hasAdminApproval && pendingForCurrentAdmin && normalizedMfaCode.length !== ADMIN_MFA_DIGITS) {
-        setErr("Enter the 6-digit code from your authenticator app to finish admin 2FA enrollment.");
+      if (hasAdminApproval && adminTwoFactorEnabled && normalizedMfaCode.length !== ADMIN_MFA_DIGITS) {
+        setErr("Enter your 6-digit authenticator code for admin 2FA.");
         return;
       }
       const isAdmin = lots.length === 1 && lots[0] === "ADMIN";
@@ -22966,44 +22949,22 @@ var FallingWatersPortal = (() => {
       };
       setBusy(true);
       let loginError = null;
-      let enrollmentResponse = null;
       try {
         const loginResult = await onLogin(user);
-        if (loginResult && typeof loginResult === "object" && loginResult.enrollmentRequired) {
-          enrollmentResponse = loginResult;
-        } else {
-          loginError = typeof loginResult === "string" ? loginResult : loginResult?.error || null;
-        }
+        loginError = typeof loginResult === "string" ? loginResult : loginResult?.error || null;
       } catch (error) {
         loginError = error?.message || "Sign-in failed.";
       } finally {
         setBusy(false);
-      }
-      if (enrollmentResponse) {
-        const enrollmentSecret = sanitizeBase32Secret(enrollmentResponse.secret);
-        if (enrollmentSecret) {
-          setPendingAdminEnrollment({
-            nameKey: adminNameKey,
-            secret: enrollmentSecret,
-            otpauthUri: enrollmentResponse.otpauthUri || createOtpAuthUri(trimmedName, enrollmentSecret)
-          });
-          setInfo(enrollmentResponse.message || "Admin 2FA enrollment required. Add the secret to your authenticator app and enter the 6-digit code to continue.");
-          setErr("");
-        } else {
-          setErr("Admin 2FA setup could not start. Please try again.");
-        }
-        return;
       }
       if (loginError) {
         setErr(loginError);
         return;
       }
       setErr("");
-      setInfo("");
-      setPendingAdminEnrollment(null);
       setAdminMfaCode("");
     };
-    return /* @__PURE__ */ import_react.default.createElement("div", { style: { minHeight: "100vh", background: C.forest, display: "flex", alignItems: "center", justifyContent: "center", padding: 24 } }, /* @__PURE__ */ import_react.default.createElement("div", { style: { background: C.white, borderRadius: 12, padding: 40, width: "100%", maxWidth: 460, boxShadow: "0 20px 60px rgba(0,0,0,0.3)" } }, /* @__PURE__ */ import_react.default.createElement("div", { style: { textAlign: "center", marginBottom: 28 } }, /* @__PURE__ */ import_react.default.createElement("div", { style: { display: "flex", justifyContent: "center", marginBottom: 8 } }, /* @__PURE__ */ import_react.default.createElement(Icon.mountain, null)), /* @__PURE__ */ import_react.default.createElement("div", { style: { fontFamily: "Georgia,serif", fontSize: 22, fontWeight: "bold", color: C.forest, lineHeight: 1.2 } }, "Community HOA"), /* @__PURE__ */ import_react.default.createElement("div", { style: { fontSize: 13, color: C.muted, marginTop: 4 } }, "Community Covenant Portal")), /* @__PURE__ */ import_react.default.createElement("div", { style: S.alert("info") }, "Enter your lot number(s), name, and password to access the portal. Primary voter logins lock voting rights by lot to the registered primary voter identity. Admin users must also pass 2FA and use a stronger password."), recognizedAdmin && /* @__PURE__ */ import_react.default.createElement("div", { style: S.alert(adminMfaConfigured ? "warn" : "info") }, adminMfaConfigured ? "Admin account recognized. Enter your authenticator code to continue." : "Admin 2FA enrollment required. Add a new authenticator entry and verify one code before first admin sign-in."), pendingForCurrentAdmin && /* @__PURE__ */ import_react.default.createElement("div", { style: { ...S.card, borderColor: C.amber, background: C.amberLight, padding: "12px 14px", marginBottom: 12 } }, /* @__PURE__ */ import_react.default.createElement("div", { style: { fontSize: 12, fontWeight: 700, color: C.amber, marginBottom: 6, textTransform: "uppercase", letterSpacing: "0.05em" } }, "Admin 2FA setup secret"), /* @__PURE__ */ import_react.default.createElement("div", { style: { fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace", fontSize: 12, color: C.forest, marginBottom: 6, wordBreak: "break-all" } }, pendingForCurrentAdmin.secret), adminOtpUri && /* @__PURE__ */ import_react.default.createElement("div", { style: { fontSize: 11, color: C.muted, lineHeight: 1.5 } }, "If your app supports URI import, use this value: ", /* @__PURE__ */ import_react.default.createElement("span", { style: { fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace" } }, adminOtpUri))), info && /* @__PURE__ */ import_react.default.createElement("div", { style: S.alert("success") }, info), err && /* @__PURE__ */ import_react.default.createElement("div", { style: S.alert("danger") }, err), /* @__PURE__ */ import_react.default.createElement("form", { onSubmit: handle }, /* @__PURE__ */ import_react.default.createElement("div", { style: { marginBottom: 14 } }, /* @__PURE__ */ import_react.default.createElement("label", { style: S.label }, "Lot number(s)"), /* @__PURE__ */ import_react.default.createElement(
+    return /* @__PURE__ */ import_react.default.createElement("div", { style: { minHeight: "100vh", background: C.forest, display: "flex", alignItems: "center", justifyContent: "center", padding: 24 } }, /* @__PURE__ */ import_react.default.createElement("div", { style: { background: C.white, borderRadius: 12, padding: 40, width: "100%", maxWidth: 460, boxShadow: "0 20px 60px rgba(0,0,0,0.3)" } }, /* @__PURE__ */ import_react.default.createElement("div", { style: { textAlign: "center", marginBottom: 28 } }, /* @__PURE__ */ import_react.default.createElement("div", { style: { display: "flex", justifyContent: "center", marginBottom: 8 } }, /* @__PURE__ */ import_react.default.createElement(Icon.mountain, null)), /* @__PURE__ */ import_react.default.createElement("div", { style: { fontFamily: "Georgia,serif", fontSize: 22, fontWeight: "bold", color: C.forest, lineHeight: 1.2 } }, "Community HOA"), /* @__PURE__ */ import_react.default.createElement("div", { style: { fontSize: 13, color: C.muted, marginTop: 4 } }, "Community Covenant Portal")), /* @__PURE__ */ import_react.default.createElement("div", { style: S.alert("info") }, "Enter your lot number(s), name, and password to access the portal. Primary voter logins lock voting rights by lot to the registered primary voter identity. Admin users need a stronger password, and can optionally use 2FA for extra protection."), recognizedAdmin && /* @__PURE__ */ import_react.default.createElement("div", { style: S.alert(adminTwoFactorEnabled ? "warn" : "info") }, adminTwoFactorEnabled ? "Admin 2FA is enabled. Enter your authenticator code to continue." : "Admin account recognized. 2FA is optional right now; you can sign in with password only."), err && /* @__PURE__ */ import_react.default.createElement("div", { style: S.alert("danger") }, err), /* @__PURE__ */ import_react.default.createElement("form", { onSubmit: handle }, /* @__PURE__ */ import_react.default.createElement("div", { style: { marginBottom: 14 } }, /* @__PURE__ */ import_react.default.createElement("label", { style: S.label }, "Lot number(s)"), /* @__PURE__ */ import_react.default.createElement(
       "input",
       {
         style: S.input,
@@ -23027,7 +22988,7 @@ var FallingWatersPortal = (() => {
         autoCorrect: "on",
         enterKeyHint: "next"
       }
-    ), recognizedAdmin && /* @__PURE__ */ import_react.default.createElement("div", { style: { fontSize: 11, color: C.success, marginTop: 6, fontWeight: 600 } }, "Admin recognized. 2FA verification is required for Admin Control Mode.")), /* @__PURE__ */ import_react.default.createElement("div", { style: { marginBottom: recognizedAdmin ? 14 : 20 } }, /* @__PURE__ */ import_react.default.createElement("label", { style: S.label }, recognizedAdmin ? "Admin password" : "Create / enter a password"), /* @__PURE__ */ import_react.default.createElement(
+    ), recognizedAdmin && /* @__PURE__ */ import_react.default.createElement("div", { style: { fontSize: 11, color: C.success, marginTop: 6, fontWeight: 600 } }, adminTwoFactorEnabled ? "Admin recognized. 2FA verification is required for Admin Control Mode." : "Admin recognized. Sign in with your admin password (2FA is optional).")), /* @__PURE__ */ import_react.default.createElement("div", { style: { marginBottom: recognizedAdmin ? 14 : 20 } }, /* @__PURE__ */ import_react.default.createElement("label", { style: S.label }, recognizedAdmin ? "Admin password" : "Create / enter a password"), /* @__PURE__ */ import_react.default.createElement(
       "input",
       {
         style: S.input,
@@ -23040,7 +23001,7 @@ var FallingWatersPortal = (() => {
         autoCorrect: "off",
         enterKeyHint: "go"
       }
-    )), recognizedAdmin && /* @__PURE__ */ import_react.default.createElement("div", { style: { marginBottom: 20 } }, /* @__PURE__ */ import_react.default.createElement("label", { style: S.label }, pendingForCurrentAdmin ? "Authenticator verification code (setup)" : "Authenticator code"), /* @__PURE__ */ import_react.default.createElement(
+    )), recognizedAdmin && adminTwoFactorEnabled && /* @__PURE__ */ import_react.default.createElement("div", { style: { marginBottom: 20 } }, /* @__PURE__ */ import_react.default.createElement("label", { style: S.label }, "Authenticator code"), /* @__PURE__ */ import_react.default.createElement(
       "input",
       {
         style: S.input,
@@ -25019,9 +24980,7 @@ var FallingWatersPortal = (() => {
       if (isAdmin) {
         const normalizedAdminRegistry = normalizeAdminTwoFactorRegistry(store.get(ADMIN_TWO_FACTOR_REGISTRY_KEY));
         const adminRecord = normalizedAdminRegistry[normalizeNameKey(saved.name)] || null;
-        const hasValidMfaProfile = isAdminMfaConfigured(adminRecord);
-        if (!hasValidMfaProfile) return null;
-        if (isIsoExpired(saved.sessionExpiresAt)) return null;
+        if (isAdminMfaConfigured(adminRecord) && isIsoExpired(saved.sessionExpiresAt)) return null;
       }
       const effectiveLots = isAdmin ? ["ADMIN"] : lots;
       return {
@@ -25253,7 +25212,7 @@ var FallingWatersPortal = (() => {
       };
       const validateAdminSession = () => {
         const adminRecord = normalizeAdminTwoFactorRegistry(adminTwoFactorRegistry)[normalizeNameKey(user.name)] || null;
-        if (!isAdminMfaConfigured(adminRecord) || isIsoExpired(user.sessionExpiresAt)) {
+        if (isAdminMfaConfigured(adminRecord) && isIsoExpired(user.sessionExpiresAt)) {
           store.set("cp_user", null);
           setUser(null);
           setPage("home");
@@ -25611,10 +25570,7 @@ var FallingWatersPortal = (() => {
         const adminNameKey = normalizeNameKey(normalizedUser.name);
         const normalizedAdminRegistry = normalizeAdminTwoFactorRegistry(adminTwoFactorRegistry);
         const adminRecord = normalizedAdminRegistry[adminNameKey] || null;
-        if (adminRecord && adminRecord.enabled === false) {
-          return "Admin 2FA is disabled for this account. Contact another admin to re-enable access.";
-        }
-        if (adminRecord?.lockedUntil && !isIsoExpired(adminRecord.lockedUntil)) {
+        if (isAdminMfaConfigured(adminRecord) && adminRecord?.lockedUntil && !isIsoExpired(adminRecord.lockedUntil)) {
           return `Admin sign-in is temporarily locked until ${formatIsoDateTime(adminRecord.lockedUntil)}.`;
         }
         const registerAdminFailure = (message) => {
@@ -25685,51 +25641,11 @@ var FallingWatersPortal = (() => {
           });
           queueSharedChangesSync(["adminAccess"], { mode: "replace" });
           normalizedUser.mfaVerifiedAt = verifiedAtIso;
+          normalizedUser.sessionExpiresAt = adminSessionExpiresAt();
         } else {
-          const enrollmentSecret = sanitizeBase32Secret(u.adminMfaSecret) || generateAdminMfaSecret();
-          if (adminMfaCode.length !== ADMIN_MFA_DIGITS) {
-            return {
-              enrollmentRequired: true,
-              message: "Admin 2FA enrollment required. Add the setup secret to your authenticator app, then enter a valid 6-digit code.",
-              secret: enrollmentSecret,
-              otpauthUri: createOtpAuthUri(normalizedUser.name, enrollmentSecret)
-            };
-          }
-          const enrollmentCodeValid = await verifyTotpCode(enrollmentSecret, adminMfaCode);
-          if (!enrollmentCodeValid) {
-            return "Enrollment code is invalid. Confirm the authenticator app is using the provided setup secret, then try again.";
-          }
-          const passwordSalt = createPasswordSalt();
-          const passwordHash = await deriveAdminPasswordHash(loginSecret, passwordSalt);
-          if (!passwordHash) {
-            return "Admin password could not be secured. Retry sign-in to re-run 2FA enrollment.";
-          }
-          const enrolledAtIso = (/* @__PURE__ */ new Date()).toISOString();
-          setAdminTwoFactorRegistry((prev) => {
-            const normalizedPrev = normalizeAdminTwoFactorRegistry(prev);
-            const existing = normalizedPrev[adminNameKey] || {};
-            return {
-              ...normalizedPrev,
-              [adminNameKey]: {
-                ...existing,
-                name: normalizedUser.name,
-                secret: enrollmentSecret,
-                enabled: true,
-                enrolledAt: existing.enrolledAt || todayLabel(),
-                updatedAt: todayLabel(),
-                passwordSalt,
-                passwordHash,
-                passwordUpdatedAt: enrolledAtIso,
-                failedAttempts: 0,
-                lockedUntil: "",
-                lastVerifiedAt: enrolledAtIso
-              }
-            };
-          });
-          queueSharedChangesSync(["adminAccess"], { mode: "replace" });
-          normalizedUser.mfaVerifiedAt = enrolledAtIso;
+          delete normalizedUser.mfaVerifiedAt;
+          delete normalizedUser.sessionExpiresAt;
         }
-        normalizedUser.sessionExpiresAt = adminSessionExpiresAt();
       } else {
         delete normalizedUser.mfaVerifiedAt;
         delete normalizedUser.sessionExpiresAt;
@@ -26297,8 +26213,7 @@ var FallingWatersPortal = (() => {
         const isAdmin = hasAdminApproval || requestedAdmin;
         if (isAdmin) {
           const adminRecord = normalizeAdminTwoFactorRegistry(nextAdminTwoFactorRegistry)[normalizeNameKey(restoredUserRaw.name)] || null;
-          if (!isAdminMfaConfigured(adminRecord)) return null;
-          if (isIsoExpired(restoredUserRaw.sessionExpiresAt)) return null;
+          if (isAdminMfaConfigured(adminRecord) && isIsoExpired(restoredUserRaw.sessionExpiresAt)) return null;
         }
         const effectiveLots = isAdmin ? ["ADMIN"] : lots;
         return {
