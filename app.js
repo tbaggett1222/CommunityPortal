@@ -21517,6 +21517,145 @@ var FallingWatersPortal = (() => {
   var COVENANT_ANALYSIS_KEY = "cp_covenant_analysis";
   var PRIMARY_VOTER_TRANSFER_AUDIT_KEY = "cp_primary_voter_transfer_audit";
   var ADMIN_TWO_FACTOR_REGISTRY_KEY = "cp_admin_two_factor_registry";
+  var BRANDING_SETTINGS_KEY = "cp_branding_settings";
+  var DEFAULT_BRANDING_SETTINGS = {
+    portalTitle: "Community HOA",
+    portalSubtitle: "Covenant Unification",
+    overviewTitle: "Overview",
+    overviewDescription: "A configurable portal for HOA boards and homeowners to review CC&Rs, track sentiment, and coordinate transparent covenant updates.",
+    logoUrl: "",
+    themeId: "forest"
+  };
+  var THEME_PRESETS = {
+    forest: {
+      id: "forest",
+      label: "Evergreen (default)",
+      colors: {
+        forest: "#1C3A2E",
+        forestLight: "#2A5240",
+        stone: "#C4A882",
+        stoneDark: "#A08060",
+        parchment: "#F7F4EF",
+        parchmentDark: "#EDE9E0",
+        ink: "#1A1A1A",
+        muted: "#6B7280",
+        danger: "#8B1A1A",
+        dangerLight: "#FEE2E2",
+        success: "#14532D",
+        successLight: "#DCFCE7",
+        amber: "#78350F",
+        amberLight: "#FEF3C7",
+        border: "#D4CFC6",
+        white: "#FFFFFF"
+      }
+    },
+    coastal: {
+      id: "coastal",
+      label: "Coastal blue",
+      colors: {
+        forest: "#0F4C5C",
+        forestLight: "#1D7085",
+        stone: "#7DB6C7",
+        stoneDark: "#5D96A8",
+        parchment: "#F1F7FA",
+        parchmentDark: "#E1ECF2",
+        ink: "#0F172A",
+        muted: "#475569",
+        danger: "#9F1239",
+        dangerLight: "#FFE4E6",
+        success: "#14532D",
+        successLight: "#DCFCE7",
+        amber: "#92400E",
+        amberLight: "#FFEDD5",
+        border: "#C7D9E3",
+        white: "#FFFFFF"
+      }
+    },
+    slate: {
+      id: "slate",
+      label: "Modern slate",
+      colors: {
+        forest: "#1E293B",
+        forestLight: "#334155",
+        stone: "#94A3B8",
+        stoneDark: "#64748B",
+        parchment: "#F8FAFC",
+        parchmentDark: "#E2E8F0",
+        ink: "#0F172A",
+        muted: "#475569",
+        danger: "#991B1B",
+        dangerLight: "#FEE2E2",
+        success: "#166534",
+        successLight: "#DCFCE7",
+        amber: "#92400E",
+        amberLight: "#FEF3C7",
+        border: "#CBD5E1",
+        white: "#FFFFFF"
+      }
+    },
+    sunrise: {
+      id: "sunrise",
+      label: "Warm sunrise",
+      colors: {
+        forest: "#7C2D12",
+        forestLight: "#9A3412",
+        stone: "#FDBA74",
+        stoneDark: "#FB923C",
+        parchment: "#FFF7ED",
+        parchmentDark: "#FFEDD5",
+        ink: "#431407",
+        muted: "#7C2D12",
+        danger: "#9F1239",
+        dangerLight: "#FFE4E6",
+        success: "#166534",
+        successLight: "#DCFCE7",
+        amber: "#B45309",
+        amberLight: "#FEF3C7",
+        border: "#FED7AA",
+        white: "#FFFFFF"
+      }
+    }
+  };
+  var normalizeThemePresetId = (value) => {
+    const key = String(value || "").trim().toLowerCase();
+    if (!key || !THEME_PRESETS[key]) return DEFAULT_BRANDING_SETTINGS.themeId;
+    return key;
+  };
+  var sanitizePortalLogoUrl = (value) => {
+    const raw = String(value || "").trim();
+    if (!raw) return "";
+    if (/^https?:\/\/\S+$/i.test(raw)) return raw;
+    if (/^\/\S+$/.test(raw)) return raw;
+    if (/^data:image\/[a-z0-9+.-]+;base64,[a-z0-9+/=\s]+$/i.test(raw)) return raw;
+    return "";
+  };
+  var normalizeBrandingSettings = (value) => {
+    const source = value && typeof value === "object" ? value : {};
+    const portalTitle = String(source.portalTitle || DEFAULT_BRANDING_SETTINGS.portalTitle).trim().slice(0, 80) || DEFAULT_BRANDING_SETTINGS.portalTitle;
+    const portalSubtitle = String(source.portalSubtitle || DEFAULT_BRANDING_SETTINGS.portalSubtitle).trim().slice(0, 120) || DEFAULT_BRANDING_SETTINGS.portalSubtitle;
+    const overviewTitle = String(source.overviewTitle || DEFAULT_BRANDING_SETTINGS.overviewTitle).trim().slice(0, 80) || DEFAULT_BRANDING_SETTINGS.overviewTitle;
+    const overviewDescription = String(source.overviewDescription || DEFAULT_BRANDING_SETTINGS.overviewDescription).trim().slice(0, 500) || DEFAULT_BRANDING_SETTINGS.overviewDescription;
+    return {
+      portalTitle,
+      portalSubtitle,
+      overviewTitle,
+      overviewDescription,
+      logoUrl: sanitizePortalLogoUrl(source.logoUrl),
+      themeId: normalizeThemePresetId(source.themeId)
+    };
+  };
+  var refreshSharedStyles = () => {
+  };
+  var applyPortalTheme = (themeId) => {
+    const presetId = normalizeThemePresetId(themeId);
+    const palette = THEME_PRESETS[presetId]?.colors || THEME_PRESETS[DEFAULT_BRANDING_SETTINGS.themeId].colors;
+    Object.keys(C).forEach((key) => {
+      if (Object.prototype.hasOwnProperty.call(palette, key)) {
+        C[key] = palette[key];
+      }
+    });
+    refreshSharedStyles();
+  };
   var DEFAULT_DB_API_BASE_URL = "";
   var MAX_INLINE_ATTACHMENT_BYTES = 1024 * 1024 * 1.5;
   var MAX_UPLOAD_BYTES = 1024 * 1024 * 12;
@@ -22891,7 +23030,38 @@ var FallingWatersPortal = (() => {
     statNum: { fontSize: 28, fontWeight: 700, color: C.forest, fontFamily: "Georgia,serif" },
     statLabel: { fontSize: 12, color: C.muted, marginTop: 2 }
   };
-  function LoginScreen({ onLogin, adminAccessEntries }) {
+  refreshSharedStyles = () => {
+    S.app.background = C.parchment;
+    S.app.color = C.ink;
+    S.sidebar.background = C.forest;
+    S.sidebarLogo.color = C.white;
+    S.sidebarSub.color = C.stone;
+    S.sidebarUser.color = C.stone;
+    S.topbar.background = C.white;
+    S.topbar.borderBottom = `1px solid ${C.border}`;
+    S.topbarTitle.color = C.forest;
+    S.card.background = C.white;
+    S.card.border = `1px solid ${C.border}`;
+    S.cardTitle.color = C.forest;
+    S.input.border = `1px solid ${C.border}`;
+    S.input.background = C.white;
+    S.input.color = C.ink;
+    S.textarea.border = `1px solid ${C.border}`;
+    S.textarea.background = C.white;
+    S.textarea.color = C.ink;
+    S.label.color = C.muted;
+    S.select.border = `1px solid ${C.border}`;
+    S.select.background = C.white;
+    S.select.color = C.ink;
+    S.th.background = C.forest;
+    S.th.color = C.white;
+    S.td.borderBottom = `1px solid ${C.border}`;
+    S.meter.background = C.parchmentDark;
+    S.statNum.color = C.forest;
+    S.statLabel.color = C.muted;
+  };
+  refreshSharedStyles();
+  function LoginScreen({ onLogin, adminAccessEntries, brandingSettings }) {
     const [lot, setLot] = (0, import_react.useState)("");
     const [name, setName] = (0, import_react.useState)("");
     const [pw, setPw] = (0, import_react.useState)("");
@@ -22900,6 +23070,9 @@ var FallingWatersPortal = (() => {
     const [busy, setBusy] = (0, import_react.useState)(false);
     const normalizedName = name.trim();
     const recognizedAdmin = isAdminUserAllowed(normalizedName, adminAccessEntries);
+    const portalTitle = brandingSettings?.portalTitle || DEFAULT_BRANDING_SETTINGS.portalTitle;
+    const portalSubtitle = brandingSettings?.portalSubtitle || DEFAULT_BRANDING_SETTINGS.portalSubtitle;
+    const portalLogoUrl = sanitizePortalLogoUrl(brandingSettings?.logoUrl);
     const handle = async (e) => {
       e.preventDefault();
       if (busy) return;
@@ -22944,7 +23117,7 @@ var FallingWatersPortal = (() => {
       }
       setErr("");
     };
-    return /* @__PURE__ */ import_react.default.createElement("div", { style: { minHeight: "100vh", background: C.forest, display: "flex", alignItems: "center", justifyContent: "center", padding: 24 } }, /* @__PURE__ */ import_react.default.createElement("div", { style: { background: C.white, borderRadius: 12, padding: 40, width: "100%", maxWidth: 460, boxShadow: "0 20px 60px rgba(0,0,0,0.3)" } }, /* @__PURE__ */ import_react.default.createElement("div", { style: { textAlign: "center", marginBottom: 28 } }, /* @__PURE__ */ import_react.default.createElement("div", { style: { display: "flex", justifyContent: "center", marginBottom: 8 } }, /* @__PURE__ */ import_react.default.createElement(Icon.mountain, null)), /* @__PURE__ */ import_react.default.createElement("div", { style: { fontFamily: "Georgia,serif", fontSize: 22, fontWeight: "bold", color: C.forest, lineHeight: 1.2 } }, "Community HOA"), /* @__PURE__ */ import_react.default.createElement("div", { style: { fontSize: 13, color: C.muted, marginTop: 4 } }, "Community Covenant Portal")), /* @__PURE__ */ import_react.default.createElement("div", { style: S.alert("info") }, "Enter your lot number(s), name, and password to access the portal. Primary voter logins lock voting rights by lot to the registered primary voter identity. Admin users need a stronger password; authenticator sign-in is disabled for now."), recognizedAdmin && /* @__PURE__ */ import_react.default.createElement("div", { style: S.alert("info") }, "Admin account recognized. Sign in with your admin password."), err && /* @__PURE__ */ import_react.default.createElement("div", { style: S.alert("danger") }, err), /* @__PURE__ */ import_react.default.createElement("form", { onSubmit: handle }, /* @__PURE__ */ import_react.default.createElement("div", { style: { marginBottom: 14 } }, /* @__PURE__ */ import_react.default.createElement("label", { style: S.label }, "Lot number(s)"), /* @__PURE__ */ import_react.default.createElement(
+    return /* @__PURE__ */ import_react.default.createElement("div", { style: { minHeight: "100vh", background: C.forest, display: "flex", alignItems: "center", justifyContent: "center", padding: 24 } }, /* @__PURE__ */ import_react.default.createElement("div", { style: { background: C.white, borderRadius: 12, padding: 40, width: "100%", maxWidth: 460, boxShadow: "0 20px 60px rgba(0,0,0,0.3)" } }, /* @__PURE__ */ import_react.default.createElement("div", { style: { textAlign: "center", marginBottom: 28 } }, portalLogoUrl && /* @__PURE__ */ import_react.default.createElement("img", { src: portalLogoUrl, alt: "Community logo", style: { maxWidth: 92, maxHeight: 92, width: "auto", height: "auto", objectFit: "contain", marginBottom: 10 } }), /* @__PURE__ */ import_react.default.createElement("div", { style: { display: "flex", justifyContent: "center", marginBottom: 8 } }, /* @__PURE__ */ import_react.default.createElement(Icon.mountain, null)), /* @__PURE__ */ import_react.default.createElement("div", { style: { fontFamily: "Georgia,serif", fontSize: 22, fontWeight: "bold", color: C.forest, lineHeight: 1.2 } }, portalTitle), /* @__PURE__ */ import_react.default.createElement("div", { style: { fontSize: 13, color: C.muted, marginTop: 4 } }, portalSubtitle)), /* @__PURE__ */ import_react.default.createElement("div", { style: S.alert("info") }, "Enter your lot number(s), name, and password to access the portal. Primary voter logins lock voting rights by lot to the registered primary voter identity. Admin users need a stronger password; authenticator sign-in is disabled for now."), recognizedAdmin && /* @__PURE__ */ import_react.default.createElement("div", { style: S.alert("info") }, "Admin account recognized. Sign in with your admin password."), err && /* @__PURE__ */ import_react.default.createElement("div", { style: S.alert("danger") }, err), /* @__PURE__ */ import_react.default.createElement("form", { onSubmit: handle }, /* @__PURE__ */ import_react.default.createElement("div", { style: { marginBottom: 14 } }, /* @__PURE__ */ import_react.default.createElement("label", { style: S.label }, "Lot number(s)"), /* @__PURE__ */ import_react.default.createElement(
       "input",
       {
         style: S.input,
@@ -22981,7 +23154,7 @@ var FallingWatersPortal = (() => {
         autoCorrect: "off",
         enterKeyHint: "go"
       }
-    )), !recognizedAdmin && /* @__PURE__ */ import_react.default.createElement("div", { style: { marginBottom: 20 } }, /* @__PURE__ */ import_react.default.createElement("label", { style: S.label }, "Access role"), /* @__PURE__ */ import_react.default.createElement("select", { style: S.select, value: accessRole, onChange: (e) => setAccessRole(e.target.value), disabled: busy }, /* @__PURE__ */ import_react.default.createElement("option", { value: ACCESS_ROLES.primary }, "Primary voter (can vote + comment)"), /* @__PURE__ */ import_react.default.createElement("option", { value: ACCESS_ROLES.commentOnly }, "Comment-only household member"))), /* @__PURE__ */ import_react.default.createElement("button", { type: "submit", style: { ...S.btn("primary"), width: "100%", justifyContent: "center", padding: "11px 20px", fontSize: 14 }, disabled: busy }, /* @__PURE__ */ import_react.default.createElement(Icon.lock, null), " ", busy ? "Signing in..." : "Enter the portal")), /* @__PURE__ */ import_react.default.createElement("div", { style: { fontSize: 11, color: C.muted, marginTop: 16, textAlign: "center", lineHeight: 1.6 } }, "This portal is for Community HOA lot owners only.", /* @__PURE__ */ import_react.default.createElement("br", null), "Your participation is voluntary and your vote is confidential.")));
+    )), !recognizedAdmin && /* @__PURE__ */ import_react.default.createElement("div", { style: { marginBottom: 20 } }, /* @__PURE__ */ import_react.default.createElement("label", { style: S.label }, "Access role"), /* @__PURE__ */ import_react.default.createElement("select", { style: S.select, value: accessRole, onChange: (e) => setAccessRole(e.target.value), disabled: busy }, /* @__PURE__ */ import_react.default.createElement("option", { value: ACCESS_ROLES.primary }, "Primary voter (can vote + comment)"), /* @__PURE__ */ import_react.default.createElement("option", { value: ACCESS_ROLES.commentOnly }, "Comment-only household member"))), /* @__PURE__ */ import_react.default.createElement("button", { type: "submit", style: { ...S.btn("primary"), width: "100%", justifyContent: "center", padding: "11px 20px", fontSize: 14 }, disabled: busy }, /* @__PURE__ */ import_react.default.createElement(Icon.lock, null), " ", busy ? "Signing in..." : "Enter the portal")), /* @__PURE__ */ import_react.default.createElement("div", { style: { fontSize: 11, color: C.muted, marginTop: 16, textAlign: "center", lineHeight: 1.6 } }, "This portal is for ", portalTitle, " lot owners only.", /* @__PURE__ */ import_react.default.createElement("br", null), "Your participation is voluntary and your vote is confidential.")));
   }
   function HomePage({ votes, stats, totalLots, votesNeeded }) {
     const communityEngaged = Math.min(totalLots, stats.votedLots);
@@ -24932,6 +25105,79 @@ var FallingWatersPortal = (() => {
       r.status
     )), /* @__PURE__ */ import_react.default.createElement("td", { style: { ...S.td, fontSize: 12, color: C.muted } }, r.posture), /* @__PURE__ */ import_react.default.createElement("td", { style: { ...S.td, fontSize: 12, color: C.forest, fontWeight: 500 } }, r.action))))))), voteAndSentimentSection);
   }
+  function AdminBrandingPage({ brandingSettings, onSaveBranding, onResetBranding }) {
+    const [draft, setDraft] = (0, import_react.useState)(() => normalizeBrandingSettings(brandingSettings));
+    const [statusMsg, setStatusMsg] = (0, import_react.useState)("");
+    const [statusErr, setStatusErr] = (0, import_react.useState)("");
+    (0, import_react.useEffect)(() => {
+      setDraft(normalizeBrandingSettings(brandingSettings));
+    }, [brandingSettings]);
+    const updateField = (field, value) => {
+      setDraft((prev) => ({
+        ...prev,
+        [field]: value
+      }));
+    };
+    const saveDraft = (event) => {
+      event.preventDefault();
+      const result = onSaveBranding(normalizeBrandingSettings(draft));
+      if (result?.error) {
+        setStatusErr(result.error);
+        setStatusMsg("");
+        return;
+      }
+      setStatusErr("");
+      setStatusMsg(result?.message || "Branding updated.");
+    };
+    const resetDefaults = () => {
+      const result = onResetBranding();
+      setStatusErr("");
+      setStatusMsg(result?.message || "Branding reset.");
+    };
+    const previewTheme = THEME_PRESETS[draft.themeId]?.colors || THEME_PRESETS[DEFAULT_BRANDING_SETTINGS.themeId].colors;
+    const previewLogoUrl = sanitizePortalLogoUrl(draft.logoUrl);
+    return /* @__PURE__ */ import_react.default.createElement("div", null, /* @__PURE__ */ import_react.default.createElement("div", { style: S.alert("info") }, /* @__PURE__ */ import_react.default.createElement("strong", null, "Branding controls"), " update colors, logo, and displayed copy only. Database tables and schema controls are not exposed in this screen."), statusErr && /* @__PURE__ */ import_react.default.createElement("div", { style: S.alert("danger") }, statusErr), statusMsg && /* @__PURE__ */ import_react.default.createElement("div", { style: S.alert("success") }, statusMsg), /* @__PURE__ */ import_react.default.createElement("form", { onSubmit: saveDraft, style: { ...S.card, marginBottom: 14 } }, /* @__PURE__ */ import_react.default.createElement("div", { style: S.cardTitle }, "Portal brand settings"), /* @__PURE__ */ import_react.default.createElement("div", { style: { display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(260px, 1fr))", gap: 12 } }, /* @__PURE__ */ import_react.default.createElement("div", null, /* @__PURE__ */ import_react.default.createElement("label", { style: S.label }, "Portal title"), /* @__PURE__ */ import_react.default.createElement(
+      "input",
+      {
+        style: S.input,
+        value: draft.portalTitle,
+        maxLength: 80,
+        onChange: (event) => updateField("portalTitle", event.target.value)
+      }
+    )), /* @__PURE__ */ import_react.default.createElement("div", null, /* @__PURE__ */ import_react.default.createElement("label", { style: S.label }, "Portal subtitle"), /* @__PURE__ */ import_react.default.createElement(
+      "input",
+      {
+        style: S.input,
+        value: draft.portalSubtitle,
+        maxLength: 120,
+        onChange: (event) => updateField("portalSubtitle", event.target.value)
+      }
+    )), /* @__PURE__ */ import_react.default.createElement("div", null, /* @__PURE__ */ import_react.default.createElement("label", { style: S.label }, "Overview page title"), /* @__PURE__ */ import_react.default.createElement(
+      "input",
+      {
+        style: S.input,
+        value: draft.overviewTitle,
+        maxLength: 80,
+        onChange: (event) => updateField("overviewTitle", event.target.value)
+      }
+    )), /* @__PURE__ */ import_react.default.createElement("div", null, /* @__PURE__ */ import_react.default.createElement("label", { style: S.label }, "Theme preset"), /* @__PURE__ */ import_react.default.createElement("select", { style: S.select, value: draft.themeId, onChange: (event) => updateField("themeId", event.target.value) }, Object.values(THEME_PRESETS).map((theme) => /* @__PURE__ */ import_react.default.createElement("option", { key: theme.id, value: theme.id }, theme.label))), /* @__PURE__ */ import_react.default.createElement("div", { style: { marginTop: 6, fontSize: 11, color: C.muted } }, "Preset controls side/nav/topbar accent colors."))), /* @__PURE__ */ import_react.default.createElement("div", { style: { marginTop: 12 } }, /* @__PURE__ */ import_react.default.createElement("label", { style: S.label }, "Overview description"), /* @__PURE__ */ import_react.default.createElement(
+      "textarea",
+      {
+        style: { ...S.textarea, minHeight: 96 },
+        maxLength: 500,
+        value: draft.overviewDescription,
+        onChange: (event) => updateField("overviewDescription", event.target.value)
+      }
+    ), /* @__PURE__ */ import_react.default.createElement("label", { style: { ...S.label, marginTop: 10 } }, "Logo URL (https://, /path, or base64 data URL)"), /* @__PURE__ */ import_react.default.createElement(
+      "input",
+      {
+        style: S.input,
+        placeholder: "https://example.com/hoa-logo.png",
+        value: draft.logoUrl,
+        onChange: (event) => updateField("logoUrl", event.target.value)
+      }
+    ), draft.logoUrl && !previewLogoUrl && /* @__PURE__ */ import_react.default.createElement("div", { style: { marginTop: 6, fontSize: 11, color: C.danger } }, "Logo URL must be https://, /relative-path, or base64 image data.")), /* @__PURE__ */ import_react.default.createElement("div", { style: { display: "flex", gap: 8, flexWrap: "wrap", marginTop: 14 } }, /* @__PURE__ */ import_react.default.createElement("button", { type: "submit", style: S.btn("primary") }, "Save branding"), /* @__PURE__ */ import_react.default.createElement("button", { type: "button", style: S.btn("outline"), onClick: resetDefaults }, "Reset defaults"))), /* @__PURE__ */ import_react.default.createElement("div", { style: S.card }, /* @__PURE__ */ import_react.default.createElement("div", { style: S.cardTitle }, "Brand preview"), /* @__PURE__ */ import_react.default.createElement("div", { style: { border: `1px solid ${previewTheme.border}`, borderRadius: 10, overflow: "hidden", background: previewTheme.parchment } }, /* @__PURE__ */ import_react.default.createElement("div", { style: { background: `linear-gradient(135deg, ${previewTheme.forest} 0%, ${previewTheme.forestLight} 100%)`, color: previewTheme.white, padding: "14px 16px", display: "flex", alignItems: "center", gap: 10 } }, previewLogoUrl && /* @__PURE__ */ import_react.default.createElement("img", { src: previewLogoUrl, alt: "Logo preview", style: { width: 38, height: 38, objectFit: "contain", background: previewTheme.white, borderRadius: 6, padding: 4 } }), /* @__PURE__ */ import_react.default.createElement("div", null, /* @__PURE__ */ import_react.default.createElement("div", { style: { fontFamily: "Georgia,serif", fontSize: 19, fontWeight: 700 } }, draft.portalTitle), /* @__PURE__ */ import_react.default.createElement("div", { style: { fontSize: 12, opacity: 0.88 } }, draft.portalSubtitle))), /* @__PURE__ */ import_react.default.createElement("div", { style: { padding: 14 } }, /* @__PURE__ */ import_react.default.createElement("div", { style: { fontWeight: 700, color: previewTheme.forest, marginBottom: 6 } }, draft.overviewTitle), /* @__PURE__ */ import_react.default.createElement("div", { style: { fontSize: 13, color: previewTheme.muted, lineHeight: 1.6 } }, draft.overviewDescription)))));
+  }
   function App() {
     const initialAdminAccessEntries = getInitialAdminAccessEntries();
     const [adminAccessEntries, setAdminAccessEntries] = (0, import_react.useState)(initialAdminAccessEntries);
@@ -25026,6 +25272,11 @@ var FallingWatersPortal = (() => {
     const [adminTwoFactorRegistry, setAdminTwoFactorRegistry] = (0, import_react.useState)(
       () => normalizeAdminTwoFactorRegistry(store.get(ADMIN_TWO_FACTOR_REGISTRY_KEY))
     );
+    const [brandingSettings, setBrandingSettings] = (0, import_react.useState)(() => {
+      const normalized = normalizeBrandingSettings(store.get(BRANDING_SETTINGS_KEY));
+      applyPortalTheme(normalized.themeId);
+      return normalized;
+    });
     const [totalLots, setTotalLots] = (0, import_react.useState)(() => {
       const saved = Number(store.get("cp_total_lots"));
       if (Number.isInteger(saved) && saved >= MIN_TOTAL_LOTS && saved <= MAX_TOTAL_LOTS) return saved;
@@ -25121,6 +25372,11 @@ var FallingWatersPortal = (() => {
     (0, import_react.useEffect)(() => {
       store.set(ADMIN_TWO_FACTOR_REGISTRY_KEY, adminTwoFactorRegistry);
     }, [adminTwoFactorRegistry]);
+    (0, import_react.useEffect)(() => {
+      const normalized = normalizeBrandingSettings(brandingSettings);
+      store.set(BRANDING_SETTINGS_KEY, normalized);
+      applyPortalTheme(normalized.themeId);
+    }, [brandingSettings]);
     (0, import_react.useEffect)(() => {
       store.set("cp_total_lots", totalLots);
     }, [totalLots]);
@@ -25541,6 +25797,18 @@ var FallingWatersPortal = (() => {
       store.set("cp_user", null);
       setUser(null);
       setPage("home");
+    };
+    const handleSaveBranding = (nextSettings) => {
+      const normalized = normalizeBrandingSettings(nextSettings);
+      applyPortalTheme(normalized.themeId);
+      setBrandingSettings(normalized);
+      return { message: "Portal branding saved." };
+    };
+    const handleResetBranding = () => {
+      const defaults = normalizeBrandingSettings(DEFAULT_BRANDING_SETTINGS);
+      applyPortalTheme(defaults.themeId);
+      setBrandingSettings(defaults);
+      return { message: "Portal branding reset to defaults." };
     };
     const handleVote = (choice, lotOverride = null) => {
       if (!isPrimaryVoter(user)) return;
@@ -26525,12 +26793,13 @@ var FallingWatersPortal = (() => {
         LoginScreen,
         {
           onLogin: handleLogin,
-          adminAccessEntries
+          adminAccessEntries,
+          brandingSettings
         }
       );
     }
     const navItems = [
-      { id: "home", label: "Overview", icon: /* @__PURE__ */ import_react.default.createElement(Icon.home, null) },
+      { id: "home", label: brandingSettings.overviewTitle || "Overview", icon: /* @__PURE__ */ import_react.default.createElement(Icon.home, null) },
       { id: "documents", label: "CC&R Documents", icon: /* @__PURE__ */ import_react.default.createElement(Icon.doc, null) },
       { id: "comparison", label: "Side-by-side compare", icon: /* @__PURE__ */ import_react.default.createElement(Icon.compare, null) },
       { id: "proposed", label: "Proposed One CC&R", icon: /* @__PURE__ */ import_react.default.createElement(Icon.star, null) },
@@ -26540,10 +26809,11 @@ var FallingWatersPortal = (() => {
       { id: "comments", label: "Community comments", icon: /* @__PURE__ */ import_react.default.createElement(Icon.chat, null) },
       { id: "dashboard", label: "Dashboard", icon: /* @__PURE__ */ import_react.default.createElement(Icon.dash, null) },
       ...user.isAdmin ? [{ id: "admin-votes", label: "Admin voting roster", icon: /* @__PURE__ */ import_react.default.createElement(Icon.vote, null) }] : [],
+      ...user.isAdmin ? [{ id: "admin-branding", label: "Admin branding", icon: /* @__PURE__ */ import_react.default.createElement(Icon.star, null) }] : [],
       ...user.isAdmin ? [{ id: "admin-docs", label: "Admin document tools", icon: /* @__PURE__ */ import_react.default.createElement(Icon.doc, null) }] : []
     ];
     const pageTitles = {
-      home: "Overview",
+      home: brandingSettings.overviewTitle || "Overview",
       documents: "CC&R Documents",
       comparison: "Side-by-side comparison",
       proposed: "Proposed One Community CC&R",
@@ -26553,6 +26823,7 @@ var FallingWatersPortal = (() => {
       comments: "Community comments",
       dashboard: "Campaign dashboard",
       "admin-votes": "Admin voting roster",
+      "admin-branding": "Admin branding controls",
       "admin-docs": "Admin document upload"
     };
     const isMobile = viewportWidth <= MOBILE_BREAKPOINT_PX;
@@ -26590,6 +26861,10 @@ var FallingWatersPortal = (() => {
       padding: isMobile ? "16px 12px 24px" : S.content.padding,
       maxWidth: isMobile ? "100%" : S.content.maxWidth
     };
+    const portalTitle = brandingSettings.portalTitle || DEFAULT_BRANDING_SETTINGS.portalTitle;
+    const portalSubtitle = brandingSettings.portalSubtitle || DEFAULT_BRANDING_SETTINGS.portalSubtitle;
+    const overviewDescription = brandingSettings.overviewDescription || "";
+    const portalLogoUrl = sanitizePortalLogoUrl(brandingSettings.logoUrl);
     const closeMobileNav = () => setMobileNavOpen(false);
     const navigateToPage = (nextPage) => {
       setPage(nextPage);
@@ -26610,7 +26885,7 @@ var FallingWatersPortal = (() => {
           cursor: "pointer"
         }
       }
-    ), /* @__PURE__ */ import_react.default.createElement("div", { style: sidebarStyle }, /* @__PURE__ */ import_react.default.createElement("div", { style: S.sidebarTop }, /* @__PURE__ */ import_react.default.createElement("div", { style: S.sidebarLogo }, "Community HOA"), /* @__PURE__ */ import_react.default.createElement("div", { style: S.sidebarSub }, "Covenant Unification")), /* @__PURE__ */ import_react.default.createElement("div", { style: S.sidebarUser }, /* @__PURE__ */ import_react.default.createElement("div", { style: { display: "flex", alignItems: "center", gap: 6 } }, /* @__PURE__ */ import_react.default.createElement(Icon.user, null), /* @__PURE__ */ import_react.default.createElement("span", null, user.name)), /* @__PURE__ */ import_react.default.createElement("div", { style: { marginTop: 2, opacity: 0.7 } }, getUserLotDisplay(user), user.isAdmin ? " \xB7 Admin" : ""), !user.isAdmin && /* @__PURE__ */ import_react.default.createElement("div", { style: { marginTop: 2, opacity: 0.7 } }, accessRoleLabel(user.accessRole)), /* @__PURE__ */ import_react.default.createElement("div", { style: { marginTop: 8 } }, /* @__PURE__ */ import_react.default.createElement(
+    ), /* @__PURE__ */ import_react.default.createElement("div", { style: sidebarStyle }, /* @__PURE__ */ import_react.default.createElement("div", { style: S.sidebarTop }, portalLogoUrl && /* @__PURE__ */ import_react.default.createElement("img", { src: portalLogoUrl, alt: "Community logo", style: { width: 42, height: 42, objectFit: "contain", background: C.white, borderRadius: 6, padding: 4, marginBottom: 8 } }), /* @__PURE__ */ import_react.default.createElement("div", { style: S.sidebarLogo }, portalTitle), /* @__PURE__ */ import_react.default.createElement("div", { style: S.sidebarSub }, portalSubtitle)), /* @__PURE__ */ import_react.default.createElement("div", { style: S.sidebarUser }, /* @__PURE__ */ import_react.default.createElement("div", { style: { display: "flex", alignItems: "center", gap: 6 } }, /* @__PURE__ */ import_react.default.createElement(Icon.user, null), /* @__PURE__ */ import_react.default.createElement("span", null, user.name)), /* @__PURE__ */ import_react.default.createElement("div", { style: { marginTop: 2, opacity: 0.7 } }, getUserLotDisplay(user), user.isAdmin ? " \xB7 Admin" : ""), !user.isAdmin && /* @__PURE__ */ import_react.default.createElement("div", { style: { marginTop: 2, opacity: 0.7 } }, accessRoleLabel(user.accessRole)), /* @__PURE__ */ import_react.default.createElement("div", { style: { marginTop: 8 } }, /* @__PURE__ */ import_react.default.createElement(
       "span",
       {
         style: S.badge(
@@ -26647,7 +26922,7 @@ var FallingWatersPortal = (() => {
         disabled: sharedDataBusy
       },
       sharedDataBusy ? "Refreshing\u2026" : "Refresh shared data"
-    ), page !== "str" && /* @__PURE__ */ import_react.default.createElement("button", { style: S.btn("stone"), onClick: () => setPage("str") }, "Short-Term Rental (STR) & Unified CC&R vote \u2192"))), /* @__PURE__ */ import_react.default.createElement("div", { style: contentStyle }, sharedDataErr && /* @__PURE__ */ import_react.default.createElement("div", { style: S.alert("danger") }, /* @__PURE__ */ import_react.default.createElement("strong", null, "Shared data sync issue:"), " ", sharedDataErr), sharedDataMsg && /* @__PURE__ */ import_react.default.createElement("div", { style: S.alert("success") }, sharedDataMsg, lastSharedRefreshAt ? ` Last refresh: ${formatIsoDateTime(lastSharedRefreshAt)}.` : ""), user.isAdmin && /* @__PURE__ */ import_react.default.createElement("div", { style: S.alert("warn") }, /* @__PURE__ */ import_react.default.createElement("strong", null, "Admin Control Mode active:"), " You have access to admin roster tools, lot-count settings, eligibility controls, CSV import/export, and full JSON backup/restore."), page === "home" && /* @__PURE__ */ import_react.default.createElement(HomePage, { votes, stats, totalLots, votesNeeded }), page === "documents" && /* @__PURE__ */ import_react.default.createElement(DocumentsPage, { docs: covenantDocs }), page === "comparison" && /* @__PURE__ */ import_react.default.createElement(ComparisonPage, { covenantAnalysis }), page === "proposed" && /* @__PURE__ */ import_react.default.createElement(ProposedCovenantPage, null), page === "risks" && /* @__PURE__ */ import_react.default.createElement(RisksPage, { covenantAnalysis }), page === "str" && /* @__PURE__ */ import_react.default.createElement(STRPage, { user, votes, voteLedger, onVote: handleVote, totalLots, votesNeeded }), page === "profile" && !user.isAdmin && /* @__PURE__ */ import_react.default.createElement(ProfilePage, { user, voteLedger, onUpdateProfile: handleUpdateProfile }), page === "comments" && /* @__PURE__ */ import_react.default.createElement(CommentsPage, { user, comments, onAdd: handleAddComment, onUpdate: handleUpdateComment, onDelete: handleDeleteComment }), page === "dashboard" && /* @__PURE__ */ import_react.default.createElement(
+    ), page !== "str" && /* @__PURE__ */ import_react.default.createElement("button", { style: S.btn("stone"), onClick: () => setPage("str") }, "Short-Term Rental (STR) & Unified CC&R vote \u2192"))), /* @__PURE__ */ import_react.default.createElement("div", { style: contentStyle }, sharedDataErr && /* @__PURE__ */ import_react.default.createElement("div", { style: S.alert("danger") }, /* @__PURE__ */ import_react.default.createElement("strong", null, "Shared data sync issue:"), " ", sharedDataErr), sharedDataMsg && /* @__PURE__ */ import_react.default.createElement("div", { style: S.alert("success") }, sharedDataMsg, lastSharedRefreshAt ? ` Last refresh: ${formatIsoDateTime(lastSharedRefreshAt)}.` : ""), user.isAdmin && /* @__PURE__ */ import_react.default.createElement("div", { style: S.alert("warn") }, /* @__PURE__ */ import_react.default.createElement("strong", null, "Admin Control Mode active:"), " You have access to admin roster tools, lot-count settings, eligibility controls, CSV import/export, full JSON backup/restore, and branding controls."), page === "home" && overviewDescription && /* @__PURE__ */ import_react.default.createElement("div", { style: S.alert("info") }, overviewDescription), page === "home" && /* @__PURE__ */ import_react.default.createElement(HomePage, { votes, stats, totalLots, votesNeeded }), page === "documents" && /* @__PURE__ */ import_react.default.createElement(DocumentsPage, { docs: covenantDocs }), page === "comparison" && /* @__PURE__ */ import_react.default.createElement(ComparisonPage, { covenantAnalysis }), page === "proposed" && /* @__PURE__ */ import_react.default.createElement(ProposedCovenantPage, null), page === "risks" && /* @__PURE__ */ import_react.default.createElement(RisksPage, { covenantAnalysis }), page === "str" && /* @__PURE__ */ import_react.default.createElement(STRPage, { user, votes, voteLedger, onVote: handleVote, totalLots, votesNeeded }), page === "profile" && !user.isAdmin && /* @__PURE__ */ import_react.default.createElement(ProfilePage, { user, voteLedger, onUpdateProfile: handleUpdateProfile }), page === "comments" && /* @__PURE__ */ import_react.default.createElement(CommentsPage, { user, comments, onAdd: handleAddComment, onUpdate: handleUpdateComment, onDelete: handleDeleteComment }), page === "dashboard" && /* @__PURE__ */ import_react.default.createElement(
       DashboardPage,
       {
         votes,
@@ -26696,6 +26971,13 @@ var FallingWatersPortal = (() => {
         onGrantAdminAccess: handleGrantAdminAccess,
         onRevokeAdminAccess: handleRevokeAdminAccess,
         onTransferPrimaryVoter: handleTransferPrimaryVoter
+      }
+    ), page === "admin-branding" && user.isAdmin && /* @__PURE__ */ import_react.default.createElement(
+      AdminBrandingPage,
+      {
+        brandingSettings,
+        onSaveBranding: handleSaveBranding,
+        onResetBranding: handleResetBranding
       }
     ), page === "admin-docs" && user.isAdmin && /* @__PURE__ */ import_react.default.createElement(
       AdminDocumentsPage,
