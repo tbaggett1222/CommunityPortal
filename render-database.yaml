@@ -1,0 +1,12 @@
+# CommunityPortal database-only provisioning. Existing render.yaml stays untouched.
+# Review the resource name and estimated charge before applying in Render.
+databases:
+  - name: communityportal-db
+    databaseName: communityportal
+    user: communityportal_owner
+    region: virginia
+    plan: 0.1c-256mb
+    diskSizeGB: 5
+    postgresMajorVersion: "18"
+    ipAllowList: []
+    storageAutoscalingEnabled: false
