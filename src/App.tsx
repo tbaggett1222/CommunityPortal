@@ -2450,6 +2450,56 @@ function DocumentsPage({ docs }) {
     disputed:{ bg:C.dangerLight, c:C.danger },
     uploaded:{ bg:"#E0E7FF", c:"#4338CA" },
   };
+  const buildComparisonBriefSections = (doc) => {
+    const summaryLines = Array.isArray(doc?.autoCompareSummary) ? doc.autoCompareSummary : [];
+    const analysisText = String(doc?.analysisText || "").toLowerCase();
+    const defaultScope = `Automatic scan evaluated this upload against ${Math.max(safeDocs.length - 1, 0)} other covenant record(s) currently stored in the portal.`;
+    const extractionLimited = summaryLines.some((line) => /summary unavailable|could not be extracted|metadata level/i.test(String(line || "")));
+    const pullSummaryLine = (prefix, matcher) => {
+      const match = summaryLines.find((line) => {
+        const value = String(line || "");
+        if (matcher) return matcher(value);
+        return value.toLowerCase().startsWith(prefix.toLowerCase());
+      });
+      if (!match) return "";
+      if (!prefix) return String(match || "").trim();
+      return String(match || "").slice(prefix.length).trim() || String(match || "").trim();
+    };
+    const strSignal = pullSummaryLine("Short-Term Rental (STR)/Leasing signal:");
+    const amendmentSignal = pullSummaryLine("", (line) => line.includes("supermajority amendment"));
+    const quorumSignal = pullSummaryLine("", (line) => line.includes("quorum language"));
+    const poaSignal = pullSummaryLine("Enforcement signal:");
+    const assessmentSignal = pullSummaryLine("Financial signal:");
+    const disputeSignal = pullSummaryLine("Dispute signal:");
+    const scopeSignal = pullSummaryLine("Comparison scope:");
+    const minimumHomeSizeSignal = (() => {
+      if (!analysisText.trim()) return "No explicit minimum home size language detected in extracted text.";
+      if (/(2,?500|2500)\s*(sq|square)\s*(ft|feet)/.test(analysisText)) return "Approximate 2,500 sq ft minimum language detected.";
+      if (/(2,?200|2200)\s*(sq|square)\s*(ft|feet)/.test(analysisText)) return "Approximate 2,200 sq ft minimum language detected.";
+      if (/(2,?000|2000)\s*(sq|square)\s*(ft|feet)/.test(analysisText)) return "Approximate 2,000 sq ft minimum language detected.";
+      if (/(minimum home size|minimum heated|sq\.?\s*ft)/.test(analysisText)) return "Minimum home size language appears present (exact threshold unclear).";
+      return "No explicit minimum home size language detected in extracted text.";
+    })();
+    const longTermLeasingSignal = (() => {
+      if (/one-year|12-month/.test(strSignal.toLowerCase())) return "Leasing language references one-year or 12-month minimum terms.";
+      if (/7-night|min(imum)? stay|permit/.test(strSignal.toLowerCase())) return "Leasing language appears permit/rule-based rather than an outright long-term minimum.";
+      return "No clear long-term leasing duration signal detected in extracted text.";
+    })();
+    return [
+      {
+        heading: "Adoption method / analysis scope",
+        text: `${scopeSignal || defaultScope} ${extractionLimited ? "Readable text extraction appears limited for this file, so treat this as a preliminary keyword-level comparison." : "Narrative signals below were generated from extracted document text."}`,
+      },
+      { heading: "Amendment threshold", text: amendmentSignal || "No clear supermajority amendment threshold detected in extracted text." },
+      { heading: "Quorum requirement", text: quorumSignal || "No clear quorum requirement detected in extracted text." },
+      { heading: "Short-term rentals", text: strSignal || "No explicit short-term rental signal detected in extracted text." },
+      { heading: "Long-term leasing", text: longTermLeasingSignal },
+      { heading: "Georgia POA Act", text: poaSignal || "No clear POA Act reference detected in extracted text." },
+      { heading: "Minimum home size", text: minimumHomeSizeSignal },
+      { heading: "Assessment cap", text: assessmentSignal || "No explicit annual assessment-cap language detected in extracted text." },
+      { heading: "Dispute resolution", text: disputeSignal || "No clear mediation/arbitration path detected in extracted text." },
+    ];
+  };
 
   useEffect(() => {
     let cancelled = false;
@@ -2493,6 +2543,7 @@ function DocumentsPage({ docs }) {
       )}
       {safeDocs.map(doc => {
         const sc = statusColors[doc.status] || statusColors.uploaded;
+        const comparisonBriefSections = doc.source === "uploaded" ? buildComparisonBriefSections(doc) : [];
         return (
           <div key={doc.id} style={{ ...S.card, borderLeft:`4px solid ${sc.c}` }}>
             <div style={{ display:"flex", alignItems:"flex-start", justifyContent:"space-between", gap:16 }}>
@@ -2522,6 +2573,16 @@ function DocumentsPage({ docs }) {
                     <div style={{ fontSize:13, color:C.muted, lineHeight:1.7 }}>{s.text}</div>
                   </div>
                 ))}
+                {comparisonBriefSections.length > 0 && (
+                  <div style={{ marginBottom:14 }}>
+                    {comparisonBriefSections.map((section, idx) => (
+                      <div key={`${section.heading}-${idx}`} style={{ marginBottom:14 }}>
+                        <div style={{ fontWeight:700, fontSize:13, color:C.forest, marginBottom:4 }}>{section.heading}</div>
+                        <div style={{ fontSize:13, color:C.muted, lineHeight:1.7 }}>{section.text}</div>
+                      </div>
+                    ))}
+                  </div>
+                )}
                 {doc.notes && (
                   <div style={{ marginBottom:14 }}>
                     <div style={{ fontWeight:700, fontSize:13, color:C.forest, marginBottom:4 }}>Admin notes</div>
