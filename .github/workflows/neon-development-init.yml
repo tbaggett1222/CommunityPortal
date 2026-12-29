@@ -1,0 +1,44 @@
+name: Initialize Neon development database
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirmation:
+        description: 'Type communityportal_dev to initialize the development-only AI schema'
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: neon-development-init
+  cancel-in-progress: false
+
+jobs:
+  initialize:
+    if: github.ref == 'refs/heads/main' && inputs.confirmation == 'communityportal_dev'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: neon-development
+    steps:
+      - name: Checkout reviewed main branch
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Setup Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - name: Install pinned dependencies and test without credentials
+        run: |
+          npm ci --ignore-scripts --prefix server/staging
+          npm test --prefix server/staging
+      - name: Initialize and verify development database
+        env:
+          PORTAL_DB_ENV: development
+          PORTAL_CONFIRM_DEVELOPMENT_MIGRATION: communityportal_dev
+          PORTAL_EXPECTED_DB_HOST: ${{ vars.PORTAL_EXPECTED_DB_HOST }}
+          PORTAL_MIGRATION_DATABASE_URL: ${{ secrets.PORTAL_MIGRATION_DATABASE_URL }}
+          PORTAL_RUNTIME_PASSWORD: ${{ secrets.PORTAL_RUNTIME_PASSWORD }}
+        run: node server/staging/initialize.cjs
