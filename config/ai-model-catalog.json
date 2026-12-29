@@ -1,0 +1,20 @@
+{
+  "openai": [
+    {"id":"gpt-6.3-astra","label":"GPT-6.3 Astra","use":"Complex review"},
+    {"id":"gpt-6.2-sol","label":"GPT-6.2 Sol","use":"Routine review and drafting"},
+    {"id":"gpt-6-luna","label":"GPT-6 Luna","use":"High-volume extraction"}
+  ],
+  "claude": [
+    {"id":"claude-opus-5-6","label":"Claude Opus 5.6","use":"Complex review"},
+    {"id":"claude-sonnet-5-6","label":"Claude Sonnet 5.6","use":"Routine review and drafting"},
+    {"id":"claude-haiku-5-5","label":"Claude Haiku 5.5","use":"High-volume extraction"}
+  ],
+  "gemini": [
+    {"id":"gemini-4-carbon","label":"Gemini Carbon","use":"Complex CC&R review"},
+    {"id":"gemini-4-neon","label":"Gemini Neon","use":"Routine review and drafting"},
+    {"id":"gemini-helium","label":"Gemini Helium","use":"High-volume extraction"}
+  ],
+  "grok": [
+    {"id":"grok-4.7","label":"Grok 4.7","use":"Review and communications"}
+  ]
+}
