@@ -1740,15 +1740,11 @@ const normalizedDocTitleKey = (title) =>
     .replace(/[^a-z0-9]+/g, " ")
     .trim();
 
-const isDeclarationStyleDoc = (doc) => {
-  const titleKey = normalizedDocTitleKey(doc?.title);
-  return (
-    titleKey.includes("declaration")
-    || titleKey.includes("ccr")
-    || titleKey.includes("cc r")
-    || (titleKey.includes("covenant") && titleKey.includes("restriction"))
-  );
-};
+const normalizedExternalDocUrl = (url) =>
+  String(url || "")
+    .trim()
+    .toLowerCase()
+    .replace(/#.*$/, "");
 
 const LEGACY_SEEDED_DOC_IDS = new Set(["2008", "2014", "2021"]);
 
@@ -1783,9 +1779,15 @@ const docRecencyScore = (doc) => {
 
 const covenantDocDedupKey = (doc) => {
   const year = normalizedDocYear(doc);
-  if (year && isDeclarationStyleDoc(doc)) return `declaration-year:${year}`;
   const titleKey = normalizedDocTitleKey(doc?.title);
-  return `${year || "na"}|${titleKey || String(doc?.id || "")}`;
+  const fileNameKey = normalizedDocTitleKey(doc?.fileName);
+  const fileSize = Number(doc?.fileSizeBytes) || 0;
+  const externalUrlKey = normalizedExternalDocUrl(doc?.externalUrl);
+  if (externalUrlKey) return `external:${externalUrlKey}`;
+  if (fileNameKey && fileSize > 0) return `file:${year || "na"}|${fileNameKey}|${fileSize}`;
+  if (titleKey && year) return `title-year:${year}|${titleKey}`;
+  if (titleKey && !year) return `title-only:${titleKey}`;
+  return `id:${String(doc?.id || "")}`;
 };
 
 const consolidateCovenantDocs = (docs) => {
@@ -1825,6 +1827,14 @@ const consolidateCovenantDocs = (docs) => {
     if (latestUploadLike) {
       mergedDoc = {
         ...mergedDoc,
+        year: latestUploadLike.year || mergedDoc.year,
+        title: latestUploadLike.title || mergedDoc.title,
+        preparer: latestUploadLike.preparer || mergedDoc.preparer,
+        filed: latestUploadLike.filed || mergedDoc.filed,
+        ref: latestUploadLike.ref || mergedDoc.ref,
+        status: latestUploadLike.status || mergedDoc.status,
+        statusLabel: latestUploadLike.statusLabel || mergedDoc.statusLabel,
+        source: latestUploadLike.source || mergedDoc.source,
         uploadedBy: latestUploadLike.uploadedBy || mergedDoc.uploadedBy,
         uploadedAt: latestUploadLike.uploadedAt || mergedDoc.uploadedAt,
         fileName: latestUploadLike.fileName || mergedDoc.fileName || "",
@@ -1835,6 +1845,7 @@ const consolidateCovenantDocs = (docs) => {
         externalUrl: latestUploadLike.externalUrl || mergedDoc.externalUrl || "",
         attachmentNotice: latestUploadLike.attachmentNotice || mergedDoc.attachmentNotice || "",
         notes: latestUploadLike.notes || mergedDoc.notes || "",
+        analysisText: latestUploadLike.analysisText || mergedDoc.analysisText || "",
         autoCompareSummary:
           Array.isArray(latestUploadLike.autoCompareSummary) && latestUploadLike.autoCompareSummary.length > 0
             ? latestUploadLike.autoCompareSummary
