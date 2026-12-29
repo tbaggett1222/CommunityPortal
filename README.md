@@ -47,3 +47,27 @@ Optional environment variables:
 - `backup.payload.comments`
 - `mode`: `replace`, `merge`, or `missing`
 - optional `scopes` booleans for `announcements`, `documents`, `comments`
+
+## Render deployment (static site)
+
+This repo now includes a Render blueprint file: `render.yaml`.
+
+### One-time setup in Render
+
+1. In Render, choose **New +** -> **Blueprint**.
+2. Connect this GitHub repository.
+3. Render will detect `render.yaml` and create `communityportal-web`.
+4. Deploy from branch `main`.
+
+### What this deploys
+
+- A static site built with:
+  - `npm ci && npm run build`
+- Publish path:
+  - `dist`
+- SPA routing fallback:
+  - rewrites all paths to `/index.html`
+
+### Optional backend note
+
+The current Render blueprint only provisions the static frontend. If you also want a Render-hosted API service, add a separate web service (or extend `render.yaml`) for `npm run server` and then point the portal's admin API URL setting to that service URL.
