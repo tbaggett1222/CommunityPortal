@@ -67,11 +67,12 @@ function createTenantAiService({ authorize, loadPolicy, repositoryForTenant, res
       const result=await checkModelMetadata({provider,model,apiKey},fetchImpl)
       return {provider,model,billing,...result}
     },
-    async run({ actor, tenantId, request, approvedProviders }) {
+    async run({ actor, tenantId, request, approvedProviders, expectedSettingsVersion }) {
       const { policy, repo } = await context(actor, tenantId, 'ai.run')
       const input = validateInput(request)
       const current = await repo.getSettings()
       if (!current) throw Error('Tenant AI not configured')
+      if(expectedSettingsVersion!==undefined && current.version!==expectedSettingsVersion) throw Error('AI configuration changed; start a new review')
       const settings = validateSettings(current.settings, policy, registry)
       const routes = settings.assignments[input.task]
       if (!routes) throw Error('Task is disabled')
