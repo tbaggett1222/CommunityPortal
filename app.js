@@ -22450,6 +22450,19 @@ var FallingWatersPortal = (() => {
       return "";
     }
   };
+  var buildUploadAnalysisDiagnostics = (file, extractedText) => {
+    if (!file) {
+      return "Analysis diagnostics: no file text was provided, so comparison notes are metadata-only.";
+    }
+    if (!shouldAttemptCovenantTextExtraction(file)) {
+      return `Analysis diagnostics: ${file.name} is not a supported in-browser text extraction type; comparison notes may remain metadata-only.`;
+    }
+    const normalizedText = String(extractedText || "").replace(/\s+/g, " ").trim();
+    if (!normalizedText) {
+      return `Analysis diagnostics: no readable text was detected in ${file.name}. If this is a scanned PDF, run OCR and re-upload for richer analysis.`;
+    }
+    return `Analysis diagnostics: readable text detected in ${file.name} (~${normalizedText.length.toLocaleString()} characters). Auto-summary used uploaded document text.`;
+  };
   var PORTAL_BACKUP_TYPE = "community-hoa-portal-backup";
   var PORTAL_BACKUP_VERSION = 1;
   var COVENANT_ASSET_DB_NAME = "fw-covenant-assets";
@@ -23383,6 +23396,7 @@ var FallingWatersPortal = (() => {
     const [isSaving, setIsSaving] = (0, import_react.useState)(false);
     const [error, setError] = (0, import_react.useState)("");
     const [success, setSuccess] = (0, import_react.useState)("");
+    const [analysisDiagnostics, setAnalysisDiagnostics] = (0, import_react.useState)("");
     const uploadedDocs = docs.filter((d) => d.source === "uploaded");
     const lastAnalysisRunAt = covenantAnalysis?.generatedAt ? formatIsoDateTime(covenantAnalysis.generatedAt) : "";
     const resetForm = () => {
@@ -23399,6 +23413,7 @@ var FallingWatersPortal = (() => {
     const runConsolidation = () => {
       setError("");
       setSuccess("");
+      setAnalysisDiagnostics("");
       const result = onConsolidateDocuments?.();
       if (result?.error) {
         setError(result.error);
@@ -23409,6 +23424,7 @@ var FallingWatersPortal = (() => {
     const runAnalysis = () => {
       setError("");
       setSuccess("");
+      setAnalysisDiagnostics("");
       const result = onRunAnalysis?.();
       if (result?.error) {
         setError(result.error);
@@ -23420,6 +23436,7 @@ var FallingWatersPortal = (() => {
       e.preventDefault();
       setError("");
       setSuccess("");
+      setAnalysisDiagnostics("");
       if (!title.trim()) {
         setError("Title is required.");
         return;
@@ -23457,6 +23474,7 @@ var FallingWatersPortal = (() => {
         if (file) {
           extractedText = await extractCovenantText(file);
         }
+        const diagnosticsMessage = buildUploadAnalysisDiagnostics(file, extractedText);
         const autoCompareSummary = summarizeUploadedCovenant(extractedText, docs.length);
         const statusLabel = DOC_STATUS_OPTIONS.find((opt) => opt.value === status)?.label || "Uploaded for review";
         onAddDocument({
@@ -23483,14 +23501,16 @@ var FallingWatersPortal = (() => {
           autoCompareSummary
         });
         setSuccess(fileDataUrl ? "Covenant uploaded and added to CC&R Documents with automatic comparison summary." : fileAssetKey ? "Covenant uploaded. Large file stored in browser for read-only viewing." : "Covenant record saved. Residents can use the external URL for read-only viewing.");
+        setAnalysisDiagnostics(diagnosticsMessage);
         resetForm();
       } catch (err) {
         setError(err?.message || "Upload failed. Please try again.");
+        setAnalysisDiagnostics("");
       } finally {
         setIsSaving(false);
       }
     };
-    return /* @__PURE__ */ import_react.default.createElement("div", null, /* @__PURE__ */ import_react.default.createElement("div", { style: S.alert("info") }, /* @__PURE__ */ import_react.default.createElement("strong", null, "Admin tools:"), " upload existing covenants here. New uploads appear in the CC&R Documents page with metadata and auto-generated comparison notes."), /* @__PURE__ */ import_react.default.createElement("div", { style: { display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))", gap: 16 } }, /* @__PURE__ */ import_react.default.createElement("div", { style: S.card }, /* @__PURE__ */ import_react.default.createElement("div", { style: S.cardTitle }, "Upload covenant document"), error && /* @__PURE__ */ import_react.default.createElement("div", { style: S.alert("danger") }, error), success && /* @__PURE__ */ import_react.default.createElement("div", { style: S.alert("success") }, success), /* @__PURE__ */ import_react.default.createElement("form", { onSubmit: saveDocument }, /* @__PURE__ */ import_react.default.createElement("div", { style: { display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))", gap: 12 } }, /* @__PURE__ */ import_react.default.createElement("div", null, /* @__PURE__ */ import_react.default.createElement("label", { style: S.label }, "Document year"), /* @__PURE__ */ import_react.default.createElement("input", { style: S.input, value: year, onChange: (e) => setYear(e.target.value), placeholder: "e.g. 2026" })), /* @__PURE__ */ import_react.default.createElement("div", null, /* @__PURE__ */ import_react.default.createElement("label", { style: S.label }, "Status tag"), /* @__PURE__ */ import_react.default.createElement("select", { style: S.select, value: status, onChange: (e) => setStatus(e.target.value) }, DOC_STATUS_OPTIONS.map((opt) => /* @__PURE__ */ import_react.default.createElement("option", { key: opt.value, value: opt.value }, opt.label))))), /* @__PURE__ */ import_react.default.createElement("div", { style: { marginTop: 12 } }, /* @__PURE__ */ import_react.default.createElement("label", { style: S.label }, "Title"), /* @__PURE__ */ import_react.default.createElement("input", { style: S.input, value: title, onChange: (e) => setTitle(e.target.value), placeholder: "Declaration title" })), /* @__PURE__ */ import_react.default.createElement("div", { style: { marginTop: 12 } }, /* @__PURE__ */ import_react.default.createElement("label", { style: S.label }, "Preparer / source"), /* @__PURE__ */ import_react.default.createElement("input", { style: S.input, value: preparer, onChange: (e) => setPreparer(e.target.value), placeholder: "Law firm, board, owner group, etc." })), /* @__PURE__ */ import_react.default.createElement("div", { style: { display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))", gap: 12, marginTop: 12 } }, /* @__PURE__ */ import_react.default.createElement("div", null, /* @__PURE__ */ import_react.default.createElement("label", { style: S.label }, "Filed date"), /* @__PURE__ */ import_react.default.createElement("input", { style: S.input, value: filed, onChange: (e) => setFiled(e.target.value), placeholder: "e.g. Aug 25, 2026" })), /* @__PURE__ */ import_react.default.createElement("div", null, /* @__PURE__ */ import_react.default.createElement("label", { style: S.label }, "Reference"), /* @__PURE__ */ import_react.default.createElement("input", { style: S.input, value: ref, onChange: (e) => setRef(e.target.value), placeholder: "Deed book / page / county" }))), /* @__PURE__ */ import_react.default.createElement("div", { style: { marginTop: 12 } }, /* @__PURE__ */ import_react.default.createElement("label", { style: S.label }, "Upload covenant file (PDF, DOCX, TXT)"), /* @__PURE__ */ import_react.default.createElement(
+    return /* @__PURE__ */ import_react.default.createElement("div", null, /* @__PURE__ */ import_react.default.createElement("div", { style: S.alert("info") }, /* @__PURE__ */ import_react.default.createElement("strong", null, "Admin tools:"), " upload existing covenants here. New uploads appear in the CC&R Documents page with metadata and auto-generated comparison notes."), /* @__PURE__ */ import_react.default.createElement("div", { style: { display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))", gap: 16 } }, /* @__PURE__ */ import_react.default.createElement("div", { style: S.card }, /* @__PURE__ */ import_react.default.createElement("div", { style: S.cardTitle }, "Upload covenant document"), error && /* @__PURE__ */ import_react.default.createElement("div", { style: S.alert("danger") }, error), success && /* @__PURE__ */ import_react.default.createElement("div", { style: S.alert("success") }, success), analysisDiagnostics && /* @__PURE__ */ import_react.default.createElement("div", { style: S.alert("info") }, analysisDiagnostics), /* @__PURE__ */ import_react.default.createElement("form", { onSubmit: saveDocument }, /* @__PURE__ */ import_react.default.createElement("div", { style: { display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))", gap: 12 } }, /* @__PURE__ */ import_react.default.createElement("div", null, /* @__PURE__ */ import_react.default.createElement("label", { style: S.label }, "Document year"), /* @__PURE__ */ import_react.default.createElement("input", { style: S.input, value: year, onChange: (e) => setYear(e.target.value), placeholder: "e.g. 2026" })), /* @__PURE__ */ import_react.default.createElement("div", null, /* @__PURE__ */ import_react.default.createElement("label", { style: S.label }, "Status tag"), /* @__PURE__ */ import_react.default.createElement("select", { style: S.select, value: status, onChange: (e) => setStatus(e.target.value) }, DOC_STATUS_OPTIONS.map((opt) => /* @__PURE__ */ import_react.default.createElement("option", { key: opt.value, value: opt.value }, opt.label))))), /* @__PURE__ */ import_react.default.createElement("div", { style: { marginTop: 12 } }, /* @__PURE__ */ import_react.default.createElement("label", { style: S.label }, "Title"), /* @__PURE__ */ import_react.default.createElement("input", { style: S.input, value: title, onChange: (e) => setTitle(e.target.value), placeholder: "Declaration title" })), /* @__PURE__ */ import_react.default.createElement("div", { style: { marginTop: 12 } }, /* @__PURE__ */ import_react.default.createElement("label", { style: S.label }, "Preparer / source"), /* @__PURE__ */ import_react.default.createElement("input", { style: S.input, value: preparer, onChange: (e) => setPreparer(e.target.value), placeholder: "Law firm, board, owner group, etc." })), /* @__PURE__ */ import_react.default.createElement("div", { style: { display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))", gap: 12, marginTop: 12 } }, /* @__PURE__ */ import_react.default.createElement("div", null, /* @__PURE__ */ import_react.default.createElement("label", { style: S.label }, "Filed date"), /* @__PURE__ */ import_react.default.createElement("input", { style: S.input, value: filed, onChange: (e) => setFiled(e.target.value), placeholder: "e.g. Aug 25, 2026" })), /* @__PURE__ */ import_react.default.createElement("div", null, /* @__PURE__ */ import_react.default.createElement("label", { style: S.label }, "Reference"), /* @__PURE__ */ import_react.default.createElement("input", { style: S.input, value: ref, onChange: (e) => setRef(e.target.value), placeholder: "Deed book / page / county" }))), /* @__PURE__ */ import_react.default.createElement("div", { style: { marginTop: 12 } }, /* @__PURE__ */ import_react.default.createElement("label", { style: S.label }, "Upload covenant file (PDF, DOCX, TXT)"), /* @__PURE__ */ import_react.default.createElement(
       "input",
       {
         style: { ...S.input, padding: "7px 10px" },

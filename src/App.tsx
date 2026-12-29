@@ -1177,6 +1177,23 @@ const extractCovenantText = async (file) => {
   }
 };
 
+const buildUploadAnalysisDiagnostics = (file, extractedText) => {
+  if (!file) {
+    return "Analysis diagnostics: no file text was provided, so comparison notes are metadata-only.";
+  }
+
+  if (!shouldAttemptCovenantTextExtraction(file)) {
+    return `Analysis diagnostics: ${file.name} is not a supported in-browser text extraction type; comparison notes may remain metadata-only.`;
+  }
+
+  const normalizedText = String(extractedText || "").replace(/\s+/g, " ").trim();
+  if (!normalizedText) {
+    return `Analysis diagnostics: no readable text was detected in ${file.name}. If this is a scanned PDF, run OCR and re-upload for richer analysis.`;
+  }
+
+  return `Analysis diagnostics: readable text detected in ${file.name} (~${normalizedText.length.toLocaleString()} characters). Auto-summary used uploaded document text.`;
+};
+
 const PORTAL_BACKUP_TYPE = "community-hoa-portal-backup";
 const PORTAL_BACKUP_VERSION = 1;
 
@@ -2380,6 +2397,7 @@ function AdminDocumentsPage({ user, docs, onAddDocument, onDeleteDocument, onCon
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
+  const [analysisDiagnostics, setAnalysisDiagnostics] = useState("");
 
   const uploadedDocs = docs.filter((d) => d.source === "uploaded");
 
@@ -2398,6 +2416,7 @@ function AdminDocumentsPage({ user, docs, onAddDocument, onDeleteDocument, onCon
   const runConsolidation = () => {
     setError("");
     setSuccess("");
+    setAnalysisDiagnostics("");
     const result = onConsolidateDocuments?.();
     if (result?.error) {
       setError(result.error);
@@ -2410,6 +2429,7 @@ function AdminDocumentsPage({ user, docs, onAddDocument, onDeleteDocument, onCon
     e.preventDefault();
     setError("");
     setSuccess("");
+    setAnalysisDiagnostics("");
 
     if (!title.trim()) {
       setError("Title is required.");
@@ -2449,6 +2469,7 @@ function AdminDocumentsPage({ user, docs, onAddDocument, onDeleteDocument, onCon
       if (file) {
         extractedText = await extractCovenantText(file);
       }
+      const diagnosticsMessage = buildUploadAnalysisDiagnostics(file, extractedText);
 
       const autoCompareSummary = summarizeUploadedCovenant(extractedText, docs.length);
       const statusLabel =
@@ -2483,9 +2504,11 @@ function AdminDocumentsPage({ user, docs, onAddDocument, onDeleteDocument, onCon
         : fileAssetKey
           ? "Covenant uploaded. Large file stored in browser for read-only viewing."
           : "Covenant record saved. Residents can use the external URL for read-only viewing.");
+      setAnalysisDiagnostics(diagnosticsMessage);
       resetForm();
     } catch (err) {
       setError(err?.message || "Upload failed. Please try again.");
+      setAnalysisDiagnostics("");
     } finally {
       setIsSaving(false);
     }
@@ -2502,6 +2525,7 @@ function AdminDocumentsPage({ user, docs, onAddDocument, onDeleteDocument, onCon
           <div style={S.cardTitle}>Upload covenant document</div>
           {error && <div style={S.alert("danger")}>{error}</div>}
           {success && <div style={S.alert("success")}>{success}</div>}
+          {analysisDiagnostics && <div style={S.alert("info")}>{analysisDiagnostics}</div>}
           <form onSubmit={saveDocument}>
             <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))", gap: 12 }}>
               <div>
