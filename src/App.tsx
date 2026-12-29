@@ -174,6 +174,9 @@ let THEME_PRESETS = {
     }
   }
 };
+THEME_PRESETS["navy-teal"] = {id:"navy-teal",label:"Executive navy & teal",colors:{...THEME_PRESETS.forest.colors,forest:"#102638",forestLight:"#19485A",stone:"#48C9BA",stoneDark:"#158F85",parchment:"#F1F7F8",parchmentDark:"#E0EDF0",ink:"#102638",muted:"#435B68",border:"#CBDDE2"}};
+THEME_PRESETS["navy-sky"] = {id:"navy-sky",label:"Modern navy & sky blue",colors:{...THEME_PRESETS.forest.colors,forest:"#102437",forestLight:"#204B70",stone:"#38BDF8",stoneDark:"#1682B5",parchment:"#F2F7FC",parchmentDark:"#E2EBF5",ink:"#102437",muted:"#435B70",border:"#CFDDEB"}};
+THEME_PRESETS["indigo-gold"] = {id:"indigo-gold",label:"Indigo & warm gold",colors:{...THEME_PRESETS.forest.colors,forest:"#27244C",forestLight:"#45416B",stone:"#E2C17A",stoneDark:"#B79449",parchment:"#F8F6F1",parchmentDark:"#EDE8DE",ink:"#25233F",muted:"#535369",border:"#DBD5CA"}};
 let normalizeThemePresetId = (value) => {
   const key = String(value || "").trim().toLowerCase();
   if (!key || !Object.prototype.hasOwnProperty.call(THEME_PRESETS, key)) return DEFAULT_BRANDING_SETTINGS.themeId;
@@ -5893,6 +5896,121 @@ function DashboardPage({ votes, comments, stats, totalLots, votesNeeded, operati
 }
 
 // ── MAIN APP ─────────────────────────────────────────────────────────────────
+
+const MODULE_PREVIEW_STORAGE = "cp_module_ai_preview_v1";
+const MODULE_DEFINITIONS = Object.freeze([
+  ["core","Core","Overview, residents, administration (always available)"],
+  ["unity","Unity","Documents, comparisons, proposed covenants and risks"],
+  ["connect","Connect","Community comments and feedback"],
+  ["vote","Vote","Resident voting page and quick action"],
+  ["insights","Insights","Participation and reporting dashboard"],
+  ["ai","AI","Design-only provider settings; live execution unavailable"]
+]);
+const MODULE_PAGE_MAP = Object.freeze({documents:"unity",comparison:"unity",proposed:"unity",risks:"unity",comments:"connect",str:"vote",dashboard:"insights"});
+const AI_PREVIEW_TASKS = Object.freeze({extraction:"Document extraction",comparison:"CC&R comparison",conflicts:"Conflict identification",missing_provisions:"Potential missing provisions",consolidation:"Proposed consolidation draft",risk_review:"Risk review",legal_research:"Review supplied legal sources",homeowner_question:"Homeowner document questions",communications:"Community communications"});
+const AI_PREVIEW_PROVIDERS = Object.freeze({openai:"OpenAI / ChatGPT",claude:"Anthropic / Claude",gemini:"Google Gemini",grok:"xAI / Grok"});
+const AI_PREVIEW_MODES = Object.freeze({platform:"Platform managed",byok:"HOA-provided API account (BYOK)",hybrid:"Hybrid — choose payer per provider"});
+function defaultModulePreview() {
+  return {modules:{core:true,unity:true,connect:true,vote:true,insights:true,ai:false},mode:"hybrid",monthlyBudgetCents:0,assignments:{}};
+}
+function modulePageEnabled(id, modules) {
+  return !Object.hasOwn(MODULE_PAGE_MAP,id) || modules[MODULE_PAGE_MAP[id]] === true;
+}
+function normalizeModulePreview(raw) {
+  const d=defaultModulePreview();
+  if (!raw || typeof raw!=="object" || Array.isArray(raw)) return d;
+  for(const [id] of MODULE_DEFINITIONS) if(id!=="core" && typeof raw.modules?.[id]==="boolean") d.modules[id]=raw.modules[id];
+  if(Object.hasOwn(AI_PREVIEW_MODES,raw.mode)) d.mode=raw.mode;
+  if(Number.isSafeInteger(raw.monthlyBudgetCents)&&raw.monthlyBudgetCents>=0&&raw.monthlyBudgetCents<=100000000) d.monthlyBudgetCents=raw.monthlyBudgetCents;
+  if(raw.assignments && typeof raw.assignments==="object" && !Array.isArray(raw.assignments)){
+    for(const task of Object.keys(AI_PREVIEW_TASKS)){
+      const routes=raw.assignments[task];
+      if(!Array.isArray(routes)||routes.length<1||routes.length>2) continue;
+      const seen=new Set();
+      if(routes.some(r=>!r||!Object.hasOwn(AI_PREVIEW_PROVIDERS,r.provider)||seen.has(r.provider)||!seen.add(r.provider)||typeof r.model!=="string"||!/^[A-Za-z0-9][A-Za-z0-9._:/-]{0,119}$/.test(r.model)||/^(sk-|AIza|xai-|Bearer)/i.test(r.model)||!["platform","byok"].includes(r.billing)||(d.mode!=="hybrid"&&r.billing!==d.mode))) continue;
+      d.assignments[task]=routes.map(({provider,model,billing})=>({provider,model,billing}));
+    }
+  }
+  return d;
+}
+function validateModulePreview(draft) {
+  if(!draft||!Object.hasOwn(AI_PREVIEW_MODES,draft.mode)||!Number.isSafeInteger(draft.monthlyBudgetCents)||draft.monthlyBudgetCents<0||draft.monthlyBudgetCents>100000000) throw Error("Enter a valid budget in dollars (up to 1,000,000).");
+  if(!draft.modules||draft.modules.core!==true||MODULE_DEFINITIONS.some(([id])=>typeof draft.modules[id]!=="boolean")) throw Error("Invalid module selection.");
+  const checked=normalizeModulePreview(draft);
+  if(Object.keys(draft.assignments||{}).some(task=>!Object.hasOwn(checked.assignments,task))) throw Error("Each configured task needs one or two distinct providers, a valid model ID (not a key), and a compatible payer.");
+  return checked;
+}
+function loadModulePreview() {
+  try {return normalizeModulePreview(JSON.parse(localStorage.getItem(MODULE_PREVIEW_STORAGE)));} catch {return defaultModulePreview();}
+}
+function writeModulePreview(draft) {
+  const verified=validateModulePreview(draft);
+  localStorage.setItem(MODULE_PREVIEW_STORAGE,JSON.stringify(verified));
+  return verified;
+}
+function toAiSettingsPreview(draft) {
+  const value=validateModulePreview(draft);
+  return {monthlyBudgetCents:value.monthlyBudgetCents,assignments:value.assignments};
+}
+
+function AdminModulesPage({settings,onSave,onReset}) {
+  const h=React.createElement;
+  const [draft,setDraft]=useState(()=>normalizeModulePreview(settings));
+  const [message,setMessage]=useState("");
+  const [error,setError]=useState("");
+  const [budget,setBudget]=useState(()=>String(settings.monthlyBudgetCents/100));
+  useEffect(()=>{setDraft(normalizeModulePreview(settings));setBudget(String(settings.monthlyBudgetCents/100));},[settings]);
+  const update=(key,value)=>{setDraft(prev=>({...prev,[key]:value}));setMessage("");setError("");};
+  const setModule=(id,enabled)=>update("modules",{...draft.modules,[id]:enabled});
+  const setMode=mode=>setDraft(prev=>({...prev,mode,assignments:Object.fromEntries(Object.entries(prev.assignments).map(([task,routes])=>[task,routes.map(r=>({...r,billing:mode==="hybrid"?r.billing:mode}))]))}));
+  const setRoutes=(task,routes)=>setDraft(prev=>{const assignments={...prev.assignments};if(routes.length) assignments[task]=routes;else delete assignments[task];return {...prev,assignments};});
+  const newRoute=(provider)=>({provider,model:"",billing:draft.mode==="byok"?"byok":"platform"});
+  const updateRoute=(task,index,key,value)=>setRoutes(task,draft.assignments[task].map((route,i)=>i===index?{...route,[key]:value}:route));
+  const submit=(event)=>{event.preventDefault();setError("");setMessage("");if(!/^\d+(?:\.\d{1,2})?$/.test(budget.trim())){setError("Enter a budget with no more than two decimal places.");return;}const result=onSave({...draft,monthlyBudgetCents:Math.round(Number(budget)*100)});if(result.error)setError(result.error);else setMessage(result.message);};
+  const reset=()=>{const result=onReset();setError(result.error||"");setMessage(result.error?"":result.message);};
+  const options=(values)=>Object.entries(values).map(([id,label])=>h("option",{key:id,value:id},label));
+  const label=(name,control)=>h("label",{style:{display:"grid",gap:4,minWidth:0,fontSize:13,color:C.ink}},name,control);
+  const box={...S.card,padding:16};
+  const routeGrid={display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(min(100%,190px),1fr))",gap:12};
+  return h("div",null,
+    h("div",{style:S.alert("warn")},"Local configuration preview only. Module switches affect navigation in this browser, not backend permissions, other HOA users or existing records. AI settings do not send data, connect accounts or incur charges."),
+    h("form",{onSubmit:submit},
+      h("div",{style:box},h("div",{style:S.cardTitle},"Community modules"),
+        MODULE_DEFINITIONS.map(([id,name,description])=>h("label",{key:id,style:{display:"flex",gap:12,alignItems:"center",minHeight:48,padding:"8px 0",borderBottom:"1px solid "+C.border}},
+          h("input",{type:"checkbox",checked:draft.modules[id],disabled:id==="core",onChange:e=>setModule(id,e.target.checked)}),
+          h("span",{style:{flex:1,minWidth:0}},h("strong",null,name),h("div",{style:{fontSize:12,color:C.muted}},description)),
+          h("span",{style:{fontSize:12,color:C.muted}},id==="core"?"Required":draft.modules[id]?"On":"Off")
+        )),
+        h("p",{style:{fontSize:12,color:C.muted,lineHeight:1.5}},"Existing overview statistics and administrator roster/document tools remain available for continuity. Future modules are not installed by these switches.")
+      ),
+      h("div",{style:box},h("div",{style:S.cardTitle},"Hybrid AI — planned configuration"),
+        label("Billing model",h("select",{style:S.select,value:draft.mode,onChange:e=>setMode(e.target.value)},options(AI_PREVIEW_MODES))),
+        h("p",{style:{fontSize:12,color:C.muted,lineHeight:1.6}},"Managed: platform pays for configured requests. BYOK: HOA pays its provider. Hybrid: select payer for each route. API access is separate from consumer chat subscriptions. Do not enter API keys or credentials here."),
+        label("Monthly AI budget limit (USD, draft)",h("input",{style:S.input,inputMode:"decimal",value:budget,onChange:e=>setBudget(e.target.value)})),
+        h("p",{style:{fontSize:12,color:C.muted}},"Zero is a safe default. Actual limits and per-provider credentials must be configured in the trusted server before live usage."),
+        Object.entries(AI_PREVIEW_TASKS).map(([task,title])=>{
+          const routes=draft.assignments[task]||[];
+          return h("section",{key:task,style:{borderTop:"1px solid "+C.border,padding:"12px 0"}},h("div",{style:{display:"flex",alignItems:"center",justifyContent:"space-between",gap:8,flexWrap:"wrap"}},
+              h("strong",{style:{fontSize:14,color:C.forest}},title),
+              h("button",{type:"button",style:S.btn("outline"),onClick:()=>setRoutes(task,routes.length?[]:[newRoute("claude")])},routes.length?"Disable task":"Configure task")
+            ),
+            routes.map((r,i)=>h("div",{key:i,style:{...routeGrid,marginTop:10}},
+              label(i===0?"Primary provider":"Independent review provider",h("select",{style:S.select,value:r.provider,onChange:e=>updateRoute(task,i,"provider",e.target.value)},options(AI_PREVIEW_PROVIDERS))),
+              label("Provider model ID",h("input",{style:S.input,maxLength:120,value:r.model,placeholder:"Approved model identifier",onChange:e=>updateRoute(task,i,"model",e.target.value)})),
+              label("Payer",h("select",{style:S.select,value:r.billing,disabled:draft.mode!=="hybrid",onChange:e=>updateRoute(task,i,"billing",e.target.value)},h("option",{value:"platform"},"Platform managed"),h("option",{value:"byok"},"HOA API account")))
+            )),
+            routes.length>0&&h("button",{type:"button",style:{...S.btn("outline"),marginTop:10},onClick:()=>setRoutes(task,routes.length===2?routes.slice(0,1):[...routes,newRoute(Object.keys(AI_PREVIEW_PROVIDERS).find(p=>p!==routes[0].provider))])},routes.length===2?"Remove independent reviewer":"Add independent reviewer")
+          );
+        })
+      ),
+      error&&h("div",{role:"alert",style:S.alert("danger")},error),
+      message&&h("div",{role:"status",style:S.alert("success")},message),
+      h("div",{style:{display:"flex",gap:8,flexWrap:"wrap"}},h("button",{type:"submit",style:S.btn("primary")},"Save local configuration"),h("button",{type:"button",style:S.btn("outline"),onClick:reset},"Reset module and AI defaults"))
+    ),
+    h("div",{style:{...box,marginTop:16}},h("div",{style:S.cardTitle},"Saved AI configuration draft"),h("p",{style:{fontSize:12,color:C.muted}},"Copy for review by the platform operator. Not an activation or credential submission."),h("textarea",{readOnly:true,style:{...S.textarea,minHeight:120},value:JSON.stringify(toAiSettingsPreview(settings),null,2),"aria-label":"Saved AI configuration draft"}))
+  );
+}
+
 function AdminBrandingPage({ brandingSettings, onSaveBranding, onResetBranding }) {
   const [draft, setDraft] = useState(() => normalizeBrandingSettings(brandingSettings));
   const [statusMsg, setStatusMsg] = useState("");
@@ -6072,6 +6190,7 @@ export default function App() {
     };
   });
   const [page, setPage] = useState("home");
+  const [moduleSettings,setModuleSettings] = useState(loadModulePreview);
   const [viewportWidth, setViewportWidth] = useState(() =>
     typeof window !== "undefined" ? window.innerWidth : 1280
   );
@@ -6687,6 +6806,16 @@ export default function App() {
     return null;
   };
   const handleLogout = () => { store.set("cp_user", null); setUser(null); setPage("home"); };
+const handleSaveModuleSettings = draft => {
+    if (!canEditBranding(user,adminAccessGrades,adminAccessEntries)) return {error:"Full admin access required."};
+    try {
+      const saved=writeModulePreview(draft);
+      setModuleSettings(saved);
+      if(!modulePageEnabled(page,saved.modules)) setPage("home");
+      return {message:"Saved in this browser only. No AI requests or shared records changed."};
+    } catch (error) {return {error:error?.message || "Could not save configuration."};}
+  };
+  const handleResetModuleSettings = () => handleSaveModuleSettings(defaultModulePreview());
   const handleSaveBranding = (nextSettings) => {
     if (!canEditBranding(user, adminAccessGrades, adminAccessEntries)) return {error:"Full admin access required."};
     const normalized = normalizeBrandingSettings(nextSettings);
@@ -8031,8 +8160,9 @@ export default function App() {
     { id:"dashboard", label:brandingSettings.dashboardLabel, icon:<Icon.dash/> },
     ...(user.isAdmin ? [{ id:"admin-votes", label:"Admin voting roster", icon:<Icon.vote/> }] : []),
     ...(canEditBranding(user, adminAccessGrades, adminAccessEntries) ? [{id:"admin-branding",label:"Admin branding",icon:<Icon.star/>}] : []),
+    ...(canEditBranding(user,adminAccessGrades,adminAccessEntries)?[{id:"admin-modules",label:"Admin modules & AI",icon:<Icon.star/>}]:[]),
     ...(user.isAdmin ? [{ id:"admin-docs", label:"Admin document tools", icon:<Icon.doc/> }] : []),
-  ];
+  ].filter(item=>modulePageEnabled(item.id,moduleSettings.modules));
 
   const pageTitles = {
     home:brandingSettings.overviewTitle,
@@ -8046,6 +8176,7 @@ export default function App() {
     dashboard:brandingSettings.dashboardLabel !== DEFAULT_BRANDING_SETTINGS.dashboardLabel ? brandingSettings.dashboardLabel : "Campaign dashboard",
     "admin-votes":"Admin voting roster",
     "admin-branding":"Admin branding controls",
+    "admin-modules":"Administrator module and AI settings",
     "admin-docs":"Admin document upload",
   };
   const isMobile = viewportWidth <= MOBILE_BREAKPOINT_PX;
@@ -8087,6 +8218,7 @@ export default function App() {
   };
   const closeMobileNav = () => setMobileNavOpen(false);
   const navigateToPage = (nextPage) => {
+    if (!navItems.some(item=>item.id===nextPage)) return;
     setPage(nextPage);
     closeMobileNav();
   };
@@ -8182,7 +8314,7 @@ export default function App() {
             >
               {sharedDataBusy ? "Refreshing…" : "Refresh shared data"}
             </button>
-            {page !== "str" && <button style={S.btn("stone")} onClick={() => setPage("str")}>Short-Term Rental (STR) & Unified CC&R vote →</button>}
+            {moduleSettings.modules.vote && page !== "str" && <button style={S.btn("stone")} onClick={() => navigateToPage("str")}>Short-Term Rental (STR) & Unified CC&R vote →</button>}
           </div>
         </div>
         <div style={contentStyle}>
@@ -8207,15 +8339,16 @@ export default function App() {
           )}
           {page === "home" && brandingSettings.overviewDescription && <div style={S.alert("info")}>{brandingSettings.overviewDescription}</div>}
           {page === "home" && <HomePage votes={votes} stats={stats} totalLots={totalLots} votesNeeded={votesNeeded} homeContent={brandingSettings}/>}
+          {page === "admin-modules" && canEditBranding(user,adminAccessGrades,adminAccessEntries) && <AdminModulesPage settings={moduleSettings} onSave={handleSaveModuleSettings} onReset={handleResetModuleSettings}/>}
           {page === "admin-branding" && canEditBranding(user,adminAccessGrades,adminAccessEntries) && <AdminBrandingPage brandingSettings={brandingSettings} onSaveBranding={handleSaveBranding} onResetBranding={handleResetBranding}/>}
-          {page === "documents" && <DocumentsPage docs={covenantDocs}/>}
-          {page === "comparison" && <ComparisonPage docs={covenantDocs}/>}
-          {page === "proposed" && <ProposedCovenantPage/>}
-          {page === "risks" && <RisksPage docs={covenantDocs}/>}
-          {page === "str" && <STRPage user={user} votes={votes} voteLedger={voteLedger} onVote={handleVote} totalLots={totalLots} votesNeeded={votesNeeded}/>}
+          {page === "documents" && modulePageEnabled("documents",moduleSettings.modules) && <DocumentsPage docs={covenantDocs}/>}
+          {page === "comparison" && modulePageEnabled("comparison",moduleSettings.modules) && <ComparisonPage docs={covenantDocs}/>}
+          {page === "proposed" && modulePageEnabled("proposed",moduleSettings.modules) && <ProposedCovenantPage/>}
+          {page === "risks" && modulePageEnabled("risks",moduleSettings.modules) && <RisksPage docs={covenantDocs}/>}
+          {page === "str" && modulePageEnabled("str",moduleSettings.modules) && <STRPage user={user} votes={votes} voteLedger={voteLedger} onVote={handleVote} totalLots={totalLots} votesNeeded={votesNeeded}/>}
           {page === "profile" && !user.isAdmin && <ProfilePage user={user} voteLedger={voteLedger} onUpdateProfile={handleUpdateProfile} onChangeVotingPassword={handleChangeVotingPassword}/>}
-          {page === "comments" && <CommentsPage user={user} comments={comments} onAdd={handleAddComment} onUpdate={handleUpdateComment} onDelete={handleDeleteComment}/>}
-          {page === "dashboard" && (
+          {page === "comments" && modulePageEnabled("comments",moduleSettings.modules) && <CommentsPage user={user} comments={comments} onAdd={handleAddComment} onUpdate={handleUpdateComment} onDelete={handleDeleteComment}/>}
+          {page === "dashboard" && modulePageEnabled("dashboard",moduleSettings.modules) && (
             <DashboardPage
               votes={votes}
               comments={comments}
