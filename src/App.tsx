@@ -57,6 +57,199 @@ const LAST_SHARED_REFRESH_CURSOR_KEY = "cp_last_shared_refresh_cursor";
 const SHARED_REFRESH_INTERVAL_MS = 12 * 60 * 1000;
 const PRIMARY_VOTER_TRANSFER_AUDIT_KEY = "cp_primary_voter_transfer_audit";
 const ADMIN_TWO_FACTOR_REGISTRY_KEY = "cp_admin_two_factor_registry";
+let BRANDING_SETTINGS_KEY = "cp_branding_settings";
+let DEFAULT_BRANDING_SETTINGS = {
+  platformName: "CommunityPortal",
+  footerText: "",
+  documentsLabel: "CC&R Documents",
+  comparisonLabel: "Side-by-side compare",
+  proposedLabel: "Proposed One CC&R",
+  risksLabel: "Risks of inaction",
+  commentsLabel: "Community comments",
+  dashboardLabel: "Dashboard",
+  portalTitle: "Community HOA",
+  portalSubtitle: "Covenant Unification",
+  overviewTitle: "Overview",
+  overviewDescription: "A configurable portal for HOA boards and homeowners to review CC&Rs, track sentiment, and coordinate transparent covenant updates.",
+  homeHeroKicker: "Community Governance Working Group",
+  homeHeroTitle: "One Community, One Covenant",
+  homeHeroSummary: "A community-led effort to adopt a single, legally valid set of CC&Rs binding all {totalLots} lots — transparently, fairly, and permanently.",
+  homePhaseTag: "\u2696 Phase 1 \u2014 Legal review in progress",
+  homePhaseMeta: "Attorney engaged \xB7 Aug 2026",
+  homeEngagementCardTitle: "Overall engagement",
+  homeEngagementCardSummary: "Owners who have participated in the survey process",
+  homeStrProgressCardTitle: "Short-Term Rental (STR) vote progress",
+  homeStrProgressCardSummary: "Current Short-Term Rental (STR) policy preference within the one-community CC&R campaign",
+  homeWhyCardTitle: "Why this matters — the urgent case for a unified CC&R",
+  logoUrl: "",
+  themeId: "forest"
+};
+let THEME_PRESETS = {
+  forest: {
+    id: "forest",
+    label: "Evergreen (default)",
+    colors: {
+      forest: "#1C3A2E",
+      forestLight: "#2A5240",
+      stone: "#C4A882",
+      stoneDark: "#A08060",
+      parchment: "#F7F4EF",
+      parchmentDark: "#EDE9E0",
+      ink: "#1A1A1A",
+      muted: "#6B7280",
+      danger: "#8B1A1A",
+      dangerLight: "#FEE2E2",
+      success: "#14532D",
+      successLight: "#DCFCE7",
+      amber: "#78350F",
+      amberLight: "#FEF3C7",
+      border: "#D4CFC6",
+      white: "#FFFFFF"
+    }
+  },
+  coastal: {
+    id: "coastal",
+    label: "Coastal blue",
+    colors: {
+      forest: "#0F4C5C",
+      forestLight: "#1D7085",
+      stone: "#7DB6C7",
+      stoneDark: "#5D96A8",
+      parchment: "#F1F7FA",
+      parchmentDark: "#E1ECF2",
+      ink: "#0F172A",
+      muted: "#475569",
+      danger: "#9F1239",
+      dangerLight: "#FFE4E6",
+      success: "#14532D",
+      successLight: "#DCFCE7",
+      amber: "#92400E",
+      amberLight: "#FFEDD5",
+      border: "#C7D9E3",
+      white: "#FFFFFF"
+    }
+  },
+  slate: {
+    id: "slate",
+    label: "Modern slate",
+    colors: {
+      forest: "#1E293B",
+      forestLight: "#334155",
+      stone: "#94A3B8",
+      stoneDark: "#64748B",
+      parchment: "#F8FAFC",
+      parchmentDark: "#E2E8F0",
+      ink: "#0F172A",
+      muted: "#475569",
+      danger: "#991B1B",
+      dangerLight: "#FEE2E2",
+      success: "#166534",
+      successLight: "#DCFCE7",
+      amber: "#92400E",
+      amberLight: "#FEF3C7",
+      border: "#CBD5E1",
+      white: "#FFFFFF"
+    }
+  },
+  sunrise: {
+    id: "sunrise",
+    label: "Warm sunrise",
+    colors: {
+      forest: "#7C2D12",
+      forestLight: "#9A3412",
+      stone: "#FDBA74",
+      stoneDark: "#FB923C",
+      parchment: "#FFF7ED",
+      parchmentDark: "#FFEDD5",
+      ink: "#431407",
+      muted: "#7C2D12",
+      danger: "#9F1239",
+      dangerLight: "#FFE4E6",
+      success: "#166534",
+      successLight: "#DCFCE7",
+      amber: "#B45309",
+      amberLight: "#FEF3C7",
+      border: "#FED7AA",
+      white: "#FFFFFF"
+    }
+  }
+};
+let normalizeThemePresetId = (value) => {
+  const key = String(value || "").trim().toLowerCase();
+  if (!key || !Object.prototype.hasOwnProperty.call(THEME_PRESETS, key)) return DEFAULT_BRANDING_SETTINGS.themeId;
+  return key;
+};
+let sanitizePortalLogoUrl = (value) => {
+  const raw = String(value || "").trim();
+  if (!raw) return "";
+  if (raw.length > 350000 || /[\\\\\u0000-\u0020\u007f]/.test(raw)) return "";
+  if (/^https:\/\/\S+$/i.test(raw)) { try { const url = new URL(raw); return url.username || url.password ? "" : raw; } catch { return ""; } }
+  if (/^\/(?!\/)\S+$/.test(raw)) return raw;
+  if (/^data:image\/(?:png|jpeg|gif|webp);base64,[a-z0-9+/]+={0,2}$/i.test(raw)) return raw;
+  return "";
+};
+let normalizeBrandingSettings = (value) => {
+  const source = value && typeof value === "object" ? value : {};
+  const textSetting = (field, max) => typeof source[field] === "string" ? source[field].trim().slice(0, max) || DEFAULT_BRANDING_SETTINGS[field] : DEFAULT_BRANDING_SETTINGS[field];
+  const portalTitle = String(source.portalTitle || DEFAULT_BRANDING_SETTINGS.portalTitle).trim().slice(0, 80) || DEFAULT_BRANDING_SETTINGS.portalTitle;
+  const portalSubtitle = String(source.portalSubtitle || DEFAULT_BRANDING_SETTINGS.portalSubtitle).trim().slice(0, 120) || DEFAULT_BRANDING_SETTINGS.portalSubtitle;
+  const overviewTitle = String(source.overviewTitle || DEFAULT_BRANDING_SETTINGS.overviewTitle).trim().slice(0, 80) || DEFAULT_BRANDING_SETTINGS.overviewTitle;
+  const overviewDescription = String(source.overviewDescription || DEFAULT_BRANDING_SETTINGS.overviewDescription).trim().slice(0, 500) || DEFAULT_BRANDING_SETTINGS.overviewDescription;
+  const homeHeroKicker = String(source.homeHeroKicker || DEFAULT_BRANDING_SETTINGS.homeHeroKicker).trim().slice(0, 100) || DEFAULT_BRANDING_SETTINGS.homeHeroKicker;
+  const homeHeroTitle = String(source.homeHeroTitle || DEFAULT_BRANDING_SETTINGS.homeHeroTitle).trim().slice(0, 100) || DEFAULT_BRANDING_SETTINGS.homeHeroTitle;
+  const homeHeroSummary = String(source.homeHeroSummary || DEFAULT_BRANDING_SETTINGS.homeHeroSummary).trim().slice(0, 500) || DEFAULT_BRANDING_SETTINGS.homeHeroSummary;
+  const homePhaseTag = String(source.homePhaseTag || DEFAULT_BRANDING_SETTINGS.homePhaseTag).trim().slice(0, 140) || DEFAULT_BRANDING_SETTINGS.homePhaseTag;
+  const homePhaseMeta = String(source.homePhaseMeta || DEFAULT_BRANDING_SETTINGS.homePhaseMeta).trim().slice(0, 120) || DEFAULT_BRANDING_SETTINGS.homePhaseMeta;
+  const homeEngagementCardTitle = String(source.homeEngagementCardTitle || DEFAULT_BRANDING_SETTINGS.homeEngagementCardTitle).trim().slice(0, 120) || DEFAULT_BRANDING_SETTINGS.homeEngagementCardTitle;
+  const homeEngagementCardSummary = String(source.homeEngagementCardSummary || DEFAULT_BRANDING_SETTINGS.homeEngagementCardSummary).trim().slice(0, 280) || DEFAULT_BRANDING_SETTINGS.homeEngagementCardSummary;
+  const homeStrProgressCardTitle = String(source.homeStrProgressCardTitle || DEFAULT_BRANDING_SETTINGS.homeStrProgressCardTitle).trim().slice(0, 140) || DEFAULT_BRANDING_SETTINGS.homeStrProgressCardTitle;
+  const homeStrProgressCardSummary = String(source.homeStrProgressCardSummary || DEFAULT_BRANDING_SETTINGS.homeStrProgressCardSummary).trim().slice(0, 320) || DEFAULT_BRANDING_SETTINGS.homeStrProgressCardSummary;
+  const homeWhyCardTitle = String(source.homeWhyCardTitle || DEFAULT_BRANDING_SETTINGS.homeWhyCardTitle).trim().slice(0, 140) || DEFAULT_BRANDING_SETTINGS.homeWhyCardTitle;
+  return {
+    platformName: textSetting("platformName", 80),
+    footerText: typeof source.footerText === "string" ? source.footerText.trim().slice(0, 180) : "",
+    documentsLabel: textSetting("documentsLabel", 60),
+    comparisonLabel: textSetting("comparisonLabel", 60),
+    proposedLabel: textSetting("proposedLabel", 60),
+    risksLabel: textSetting("risksLabel", 60),
+    commentsLabel: textSetting("commentsLabel", 60),
+    dashboardLabel: textSetting("dashboardLabel", 60),
+    portalTitle,
+    portalSubtitle,
+    overviewTitle,
+    overviewDescription,
+    homeHeroKicker,
+    homeHeroTitle,
+    homeHeroSummary,
+    homePhaseTag,
+    homePhaseMeta,
+    homeEngagementCardTitle,
+    homeEngagementCardSummary,
+    homeStrProgressCardTitle,
+    homeStrProgressCardSummary,
+    homeWhyCardTitle,
+    logoUrl: sanitizePortalLogoUrl(source.logoUrl),
+    themeId: normalizeThemePresetId(source.themeId)
+  };
+};
+let canEditBranding = (user, grades, entries) => !!user?.isAdmin && isAdminUserAllowed(user.name, entries) && (grades?.[normalizeNameKey(user.name)]?.grade ?? DEFAULT_ADMIN_GRADE) === "full_admin";
+let resolveHomeHeroSummary = (template, totalLots) => {
+  const raw = String(template || "").trim();
+  const fallback = DEFAULT_BRANDING_SETTINGS.homeHeroSummary;
+  return (raw || fallback).replace(/\{totalLots\}/gi, String(totalLots));
+};
+let refreshSharedStyles = () => {
+};
+let applyPortalTheme = (themeId) => {
+  const presetId = normalizeThemePresetId(themeId);
+  const palette = THEME_PRESETS[presetId]?.colors || THEME_PRESETS[DEFAULT_BRANDING_SETTINGS.themeId].colors;
+  Object.keys(C).forEach((key) => {
+    if (Object.prototype.hasOwnProperty.call(palette, key)) {
+      C[key] = palette[key];
+    }
+  });
+  refreshSharedStyles();
+};
 const DEFAULT_DB_API_BASE_URL = "";
 const PORTAL_BUILD_VERSION = "2026.12.29.3";
 const MAX_INLINE_ATTACHMENT_BYTES = 1024 * 1024 * 1.5;
@@ -1877,8 +2070,42 @@ const S = {
   statLabel: { fontSize:12, color:C.muted, marginTop:2 },
 };
 
+refreshSharedStyles = () => {
+  S.app.background = C.parchment;
+  S.app.color = C.ink;
+  S.sidebar.background = C.forest;
+  S.sidebarLogo.color = C.white;
+  S.sidebarSub.color = C.stone;
+  S.sidebarUser.color = C.stone;
+  S.topbar.background = C.white;
+  S.topbar.borderBottom = `1px solid ${C.border}`;
+  S.topbarTitle.color = C.forest;
+  S.card.background = C.white;
+  S.card.border = `1px solid ${C.border}`;
+  S.cardTitle.color = C.forest;
+  S.input.border = `1px solid ${C.border}`;
+  S.input.background = C.white;
+  S.input.color = C.ink;
+  S.textarea.border = `1px solid ${C.border}`;
+  S.textarea.background = C.white;
+  S.textarea.color = C.ink;
+  S.label.color = C.muted;
+  S.select.border = `1px solid ${C.border}`;
+  S.select.background = C.white;
+  S.select.color = C.ink;
+  S.th.background = C.forest;
+  S.th.color = C.white;
+  S.td.borderBottom = `1px solid ${C.border}`;
+  S.meter.background = C.parchmentDark;
+  S.statNum.color = C.forest;
+  S.statLabel.color = C.muted;
+};
+refreshSharedStyles();
 // ── LOGIN SCREEN ─────────────────────────────────────────────────────────────
-function LoginScreen({ onLogin, adminAccessEntries, onRequestReset }) {
+function LoginScreen({ onLogin, adminAccessEntries, onRequestReset, brandingSettings }) {
+  const portalTitle = brandingSettings.portalTitle;
+  const portalSubtitle = brandingSettings.portalSubtitle;
+  const portalLogoUrl = sanitizePortalLogoUrl(brandingSettings.logoUrl);
   const [lot, setLot] = useState("");
   const [name, setName] = useState("");
   const [pw, setPw] = useState("");
@@ -1957,9 +2184,10 @@ function LoginScreen({ onLogin, adminAccessEntries, onRequestReset }) {
     <div style={{ minHeight:"100vh", background:C.forest, display:"flex", alignItems:"center", justifyContent:"center", padding:24 }}>
       <div style={{ background:C.white, borderRadius:12, padding:40, width:"100%", maxWidth:420, boxShadow:"0 20px 60px rgba(0,0,0,0.3)" }}>
         <div style={{ textAlign:"center", marginBottom:28 }}>
+          {portalLogoUrl && <img src={portalLogoUrl} alt="Community logo" style={{maxWidth:92,maxHeight:92,objectFit:"contain",marginBottom:10}}/>}
           <div style={{ display:"flex", justifyContent:"center", marginBottom:8 }}><Icon.mountain/></div>
-          <div style={{ fontFamily:"Georgia,serif", fontSize:22, fontWeight:"bold", color:C.forest, lineHeight:1.2 }}>Community HOA</div>
-          <div style={{ fontSize:13, color:C.muted, marginTop:4 }}>Community Covenant Portal</div>
+          <div style={{ fontFamily:"Georgia,serif", fontSize:22, fontWeight:"bold", color:C.forest, lineHeight:1.2 }}>{portalTitle}</div>
+          <div style={{ fontSize:13, color:C.muted, marginTop:4 }}>{portalSubtitle}</div>
         </div>
         <div style={S.alert("info")}>
           Enter your lot number(s), name, and password to access the portal. Primary voter logins lock voting rights by lot to the registered primary voter identity, preventing duplicate voting from alternate IDs.
@@ -2060,7 +2288,7 @@ function LoginScreen({ onLogin, adminAccessEntries, onRequestReset }) {
           </div>
         )}
         <div style={{ fontSize:11, color:C.muted, marginTop:16, textAlign:"center", lineHeight:1.6 }}>
-          This portal is for Community HOA lot owners only.<br/>Your participation is voluntary and your vote is confidential.
+          This portal is for {portalTitle} lot owners only.<br/>Your participation is voluntary and your vote is confidential.
         </div>
       </div>
     </div>
@@ -2068,7 +2296,7 @@ function LoginScreen({ onLogin, adminAccessEntries, onRequestReset }) {
 }
 
 // ── HOME PAGE ────────────────────────────────────────────────────────────────
-function HomePage({ votes, stats, totalLots, votesNeeded }) {
+function HomePage({ votes, stats, totalLots, votesNeeded, homeContent }) {
   const communityEngaged = Math.min(totalLots, stats.votedLots);
   const notVotedLots = Math.max(totalLots - communityEngaged, 0);
   const engPct = Math.round((communityEngaged / totalLots) * 100);
@@ -2099,12 +2327,12 @@ function HomePage({ votes, stats, totalLots, votesNeeded }) {
         <div style={{ position:"absolute", right:0, bottom:0, opacity:0.12 }}>
           <svg width="300" height="100" viewBox="0 0 300 100"><polyline points="0,100 60,20 100,55 160,5 220,40 280,15 300,25 300,100" fill={C.white}/></svg>
         </div>
-        <div style={{ fontFamily:"Georgia,serif", fontSize:13, color:C.stone, textTransform:"uppercase", letterSpacing:"0.1em", marginBottom:6 }}>Community Governance Working Group</div>
-        <h1 style={{ fontFamily:"Georgia,serif", fontSize:28, margin:"0 0 8px", lineHeight:1.2 }}>One Community, One Covenant</h1>
-        <p style={{ fontSize:14, color:"rgba(255,255,255,0.8)", maxWidth:560, margin:"0 0 20px", lineHeight:1.6 }}>A community-led effort to adopt a single, legally valid set of CC&Rs binding all {totalLots} lots — transparently, fairly, and permanently.</p>
+        <div style={{ fontFamily:"Georgia,serif", fontSize:13, color:C.stone, textTransform:"uppercase", letterSpacing:"0.1em", marginBottom:6 }}>{homeContent.homeHeroKicker}</div>
+        <h1 style={{ fontFamily:"Georgia,serif", fontSize:28, margin:"0 0 8px", lineHeight:1.2 }}>{homeContent.homeHeroTitle}</h1>
+        <p style={{ fontSize:14, color:"rgba(255,255,255,0.8)", maxWidth:560, margin:"0 0 20px", lineHeight:1.6 }}>{resolveHomeHeroSummary(homeContent.homeHeroSummary,totalLots)}</p>
         <div style={{ display:"flex", gap:12, flexWrap:"wrap" }}>
-          <span style={{ background:"rgba(196,168,130,0.25)", border:`1px solid ${C.stone}`, color:C.stone, padding:"4px 14px", borderRadius:20, fontSize:12, fontWeight:600 }}>⚖ Phase 1 — Legal review in progress</span>
-          <span style={{ background:"rgba(255,255,255,0.1)", color:"rgba(255,255,255,0.8)", padding:"4px 14px", borderRadius:20, fontSize:12 }}>Attorney engaged · Aug 2026</span>
+          <span style={{ background:"rgba(196,168,130,0.25)", border:`1px solid ${C.stone}`, color:C.stone, padding:"4px 14px", borderRadius:20, fontSize:12, fontWeight:600 }}>{homeContent.homePhaseTag}</span>
+          <span style={{ background:"rgba(255,255,255,0.1)", color:"rgba(255,255,255,0.8)", padding:"4px 14px", borderRadius:20, fontSize:12 }}>{homeContent.homePhaseMeta}</span>
         </div>
       </div>
 
@@ -2126,8 +2354,8 @@ function HomePage({ votes, stats, totalLots, votesNeeded }) {
 
       <div style={{ display:"grid", gridTemplateColumns:"repeat(auto-fit, minmax(260px, 1fr))", gap:16, marginBottom:16 }}>
         <div style={S.card}>
-          <div style={S.cardTitle}>Overall engagement</div>
-          <div style={{ fontSize:13, color:C.muted, marginBottom:10 }}>Owners who have participated in the survey process</div>
+          <div style={S.cardTitle}>{homeContent.homeEngagementCardTitle}</div>
+          <div style={{ fontSize:13, color:C.muted, marginBottom:10 }}>{homeContent.homeEngagementCardSummary}</div>
           <div style={{ display:"flex", justifyContent:"space-between", fontSize:12, color:C.muted, marginBottom:4 }}><span>{communityEngaged} of {totalLots} lots engaged</span><span>{engPct}%</span></div>
           <div style={S.meter}><div style={S.meterFill(engPct, C.forest)}/></div>
           <div style={{ fontSize:12, color:C.muted, marginTop:6 }}>Goal: 100% engagement before vote · {notVotedLots} owners not yet reached</div>
@@ -2139,8 +2367,8 @@ function HomePage({ votes, stats, totalLots, votesNeeded }) {
           </div>
         </div>
         <div style={S.card}>
-          <div style={S.cardTitle}>Short-Term Rental (STR) vote progress</div>
-          <div style={{ fontSize:13, color:C.muted, marginBottom:10 }}>Current Short-Term Rental (STR) policy preference within the one-community CC&R campaign</div>
+          <div style={S.cardTitle}>{homeContent.homeStrProgressCardTitle}</div>
+          <div style={{ fontSize:13, color:C.muted, marginBottom:10 }}>{homeContent.homeStrProgressCardSummary}</div>
           <div style={{ display:"flex", justifyContent:"space-between", fontSize:12, color:C.muted, marginBottom:4 }}><span>{votes.eliminate} eliminate · {votes.permit} permit · {votes.undecided} undecided · {notVotedLots} not voted</span><span>{yesPct}% support elimination</span></div>
           <div style={{ height:20, borderRadius:10, overflow:"hidden", display:"flex", margin:"8px 0" }}>
             <div style={{ width:`${(votes.eliminate/totalLots)*100}%`, background:C.danger, transition:"width 1s" }}/>
@@ -2159,7 +2387,7 @@ function HomePage({ votes, stats, totalLots, votesNeeded }) {
       </div>
 
       <div style={S.card}>
-        <div style={S.cardTitle}>Why this matters — the urgent case for a unified CC&R</div>
+        <div style={S.cardTitle}>{homeContent.homeWhyCardTitle}</div>
         <div style={{ display:"grid", gridTemplateColumns:"repeat(auto-fit, minmax(180px, 1fr))", gap:12, marginTop:12 }}>
           {[
             { icon:"⚖", title:"Three conflicting covenant sets", text:"Community HOA currently operates under 2008, 2014, and 2021 declarations simultaneously. Title companies flag this when you try to sell. Lenders may decline to finance. Every month without a unified CC&R is a month this problem compounds." },
@@ -5593,6 +5821,162 @@ function DashboardPage({ votes, comments, stats, totalLots, votesNeeded, operati
 }
 
 // ── MAIN APP ─────────────────────────────────────────────────────────────────
+function AdminBrandingPage({ brandingSettings, onSaveBranding, onResetBranding }) {
+  const [draft, setDraft] = useState(() => normalizeBrandingSettings(brandingSettings));
+  const [statusMsg, setStatusMsg] = useState("");
+  const [statusErr, setStatusErr] = useState("");
+  useEffect(() => {
+    setDraft(normalizeBrandingSettings(brandingSettings));
+  }, [brandingSettings]);
+  const updateField = (field, value) => {
+    setDraft((prev) => ({
+      ...prev,
+      [field]: value
+    }));
+  };
+  const saveDraft = (event) => {
+    event.preventDefault();
+    if (draft.logoUrl && !sanitizePortalLogoUrl(draft.logoUrl)) { setStatusErr("Use an HTTPS logo, a same-site path, or a PNG/JPEG/GIF/WebP data URL under 350 KB."); setStatusMsg(""); return; }
+    const result = onSaveBranding(normalizeBrandingSettings(draft));
+    if (result?.error) {
+      setStatusErr(result.error);
+      setStatusMsg("");
+      return;
+    }
+    setStatusErr("");
+    setStatusMsg(result?.message || "Branding updated.");
+  };
+  const resetDefaults = () => {
+    const result = onResetBranding();
+    if (result?.error) { setStatusErr(result.error); setStatusMsg(""); return; }
+    setStatusErr("");
+    setStatusMsg(result?.message || "Branding reset.");
+  };
+  const previewTheme = THEME_PRESETS[draft.themeId]?.colors || THEME_PRESETS[DEFAULT_BRANDING_SETTINGS.themeId].colors;
+  const previewLogoUrl = sanitizePortalLogoUrl(draft.logoUrl);
+  return /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("div", { style: S.alert("info") }, /* @__PURE__ */ React.createElement("strong", null, "Branding controls"), " Full administrators can preview and save display settings in this browser only. Settings are not shared with other devices or HOAs; database tables, records and permissions are not changed."), statusErr && /* @__PURE__ */ React.createElement("div", { style: S.alert("danger") }, statusErr), statusMsg && /* @__PURE__ */ React.createElement("div", { style: S.alert("success") }, statusMsg), /* @__PURE__ */ React.createElement("form", { onSubmit: saveDraft, style: { ...S.card, marginBottom: 14 } }, /* @__PURE__ */ React.createElement("div", { style: S.cardTitle }, "Portal brand settings"), /* @__PURE__ */ React.createElement("div", { style: { display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 260px), 1fr))", gap: 12 } }, /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("label", { style: S.label }, "Community name"), /* @__PURE__ */ React.createElement(
+    "input",
+    {
+      style: S.input,
+      value: draft.portalTitle,
+      maxLength: 80,
+      onChange: (event) => updateField("portalTitle", event.target.value)
+    }
+  )), /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("label", { style: S.label }, "Portal subtitle"), /* @__PURE__ */ React.createElement(
+    "input",
+    {
+      style: S.input,
+      value: draft.portalSubtitle,
+      maxLength: 120,
+      onChange: (event) => updateField("portalSubtitle", event.target.value)
+    }
+  )), /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("label", { style: S.label }, "Overview page title"), /* @__PURE__ */ React.createElement(
+    "input",
+    {
+      style: S.input,
+      value: draft.overviewTitle,
+      maxLength: 80,
+      onChange: (event) => updateField("overviewTitle", event.target.value)
+    }
+  )), /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("label", { style: S.label }, "Theme preset"), /* @__PURE__ */ React.createElement("select", { style: S.select, value: draft.themeId, onChange: (event) => updateField("themeId", event.target.value) }, Object.values(THEME_PRESETS).map((theme) => /* @__PURE__ */ React.createElement("option", { key: theme.id, value: theme.id }, theme.label))), /* @__PURE__ */ React.createElement("div", { style: { marginTop: 6, fontSize: 11, color: C.muted } }, "Preset controls side/nav/topbar accent colors."))), /* @__PURE__ */ React.createElement("div", { style: { marginTop: 12 } }, /* @__PURE__ */ React.createElement("label", { style: S.label }, "Overview description"), /* @__PURE__ */ React.createElement(
+    "textarea",
+    {
+      style: { ...S.textarea, minHeight: 96 },
+      maxLength: 500,
+      value: draft.overviewDescription,
+      onChange: (event) => updateField("overviewDescription", event.target.value)
+    }
+  ), /* @__PURE__ */ React.createElement("label", { style: { ...S.label, marginTop: 10 } }, "Home hero eyebrow"), /* @__PURE__ */ React.createElement(
+    "input",
+    {
+      style: S.input,
+      maxLength: 100,
+      value: draft.homeHeroKicker || "",
+      onChange: (event) => updateField("homeHeroKicker", event.target.value)
+    }
+  ), /* @__PURE__ */ React.createElement("label", { style: { ...S.label, marginTop: 10 } }, "Home hero headline"), /* @__PURE__ */ React.createElement(
+    "input",
+    {
+      style: S.input,
+      maxLength: 100,
+      value: draft.homeHeroTitle || "",
+      onChange: (event) => updateField("homeHeroTitle", event.target.value)
+    }
+  ), /* @__PURE__ */ React.createElement("label", { style: { ...S.label, marginTop: 10 } }, "Home hero summary (supports {totalLots})"), /* @__PURE__ */ React.createElement(
+    "textarea",
+    {
+      style: { ...S.textarea, minHeight: 80 },
+      maxLength: 500,
+      value: draft.homeHeroSummary || "",
+      onChange: (event) => updateField("homeHeroSummary", event.target.value)
+    }
+  ), /* @__PURE__ */ React.createElement("label", { style: { ...S.label, marginTop: 10 } }, "Home hero phase tag"), /* @__PURE__ */ React.createElement(
+    "input",
+    {
+      style: S.input,
+      maxLength: 140,
+      value: draft.homePhaseTag || "",
+      onChange: (event) => updateField("homePhaseTag", event.target.value)
+    }
+  ), /* @__PURE__ */ React.createElement("label", { style: { ...S.label, marginTop: 10 } }, "Home hero phase meta"), /* @__PURE__ */ React.createElement(
+    "input",
+    {
+      style: S.input,
+      maxLength: 120,
+      value: draft.homePhaseMeta || "",
+      onChange: (event) => updateField("homePhaseMeta", event.target.value)
+    }
+  ), /* @__PURE__ */ React.createElement("label", { style: { ...S.label, marginTop: 10 } }, "Home \"Why this matters\" title"), /* @__PURE__ */ React.createElement(
+    "input",
+    {
+      style: S.input,
+      maxLength: 140,
+      value: draft.homeWhyCardTitle || "",
+      onChange: (event) => updateField("homeWhyCardTitle", event.target.value)
+    }
+  ), /* @__PURE__ */ React.createElement("label", { style: { ...S.label, marginTop: 10 } }, "Engagement card title"), /* @__PURE__ */ React.createElement(
+    "input",
+    {
+      style: S.input,
+      maxLength: 120,
+      value: draft.homeEngagementCardTitle || "",
+      onChange: (event) => updateField("homeEngagementCardTitle", event.target.value)
+    }
+  ), /* @__PURE__ */ React.createElement("label", { style: { ...S.label, marginTop: 10 } }, "Engagement card summary"), /* @__PURE__ */ React.createElement(
+    "textarea",
+    {
+      style: { ...S.textarea, minHeight: 72 },
+      maxLength: 280,
+      value: draft.homeEngagementCardSummary || "",
+      onChange: (event) => updateField("homeEngagementCardSummary", event.target.value)
+    }
+  ), /* @__PURE__ */ React.createElement("label", { style: { ...S.label, marginTop: 10 } }, "STR progress card title"), /* @__PURE__ */ React.createElement(
+    "input",
+    {
+      style: S.input,
+      maxLength: 140,
+      value: draft.homeStrProgressCardTitle || "",
+      onChange: (event) => updateField("homeStrProgressCardTitle", event.target.value)
+    }
+  ), /* @__PURE__ */ React.createElement("label", { style: { ...S.label, marginTop: 10 } }, "STR progress card summary"), /* @__PURE__ */ React.createElement(
+    "textarea",
+    {
+      style: { ...S.textarea, minHeight: 72 },
+      maxLength: 320,
+      value: draft.homeStrProgressCardSummary || "",
+      onChange: (event) => updateField("homeStrProgressCardSummary", event.target.value)
+    }
+  ), /* @__PURE__ */ React.createElement("label", { style: { ...S.label, marginTop: 10 } }, "Logo URL (HTTPS, same-site path, or raster image data)"), /* @__PURE__ */ React.createElement(
+    "input",
+    {
+      style: S.input,
+      placeholder: "https://example.com/hoa-logo.png",
+      value: draft.logoUrl,
+      onChange: (event) => updateField("logoUrl", event.target.value)
+    }
+  ), draft.logoUrl && !previewLogoUrl && /* @__PURE__ */ React.createElement("div", { style: { marginTop: 6, fontSize: 11, color: C.danger } }, "Logo must be HTTPS, a same-site path, or PNG/JPEG/GIF/WebP image data under 350 KB.")), React.createElement("div", {style:{display:"grid",gridTemplateColumns:"repeat(auto-fit, minmax(min(100%, 240px), 1fr))",gap:12,marginTop:16}}, [["platformName","Platform display name",80],["footerText","Footer / copyright (optional)",180],["documentsLabel","Documents label",60],["comparisonLabel","Comparison label",60],["proposedLabel","Proposed covenant label",60],["risksLabel","Risks label",60],["commentsLabel","Comments label",60],["dashboardLabel","Dashboard label",60],["homeWhyCardTitle","Why this matters card title",140]].map(([field,label,max])=>React.createElement("div",{key:field},React.createElement("label",{htmlFor:"branding-"+field,style:S.label},label),React.createElement("input",{id:"branding-"+field,style:S.input,maxLength:max,value:draft[field]||"",onChange:event=>updateField(field,event.target.value)})))), /* @__PURE__ */ React.createElement("div", { style: { display: "flex", gap: 8, flexWrap: "wrap", marginTop: 14 } }, /* @__PURE__ */ React.createElement("button", { type: "submit", style: S.btn("primary") }, "Save branding"), /* @__PURE__ */ React.createElement("button", { type: "button", style: S.btn("outline"), onClick: resetDefaults }, "Reset defaults"))), /* @__PURE__ */ React.createElement("div", { style: S.card }, /* @__PURE__ */ React.createElement("div", { style: S.cardTitle }, "Brand preview"), /* @__PURE__ */ React.createElement("div", { style: { border: `1px solid ${previewTheme.border}`, borderRadius: 10, overflow: "hidden", background: previewTheme.parchment } }, /* @__PURE__ */ React.createElement("div", { style: { background: `linear-gradient(135deg, ${previewTheme.forest} 0%, ${previewTheme.forestLight} 100%)`, color: previewTheme.white, padding: "14px 16px", display: "flex", alignItems: "center", gap: 10 } }, previewLogoUrl && /* @__PURE__ */ React.createElement("img", { src: previewLogoUrl, alt: "Logo preview", style: { width: 38, height: 38, objectFit: "contain", background: previewTheme.white, borderRadius: 6, padding: 4 } }), /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("div", { style: { fontFamily: "Georgia,serif", fontSize: 19, fontWeight: 700 } }, draft.portalTitle), /* @__PURE__ */ React.createElement("div", { style: { fontSize: 12, opacity: 0.88 } }, draft.portalSubtitle))), /* @__PURE__ */ React.createElement("div", { style: { padding: 14 } }, /* @__PURE__ */ React.createElement("div", { style: { fontWeight: 700, color: previewTheme.forest, marginBottom: 6 } }, draft.overviewTitle), /* @__PURE__ */ React.createElement("div", { style: { fontSize: 13, color: previewTheme.muted, lineHeight: 1.6 } }, draft.overviewDescription)))));
+}
+
 export default function App() {
   const initialAdminAccessEntries = getInitialAdminAccessEntries();
   const [adminAccessEntries, setAdminAccessEntries] = useState(initialAdminAccessEntries);
@@ -5687,6 +6071,15 @@ export default function App() {
   const [adminTwoFactorRegistry, setAdminTwoFactorRegistry] = useState(() =>
     normalizeAdminTwoFactorRegistry(store.get(ADMIN_TWO_FACTOR_REGISTRY_KEY))
   );
+  const [brandingSettings, setBrandingSettings] = useState(() => {
+    const settings = normalizeBrandingSettings(store.get(BRANDING_SETTINGS_KEY));
+    applyPortalTheme(settings.themeId);
+    return settings;
+  });
+  useEffect(() => {
+    store.set(BRANDING_SETTINGS_KEY, brandingSettings);
+    document.title = brandingSettings.platformName === "CommunityPortal" ? "communityportal" : brandingSettings.platformName;
+  }, [brandingSettings]);
   const [totalLots, setTotalLots] = useState(() => {
     const saved = Number(store.get("cp_total_lots"));
     if (Number.isInteger(saved) && saved >= MIN_TOTAL_LOTS && saved <= MAX_TOTAL_LOTS) return saved;
@@ -6222,6 +6615,15 @@ export default function App() {
     return null;
   };
   const handleLogout = () => { store.set("cp_user", null); setUser(null); setPage("home"); };
+  const handleSaveBranding = (nextSettings) => {
+    if (!canEditBranding(user, adminAccessGrades, adminAccessEntries)) return {error:"Full admin access required."};
+    const normalized = normalizeBrandingSettings(nextSettings);
+    try { localStorage.setItem(BRANDING_SETTINGS_KEY, JSON.stringify(normalized)); } catch { return {error:"Could not save branding in this browser."}; }
+    applyPortalTheme(normalized.themeId);
+    setBrandingSettings(normalized);
+    return {message:"Portal branding saved in this browser only."};
+  };
+  const handleResetBranding = () => handleSaveBranding(DEFAULT_BRANDING_SETTINGS);
 
   const handleVote = (choice, lotOverride = null) => {
     if (!isPrimaryVoter(user)) return;
@@ -7540,35 +7942,38 @@ export default function App() {
         onLogin={handleLogin}
         adminAccessEntries={adminAccessEntries}
         onRequestReset={handleRequestPasswordReset}
+        brandingSettings={brandingSettings}
       />
     );
   }
 
   const navItems = [
-    { id:"home", label:"Overview", icon:<Icon.home/> },
-    { id:"documents", label:"CC&R Documents", icon:<Icon.doc/> },
-    { id:"comparison", label:"Side-by-side compare", icon:<Icon.compare/> },
-    { id:"proposed", label:"Proposed One CC&R", icon:<Icon.star/> },
-    { id:"risks", label:"Risks of inaction", icon:<Icon.home2/> },
+    { id:"home", label:brandingSettings.overviewTitle, icon:<Icon.home/> },
+    { id:"documents", label:brandingSettings.documentsLabel, icon:<Icon.doc/> },
+    { id:"comparison", label:brandingSettings.comparisonLabel, icon:<Icon.compare/> },
+    { id:"proposed", label:brandingSettings.proposedLabel, icon:<Icon.star/> },
+    { id:"risks", label:brandingSettings.risksLabel, icon:<Icon.home2/> },
     { id:"str", label:"Short-Term Rental (STR) & Unified CC&R vote", icon:<Icon.vote/> },
     ...(!user.isAdmin ? [{ id:"profile", label:"My profile", icon:<Icon.user/> }] : []),
-    { id:"comments", label:"Community comments", icon:<Icon.chat/> },
-    { id:"dashboard", label:"Dashboard", icon:<Icon.dash/> },
+    { id:"comments", label:brandingSettings.commentsLabel, icon:<Icon.chat/> },
+    { id:"dashboard", label:brandingSettings.dashboardLabel, icon:<Icon.dash/> },
     ...(user.isAdmin ? [{ id:"admin-votes", label:"Admin voting roster", icon:<Icon.vote/> }] : []),
+    ...(canEditBranding(user, adminAccessGrades, adminAccessEntries) ? [{id:"admin-branding",label:"Admin branding",icon:<Icon.star/>}] : []),
     ...(user.isAdmin ? [{ id:"admin-docs", label:"Admin document tools", icon:<Icon.doc/> }] : []),
   ];
 
   const pageTitles = {
-    home:"Overview",
-    documents:"CC&R Documents",
-    comparison:"Side-by-side comparison",
-    proposed:"Proposed One Community CC&R",
-    risks:"Risks of inaction",
+    home:brandingSettings.overviewTitle,
+    documents:brandingSettings.documentsLabel !== DEFAULT_BRANDING_SETTINGS.documentsLabel ? brandingSettings.documentsLabel : "CC&R Documents",
+    comparison:brandingSettings.comparisonLabel !== DEFAULT_BRANDING_SETTINGS.comparisonLabel ? brandingSettings.comparisonLabel : "Side-by-side comparison",
+    proposed:brandingSettings.proposedLabel !== DEFAULT_BRANDING_SETTINGS.proposedLabel ? brandingSettings.proposedLabel : "Proposed One Community CC&R",
+    risks:brandingSettings.risksLabel !== DEFAULT_BRANDING_SETTINGS.risksLabel ? brandingSettings.risksLabel : "Risks of inaction",
     str:"Short-Term Rental (STR) & Unified CC&R vote",
     profile:"Resident profile",
-    comments:"Community comments",
-    dashboard:"Campaign dashboard",
+    comments:brandingSettings.commentsLabel !== DEFAULT_BRANDING_SETTINGS.commentsLabel ? brandingSettings.commentsLabel : "Community comments",
+    dashboard:brandingSettings.dashboardLabel !== DEFAULT_BRANDING_SETTINGS.dashboardLabel ? brandingSettings.dashboardLabel : "Campaign dashboard",
     "admin-votes":"Admin voting roster",
+    "admin-branding":"Admin branding controls",
     "admin-docs":"Admin document upload",
   };
   const isMobile = viewportWidth <= MOBILE_BREAKPOINT_PX;
@@ -7633,8 +8038,10 @@ export default function App() {
       )}
       <div style={sidebarStyle}>
         <div style={S.sidebarTop}>
-          <div style={S.sidebarLogo}>Community HOA</div>
-          <div style={S.sidebarSub}>Covenant Unification</div>
+          {brandingSettings.logoUrl && <img src={brandingSettings.logoUrl} alt="Community logo" style={{width:42,height:42,objectFit:"contain",background:C.white,padding:4,borderRadius:6,marginBottom:8}}/>}
+          <div style={S.sidebarLogo}>{brandingSettings.portalTitle}</div>
+          <div style={S.sidebarSub}>{brandingSettings.portalSubtitle}</div>
+          {brandingSettings.platformName !== "CommunityPortal" && <div style={{fontSize:11,color:C.stone,marginTop:8}}>{brandingSettings.platformName}</div>}
         </div>
         <div style={S.sidebarUser}>
           <div style={{ display:"flex", alignItems:"center", gap:6 }}><Icon.user/><span>{user.name}</span></div>
@@ -7668,6 +8075,7 @@ export default function App() {
           >
             <Icon.logout/> Sign out
           </div>
+          {brandingSettings.footerText && <div style={{fontSize:11,color:C.stone,marginTop:12,overflowWrap:"anywhere"}}>{brandingSettings.footerText}</div>}
         </div>
       </div>
 
@@ -7725,7 +8133,9 @@ export default function App() {
               <strong>Admin Control Mode active:</strong> You have access to admin roster tools, lot-count settings, eligibility controls, CSV import/export, and full JSON backup/restore.
             </div>
           )}
-          {page === "home" && <HomePage votes={votes} stats={stats} totalLots={totalLots} votesNeeded={votesNeeded}/>}
+          {page === "home" && brandingSettings.overviewDescription && <div style={S.alert("info")}>{brandingSettings.overviewDescription}</div>}
+          {page === "home" && <HomePage votes={votes} stats={stats} totalLots={totalLots} votesNeeded={votesNeeded} homeContent={brandingSettings}/>}
+          {page === "admin-branding" && canEditBranding(user,adminAccessGrades,adminAccessEntries) && <AdminBrandingPage brandingSettings={brandingSettings} onSaveBranding={handleSaveBranding} onResetBranding={handleResetBranding}/>}
           {page === "documents" && <DocumentsPage docs={covenantDocs}/>}
           {page === "comparison" && <ComparisonPage docs={covenantDocs}/>}
           {page === "proposed" && <ProposedCovenantPage/>}

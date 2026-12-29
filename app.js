@@ -21519,6 +21519,14 @@ var FallingWatersPortal = (() => {
   var ADMIN_TWO_FACTOR_REGISTRY_KEY = "cp_admin_two_factor_registry";
   var BRANDING_SETTINGS_KEY = "cp_branding_settings";
   var DEFAULT_BRANDING_SETTINGS = {
+    platformName: "CommunityPortal",
+    footerText: "",
+    documentsLabel: "CC&R Documents",
+    comparisonLabel: "Side-by-side compare",
+    proposedLabel: "Proposed One CC&R",
+    risksLabel: "Risks of inaction",
+    commentsLabel: "Community comments",
+    dashboardLabel: "Dashboard",
     portalTitle: "Community HOA",
     portalSubtitle: "Covenant Unification",
     overviewTitle: "Overview",
@@ -21628,19 +21636,21 @@ var FallingWatersPortal = (() => {
   };
   var normalizeThemePresetId = (value) => {
     const key = String(value || "").trim().toLowerCase();
-    if (!key || !THEME_PRESETS[key]) return DEFAULT_BRANDING_SETTINGS.themeId;
+    if (!key || !Object.prototype.hasOwnProperty.call(THEME_PRESETS, key)) return DEFAULT_BRANDING_SETTINGS.themeId;
     return key;
   };
   var sanitizePortalLogoUrl = (value) => {
     const raw = String(value || "").trim();
     if (!raw) return "";
-    if (/^https?:\/\/\S+$/i.test(raw)) return raw;
-    if (/^\/\S+$/.test(raw)) return raw;
-    if (/^data:image\/[a-z0-9+.-]+;base64,[a-z0-9+/=\s]+$/i.test(raw)) return raw;
+    if (raw.length > 350000 || /[\\\\\u0000-\u0020\u007f]/.test(raw)) return "";
+    if (/^https:\/\/\S+$/i.test(raw)) { try { const url = new URL(raw); return url.username || url.password ? "" : raw; } catch { return ""; } }
+    if (/^\/(?!\/)\S+$/.test(raw)) return raw;
+    if (/^data:image\/(?:png|jpeg|gif|webp);base64,[a-z0-9+/]+={0,2}$/i.test(raw)) return raw;
     return "";
   };
   var normalizeBrandingSettings = (value) => {
     const source = value && typeof value === "object" ? value : {};
+    const textSetting = (field, max) => typeof source[field] === "string" ? source[field].trim().slice(0, max) || DEFAULT_BRANDING_SETTINGS[field] : DEFAULT_BRANDING_SETTINGS[field];
     const portalTitle = String(source.portalTitle || DEFAULT_BRANDING_SETTINGS.portalTitle).trim().slice(0, 80) || DEFAULT_BRANDING_SETTINGS.portalTitle;
     const portalSubtitle = String(source.portalSubtitle || DEFAULT_BRANDING_SETTINGS.portalSubtitle).trim().slice(0, 120) || DEFAULT_BRANDING_SETTINGS.portalSubtitle;
     const overviewTitle = String(source.overviewTitle || DEFAULT_BRANDING_SETTINGS.overviewTitle).trim().slice(0, 80) || DEFAULT_BRANDING_SETTINGS.overviewTitle;
@@ -21656,6 +21666,14 @@ var FallingWatersPortal = (() => {
     const homeStrProgressCardSummary = String(source.homeStrProgressCardSummary || DEFAULT_BRANDING_SETTINGS.homeStrProgressCardSummary).trim().slice(0, 320) || DEFAULT_BRANDING_SETTINGS.homeStrProgressCardSummary;
     const homeWhyCardTitle = String(source.homeWhyCardTitle || DEFAULT_BRANDING_SETTINGS.homeWhyCardTitle).trim().slice(0, 140) || DEFAULT_BRANDING_SETTINGS.homeWhyCardTitle;
     return {
+      platformName: textSetting("platformName", 80),
+      footerText: typeof source.footerText === "string" ? source.footerText.trim().slice(0, 180) : "",
+      documentsLabel: textSetting("documentsLabel", 60),
+      comparisonLabel: textSetting("comparisonLabel", 60),
+      proposedLabel: textSetting("proposedLabel", 60),
+      risksLabel: textSetting("risksLabel", 60),
+      commentsLabel: textSetting("commentsLabel", 60),
+      dashboardLabel: textSetting("dashboardLabel", 60),
       portalTitle,
       portalSubtitle,
       overviewTitle,
@@ -21674,6 +21692,7 @@ var FallingWatersPortal = (() => {
       themeId: normalizeThemePresetId(source.themeId)
     };
   };
+  var canEditBranding = (user, grades, entries) => !!user?.isAdmin && isAdminUserAllowed(user.name, entries) && (grades?.[normalizeNameKey(user.name)]?.grade ?? DEFAULT_ADMIN_GRADE) === "full_admin";
   var resolveHomeHeroSummary = (template, totalLots) => {
     const raw = String(template || "").trim();
     const fallback = DEFAULT_BRANDING_SETTINGS.homeHeroSummary;
@@ -23354,35 +23373,14 @@ var FallingWatersPortal = (() => {
     const strProgressCardTitle = String(homeContent?.homeStrProgressCardTitle || DEFAULT_BRANDING_SETTINGS.homeStrProgressCardTitle);
     const strProgressCardSummary = String(homeContent?.homeStrProgressCardSummary || DEFAULT_BRANDING_SETTINGS.homeStrProgressCardSummary);
     const whyCardTitle = String(homeContent?.homeWhyCardTitle || DEFAULT_BRANDING_SETTINGS.homeWhyCardTitle);
-    (0, import_react.useEffect)(() => {
-      if (typeof document === "undefined") return;
-      const replacements = [
-        ["\u2696 Phase 1 \u2014 Legal review in progress", heroPhaseTag],
-        ["Attorney engaged \xB7 Aug 2026", heroPhaseMeta],
-        ["Overall engagement", engagementCardTitle],
-        ["Owners who have participated in the survey process", engagementCardSummary],
-        ["Short-Term Rental (STR) vote progress", strProgressCardTitle],
-        ["Current Short-Term Rental (STR) policy preference within the one-community CC&R campaign", strProgressCardSummary]
-      ];
-      const nodes = Array.from(document.querySelectorAll("div,span,p,h1,h2,h3"));
-      replacements.forEach(([from, to]) => {
-        const target = String(to || "").trim();
-        if (!target || from === target) return;
-        nodes.forEach((node) => {
-          if (node.childElementCount === 0 && node.textContent === from) {
-            node.textContent = target;
-          }
-        });
-      });
-    }, [heroPhaseTag, heroPhaseMeta, engagementCardTitle, engagementCardSummary, strProgressCardTitle, strProgressCardSummary]);
-    return /* @__PURE__ */ import_react.default.createElement("div", null, /* @__PURE__ */ import_react.default.createElement("div", { style: { background: `linear-gradient(135deg, ${C.forest} 0%, ${C.forestLight} 100%)`, borderRadius: 10, padding: "28px 32px", marginBottom: 20, color: C.white, position: "relative", overflow: "hidden" } }, /* @__PURE__ */ import_react.default.createElement("div", { style: { position: "absolute", right: 0, bottom: 0, opacity: 0.12 } }, /* @__PURE__ */ import_react.default.createElement("svg", { width: "300", height: "100", viewBox: "0 0 300 100" }, /* @__PURE__ */ import_react.default.createElement("polyline", { points: "0,100 60,20 100,55 160,5 220,40 280,15 300,25 300,100", fill: C.white }))), /* @__PURE__ */ import_react.default.createElement("div", { style: { fontFamily: "Georgia,serif", fontSize: 13, color: C.stone, textTransform: "uppercase", letterSpacing: "0.1em", marginBottom: 6 } }, heroKicker), /* @__PURE__ */ import_react.default.createElement("h1", { style: { fontFamily: "Georgia,serif", fontSize: 28, margin: "0 0 8px", lineHeight: 1.2 } }, heroTitle), /* @__PURE__ */ import_react.default.createElement("p", { style: { fontSize: 14, color: "rgba(255,255,255,0.8)", maxWidth: 560, margin: "0 0 20px", lineHeight: 1.6 } }, heroSummary), /* @__PURE__ */ import_react.default.createElement("div", { style: { display: "flex", gap: 12, flexWrap: "wrap" } }, /* @__PURE__ */ import_react.default.createElement("span", { style: { background: "rgba(196,168,130,0.25)", border: `1px solid ${C.stone}`, color: C.stone, padding: "4px 14px", borderRadius: 20, fontSize: 12, fontWeight: 600 } }, "\u2696 Phase 1 \u2014 Legal review in progress"), /* @__PURE__ */ import_react.default.createElement("span", { style: { background: "rgba(255,255,255,0.1)", color: "rgba(255,255,255,0.8)", padding: "4px 14px", borderRadius: 20, fontSize: 12 } }, "Attorney engaged \xB7 Aug 2026"))), /* @__PURE__ */ import_react.default.createElement("div", { style: S.statGrid }, [
+    return /* @__PURE__ */ import_react.default.createElement("div", null, /* @__PURE__ */ import_react.default.createElement("div", { style: { background: `linear-gradient(135deg, ${C.forest} 0%, ${C.forestLight} 100%)`, borderRadius: 10, padding: "28px 32px", marginBottom: 20, color: C.white, position: "relative", overflow: "hidden" } }, /* @__PURE__ */ import_react.default.createElement("div", { style: { position: "absolute", right: 0, bottom: 0, opacity: 0.12 } }, /* @__PURE__ */ import_react.default.createElement("svg", { width: "300", height: "100", viewBox: "0 0 300 100" }, /* @__PURE__ */ import_react.default.createElement("polyline", { points: "0,100 60,20 100,55 160,5 220,40 280,15 300,25 300,100", fill: C.white }))), /* @__PURE__ */ import_react.default.createElement("div", { style: { fontFamily: "Georgia,serif", fontSize: 13, color: C.stone, textTransform: "uppercase", letterSpacing: "0.1em", marginBottom: 6 } }, heroKicker), /* @__PURE__ */ import_react.default.createElement("h1", { style: { fontFamily: "Georgia,serif", fontSize: 28, margin: "0 0 8px", lineHeight: 1.2 } }, heroTitle), /* @__PURE__ */ import_react.default.createElement("p", { style: { fontSize: 14, color: "rgba(255,255,255,0.8)", maxWidth: 560, margin: "0 0 20px", lineHeight: 1.6 } }, heroSummary), /* @__PURE__ */ import_react.default.createElement("div", { style: { display: "flex", gap: 12, flexWrap: "wrap" } }, /* @__PURE__ */ import_react.default.createElement("span", { style: { background: "rgba(196,168,130,0.25)", border: `1px solid ${C.stone}`, color: C.stone, padding: "4px 14px", borderRadius: 20, fontSize: 12, fontWeight: 600 } }, heroPhaseTag), /* @__PURE__ */ import_react.default.createElement("span", { style: { background: "rgba(255,255,255,0.1)", color: "rgba(255,255,255,0.8)", padding: "4px 14px", borderRadius: 20, fontSize: 12 } }, heroPhaseMeta))), /* @__PURE__ */ import_react.default.createElement("div", { style: S.statGrid }, [
       { num: totalLots, label: "Total lots", accent: C.forest },
       { num: votesNeeded, label: "Votes needed (2/3)", accent: C.stone },
       { num: stats.registeredUsers, label: "Registered users", accent: "#0F766E" },
       { num: stats.engagedUsers, label: "Engaged users", accent: "#2563EB" },
       { num: stats.totalVotesCast, label: "Votes recorded", accent: C.danger },
       { num: `${yesPct}%`, label: "Supporting Short-Term Rental (STR) elimination", accent: "#7F1D1D" }
-    ].map((s, i) => /* @__PURE__ */ import_react.default.createElement("div", { key: i, style: S.statCard(s.accent) }, /* @__PURE__ */ import_react.default.createElement("div", { style: S.statNum }, s.num), /* @__PURE__ */ import_react.default.createElement("div", { style: S.statLabel }, s.label)))), /* @__PURE__ */ import_react.default.createElement("div", { style: { display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(260px, 1fr))", gap: 16, marginBottom: 16 } }, /* @__PURE__ */ import_react.default.createElement("div", { style: S.card }, /* @__PURE__ */ import_react.default.createElement("div", { style: S.cardTitle }, "Overall engagement"), /* @__PURE__ */ import_react.default.createElement("div", { style: { fontSize: 13, color: C.muted, marginBottom: 10 } }, "Owners who have participated in the survey process"), /* @__PURE__ */ import_react.default.createElement("div", { style: { display: "flex", justifyContent: "space-between", fontSize: 12, color: C.muted, marginBottom: 4 } }, /* @__PURE__ */ import_react.default.createElement("span", null, communityEngaged, " of ", totalLots, " lots engaged"), /* @__PURE__ */ import_react.default.createElement("span", null, engPct, "%")), /* @__PURE__ */ import_react.default.createElement("div", { style: S.meter }, /* @__PURE__ */ import_react.default.createElement("div", { style: S.meterFill(engPct, C.forest) })), /* @__PURE__ */ import_react.default.createElement("div", { style: { fontSize: 12, color: C.muted, marginTop: 6 } }, "Goal: 100% engagement before vote \xB7 ", notVotedLots, " owners not yet reached"), /* @__PURE__ */ import_react.default.createElement("div", { style: { marginTop: 10, fontSize: 12, color: C.muted, lineHeight: 1.55 } }, "Portal-tracked engagement: ", /* @__PURE__ */ import_react.default.createElement("strong", null, stats.loggedInLots), " lots logged in \xB7 ", /* @__PURE__ */ import_react.default.createElement("strong", null, stats.commentedLots), " lots commented \xB7 ", /* @__PURE__ */ import_react.default.createElement("strong", null, stats.votedLots), " lots cast a portal vote."), /* @__PURE__ */ import_react.default.createElement("div", { style: { marginTop: 8, fontSize: 12, color: C.muted, lineHeight: 1.55 } }, "Resident accounts: ", /* @__PURE__ */ import_react.default.createElement("strong", null, stats.registeredUsers), " registered \xB7 ", /* @__PURE__ */ import_react.default.createElement("strong", null, stats.engagedUsers), " engaged (commented or voted) \xB7 ", /* @__PURE__ */ import_react.default.createElement("strong", null, stats.totalVotesCast), " votes recorded.")), /* @__PURE__ */ import_react.default.createElement("div", { style: S.card }, /* @__PURE__ */ import_react.default.createElement("div", { style: S.cardTitle }, "Short-Term Rental (STR) vote progress"), /* @__PURE__ */ import_react.default.createElement("div", { style: { fontSize: 13, color: C.muted, marginBottom: 10 } }, "Current Short-Term Rental (STR) policy preference within the one-community CC&R campaign"), /* @__PURE__ */ import_react.default.createElement("div", { style: { display: "flex", justifyContent: "space-between", fontSize: 12, color: C.muted, marginBottom: 4 } }, /* @__PURE__ */ import_react.default.createElement("span", null, votes.eliminate, " eliminate \xB7 ", votes.permit, " permit \xB7 ", votes.undecided, " undecided \xB7 ", notVotedLots, " not voted"), /* @__PURE__ */ import_react.default.createElement("span", null, yesPct, "% support elimination")), /* @__PURE__ */ import_react.default.createElement("div", { style: { height: 20, borderRadius: 10, overflow: "hidden", display: "flex", margin: "8px 0" } }, /* @__PURE__ */ import_react.default.createElement("div", { style: { width: `${votes.eliminate / totalLots * 100}%`, background: C.danger, transition: "width 1s" } }), /* @__PURE__ */ import_react.default.createElement("div", { style: { width: `${votes.permit / totalLots * 100}%`, background: C.stone, transition: "width 1s" } }), /* @__PURE__ */ import_react.default.createElement("div", { style: { width: `${votes.undecided / totalLots * 100}%`, background: "#3B82F6", transition: "width 1s" } }), /* @__PURE__ */ import_react.default.createElement("div", { style: { width: `${notVotedLots / totalLots * 100}%`, background: C.parchmentDark, transition: "width 1s" } })), /* @__PURE__ */ import_react.default.createElement("div", { style: { display: "flex", gap: 14, flexWrap: "wrap", fontSize: 11, color: C.muted } }, /* @__PURE__ */ import_react.default.createElement("span", { style: { display: "flex", alignItems: "center", gap: 4 } }, /* @__PURE__ */ import_react.default.createElement("span", { style: { width: 10, height: 10, background: C.danger, borderRadius: 2, display: "inline-block" } }), " Eliminate Short-Term Rentals (STRs) (", votes.eliminate, ")"), /* @__PURE__ */ import_react.default.createElement("span", { style: { display: "flex", alignItems: "center", gap: 4 } }, /* @__PURE__ */ import_react.default.createElement("span", { style: { width: 10, height: 10, background: C.stone, borderRadius: 2, display: "inline-block" } }), " Permit Short-Term Rentals (STRs) (", votes.permit, ")"), /* @__PURE__ */ import_react.default.createElement("span", { style: { display: "flex", alignItems: "center", gap: 4 } }, /* @__PURE__ */ import_react.default.createElement("span", { style: { width: 10, height: 10, background: "#3B82F6", borderRadius: 2, display: "inline-block" } }), " Undecided (", votes.undecided, ")"), /* @__PURE__ */ import_react.default.createElement("span", { style: { display: "flex", alignItems: "center", gap: 4 } }, /* @__PURE__ */ import_react.default.createElement("span", { style: { width: 10, height: 10, background: C.parchmentDark, border: `1px solid ${C.border}`, borderRadius: 2, display: "inline-block" } }), " Not voted (", notVotedLots, ")")), /* @__PURE__ */ import_react.default.createElement("div", { style: { ...S.alert("warn"), marginTop: 12, marginBottom: 0, fontSize: 12 } }, "Need ", votesNeeded, " votes to eliminate STRs. Currently ", Math.max(votesNeeded - votes.eliminate, 0), " votes short."))), /* @__PURE__ */ import_react.default.createElement("div", { style: S.card }, /* @__PURE__ */ import_react.default.createElement("div", { style: S.cardTitle }, whyCardTitle), /* @__PURE__ */ import_react.default.createElement("div", { style: { display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))", gap: 12, marginTop: 12 } }, [
+    ].map((s, i) => /* @__PURE__ */ import_react.default.createElement("div", { key: i, style: S.statCard(s.accent) }, /* @__PURE__ */ import_react.default.createElement("div", { style: S.statNum }, s.num), /* @__PURE__ */ import_react.default.createElement("div", { style: S.statLabel }, s.label)))), /* @__PURE__ */ import_react.default.createElement("div", { style: { display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(260px, 1fr))", gap: 16, marginBottom: 16 } }, /* @__PURE__ */ import_react.default.createElement("div", { style: S.card }, /* @__PURE__ */ import_react.default.createElement("div", { style: S.cardTitle }, engagementCardTitle), /* @__PURE__ */ import_react.default.createElement("div", { style: { fontSize: 13, color: C.muted, marginBottom: 10 } }, engagementCardSummary), /* @__PURE__ */ import_react.default.createElement("div", { style: { display: "flex", justifyContent: "space-between", fontSize: 12, color: C.muted, marginBottom: 4 } }, /* @__PURE__ */ import_react.default.createElement("span", null, communityEngaged, " of ", totalLots, " lots engaged"), /* @__PURE__ */ import_react.default.createElement("span", null, engPct, "%")), /* @__PURE__ */ import_react.default.createElement("div", { style: S.meter }, /* @__PURE__ */ import_react.default.createElement("div", { style: S.meterFill(engPct, C.forest) })), /* @__PURE__ */ import_react.default.createElement("div", { style: { fontSize: 12, color: C.muted, marginTop: 6 } }, "Goal: 100% engagement before vote \xB7 ", notVotedLots, " owners not yet reached"), /* @__PURE__ */ import_react.default.createElement("div", { style: { marginTop: 10, fontSize: 12, color: C.muted, lineHeight: 1.55 } }, "Portal-tracked engagement: ", /* @__PURE__ */ import_react.default.createElement("strong", null, stats.loggedInLots), " lots logged in \xB7 ", /* @__PURE__ */ import_react.default.createElement("strong", null, stats.commentedLots), " lots commented \xB7 ", /* @__PURE__ */ import_react.default.createElement("strong", null, stats.votedLots), " lots cast a portal vote."), /* @__PURE__ */ import_react.default.createElement("div", { style: { marginTop: 8, fontSize: 12, color: C.muted, lineHeight: 1.55 } }, "Resident accounts: ", /* @__PURE__ */ import_react.default.createElement("strong", null, stats.registeredUsers), " registered \xB7 ", /* @__PURE__ */ import_react.default.createElement("strong", null, stats.engagedUsers), " engaged (commented or voted) \xB7 ", /* @__PURE__ */ import_react.default.createElement("strong", null, stats.totalVotesCast), " votes recorded.")), /* @__PURE__ */ import_react.default.createElement("div", { style: S.card }, /* @__PURE__ */ import_react.default.createElement("div", { style: S.cardTitle }, strProgressCardTitle), /* @__PURE__ */ import_react.default.createElement("div", { style: { fontSize: 13, color: C.muted, marginBottom: 10 } }, strProgressCardSummary), /* @__PURE__ */ import_react.default.createElement("div", { style: { display: "flex", justifyContent: "space-between", fontSize: 12, color: C.muted, marginBottom: 4 } }, /* @__PURE__ */ import_react.default.createElement("span", null, votes.eliminate, " eliminate \xB7 ", votes.permit, " permit \xB7 ", votes.undecided, " undecided \xB7 ", notVotedLots, " not voted"), /* @__PURE__ */ import_react.default.createElement("span", null, yesPct, "% support elimination")), /* @__PURE__ */ import_react.default.createElement("div", { style: { height: 20, borderRadius: 10, overflow: "hidden", display: "flex", margin: "8px 0" } }, /* @__PURE__ */ import_react.default.createElement("div", { style: { width: `${votes.eliminate / totalLots * 100}%`, background: C.danger, transition: "width 1s" } }), /* @__PURE__ */ import_react.default.createElement("div", { style: { width: `${votes.permit / totalLots * 100}%`, background: C.stone, transition: "width 1s" } }), /* @__PURE__ */ import_react.default.createElement("div", { style: { width: `${votes.undecided / totalLots * 100}%`, background: "#3B82F6", transition: "width 1s" } }), /* @__PURE__ */ import_react.default.createElement("div", { style: { width: `${notVotedLots / totalLots * 100}%`, background: C.parchmentDark, transition: "width 1s" } })), /* @__PURE__ */ import_react.default.createElement("div", { style: { display: "flex", gap: 14, flexWrap: "wrap", fontSize: 11, color: C.muted } }, /* @__PURE__ */ import_react.default.createElement("span", { style: { display: "flex", alignItems: "center", gap: 4 } }, /* @__PURE__ */ import_react.default.createElement("span", { style: { width: 10, height: 10, background: C.danger, borderRadius: 2, display: "inline-block" } }), " Eliminate Short-Term Rentals (STRs) (", votes.eliminate, ")"), /* @__PURE__ */ import_react.default.createElement("span", { style: { display: "flex", alignItems: "center", gap: 4 } }, /* @__PURE__ */ import_react.default.createElement("span", { style: { width: 10, height: 10, background: C.stone, borderRadius: 2, display: "inline-block" } }), " Permit Short-Term Rentals (STRs) (", votes.permit, ")"), /* @__PURE__ */ import_react.default.createElement("span", { style: { display: "flex", alignItems: "center", gap: 4 } }, /* @__PURE__ */ import_react.default.createElement("span", { style: { width: 10, height: 10, background: "#3B82F6", borderRadius: 2, display: "inline-block" } }), " Undecided (", votes.undecided, ")"), /* @__PURE__ */ import_react.default.createElement("span", { style: { display: "flex", alignItems: "center", gap: 4 } }, /* @__PURE__ */ import_react.default.createElement("span", { style: { width: 10, height: 10, background: C.parchmentDark, border: `1px solid ${C.border}`, borderRadius: 2, display: "inline-block" } }), " Not voted (", notVotedLots, ")")), /* @__PURE__ */ import_react.default.createElement("div", { style: { ...S.alert("warn"), marginTop: 12, marginBottom: 0, fontSize: 12 } }, "Need ", votesNeeded, " votes to eliminate STRs. Currently ", Math.max(votesNeeded - votes.eliminate, 0), " votes short."))), /* @__PURE__ */ import_react.default.createElement("div", { style: S.card }, /* @__PURE__ */ import_react.default.createElement("div", { style: S.cardTitle }, whyCardTitle), /* @__PURE__ */ import_react.default.createElement("div", { style: { display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))", gap: 12, marginTop: 12 } }, [
       { icon: "\u2696", title: "Three conflicting covenant sets", text: "Community HOA currently operates under 2008, 2014, and 2021 declarations simultaneously. Title companies flag this when you try to sell. Lenders may decline to finance. Every month without a unified CC&R is a month this problem compounds." },
       { icon: "\u{1F3E0}", title: "Short-term rental gap \u2014 confirmed by attorney", text: "Our attorney confirmed that 2014-lot owners have no enforceable Short-Term Rental (STR) restriction in their chain of title. Without a unified CC&R, the community cannot establish consistent STR rules. The STR question can only be settled by the vote you're being asked to participate in." },
       { icon: "\u{1F43B}", title: "Safety and community character", text: "Short-Term Rental (STR) guests don't always know our community rules \u2014 noise, parking, and fire safety. Wildlife-specific restrictions can be addressed in a future CC&R amendment. A unified CC&R with clear STR rules and guest conduct standards gives the HOA enforceable authority over behavior that puts residents at risk." }
@@ -25292,6 +25290,7 @@ var FallingWatersPortal = (() => {
     };
     const saveDraft = (event) => {
       event.preventDefault();
+      if (draft.logoUrl && !sanitizePortalLogoUrl(draft.logoUrl)) { setStatusErr("Use an HTTPS logo, a same-site path, or a PNG/JPEG/GIF/WebP data URL under 350 KB."); setStatusMsg(""); return; }
       const result = onSaveBranding(normalizeBrandingSettings(draft));
       if (result?.error) {
         setStatusErr(result.error);
@@ -25303,12 +25302,13 @@ var FallingWatersPortal = (() => {
     };
     const resetDefaults = () => {
       const result = onResetBranding();
+      if (result?.error) { setStatusErr(result.error); setStatusMsg(""); return; }
       setStatusErr("");
       setStatusMsg(result?.message || "Branding reset.");
     };
     const previewTheme = THEME_PRESETS[draft.themeId]?.colors || THEME_PRESETS[DEFAULT_BRANDING_SETTINGS.themeId].colors;
     const previewLogoUrl = sanitizePortalLogoUrl(draft.logoUrl);
-    return /* @__PURE__ */ import_react.default.createElement("div", null, /* @__PURE__ */ import_react.default.createElement("div", { style: S.alert("info") }, /* @__PURE__ */ import_react.default.createElement("strong", null, "Branding controls"), " update colors, logo, and displayed copy only. Database tables and schema controls are not exposed in this screen."), statusErr && /* @__PURE__ */ import_react.default.createElement("div", { style: S.alert("danger") }, statusErr), statusMsg && /* @__PURE__ */ import_react.default.createElement("div", { style: S.alert("success") }, statusMsg), /* @__PURE__ */ import_react.default.createElement("form", { onSubmit: saveDraft, style: { ...S.card, marginBottom: 14 } }, /* @__PURE__ */ import_react.default.createElement("div", { style: S.cardTitle }, "Portal brand settings"), /* @__PURE__ */ import_react.default.createElement("div", { style: { display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(260px, 1fr))", gap: 12 } }, /* @__PURE__ */ import_react.default.createElement("div", null, /* @__PURE__ */ import_react.default.createElement("label", { style: S.label }, "Portal title"), /* @__PURE__ */ import_react.default.createElement(
+    return /* @__PURE__ */ import_react.default.createElement("div", null, /* @__PURE__ */ import_react.default.createElement("div", { style: S.alert("info") }, /* @__PURE__ */ import_react.default.createElement("strong", null, "Branding controls"), " Full administrators can preview and save display settings in this browser only. Settings are not shared with other devices or HOAs; database tables, records and permissions are not changed."), statusErr && /* @__PURE__ */ import_react.default.createElement("div", { style: S.alert("danger") }, statusErr), statusMsg && /* @__PURE__ */ import_react.default.createElement("div", { style: S.alert("success") }, statusMsg), /* @__PURE__ */ import_react.default.createElement("form", { onSubmit: saveDraft, style: { ...S.card, marginBottom: 14 } }, /* @__PURE__ */ import_react.default.createElement("div", { style: S.cardTitle }, "Portal brand settings"), /* @__PURE__ */ import_react.default.createElement("div", { style: { display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 260px), 1fr))", gap: 12 } }, /* @__PURE__ */ import_react.default.createElement("div", null, /* @__PURE__ */ import_react.default.createElement("label", { style: S.label }, "Community name"), /* @__PURE__ */ import_react.default.createElement(
       "input",
       {
         style: S.input,
@@ -25420,7 +25420,7 @@ var FallingWatersPortal = (() => {
         value: draft.homeStrProgressCardSummary || "",
         onChange: (event) => updateField("homeStrProgressCardSummary", event.target.value)
       }
-    ), /* @__PURE__ */ import_react.default.createElement("label", { style: { ...S.label, marginTop: 10 } }, "Logo URL (https://, /path, or base64 data URL)"), /* @__PURE__ */ import_react.default.createElement(
+    ), /* @__PURE__ */ import_react.default.createElement("label", { style: { ...S.label, marginTop: 10 } }, "Logo URL (HTTPS, same-site path, or raster image data)"), /* @__PURE__ */ import_react.default.createElement(
       "input",
       {
         style: S.input,
@@ -25428,7 +25428,7 @@ var FallingWatersPortal = (() => {
         value: draft.logoUrl,
         onChange: (event) => updateField("logoUrl", event.target.value)
       }
-    ), draft.logoUrl && !previewLogoUrl && /* @__PURE__ */ import_react.default.createElement("div", { style: { marginTop: 6, fontSize: 11, color: C.danger } }, "Logo URL must be https://, /relative-path, or base64 image data.")), /* @__PURE__ */ import_react.default.createElement("div", { style: { display: "flex", gap: 8, flexWrap: "wrap", marginTop: 14 } }, /* @__PURE__ */ import_react.default.createElement("button", { type: "submit", style: S.btn("primary") }, "Save branding"), /* @__PURE__ */ import_react.default.createElement("button", { type: "button", style: S.btn("outline"), onClick: resetDefaults }, "Reset defaults"))), /* @__PURE__ */ import_react.default.createElement("div", { style: S.card }, /* @__PURE__ */ import_react.default.createElement("div", { style: S.cardTitle }, "Brand preview"), /* @__PURE__ */ import_react.default.createElement("div", { style: { border: `1px solid ${previewTheme.border}`, borderRadius: 10, overflow: "hidden", background: previewTheme.parchment } }, /* @__PURE__ */ import_react.default.createElement("div", { style: { background: `linear-gradient(135deg, ${previewTheme.forest} 0%, ${previewTheme.forestLight} 100%)`, color: previewTheme.white, padding: "14px 16px", display: "flex", alignItems: "center", gap: 10 } }, previewLogoUrl && /* @__PURE__ */ import_react.default.createElement("img", { src: previewLogoUrl, alt: "Logo preview", style: { width: 38, height: 38, objectFit: "contain", background: previewTheme.white, borderRadius: 6, padding: 4 } }), /* @__PURE__ */ import_react.default.createElement("div", null, /* @__PURE__ */ import_react.default.createElement("div", { style: { fontFamily: "Georgia,serif", fontSize: 19, fontWeight: 700 } }, draft.portalTitle), /* @__PURE__ */ import_react.default.createElement("div", { style: { fontSize: 12, opacity: 0.88 } }, draft.portalSubtitle))), /* @__PURE__ */ import_react.default.createElement("div", { style: { padding: 14 } }, /* @__PURE__ */ import_react.default.createElement("div", { style: { fontWeight: 700, color: previewTheme.forest, marginBottom: 6 } }, draft.overviewTitle), /* @__PURE__ */ import_react.default.createElement("div", { style: { fontSize: 13, color: previewTheme.muted, lineHeight: 1.6 } }, draft.overviewDescription)))));
+    ), draft.logoUrl && !previewLogoUrl && /* @__PURE__ */ import_react.default.createElement("div", { style: { marginTop: 6, fontSize: 11, color: C.danger } }, "Logo must be HTTPS, a same-site path, or PNG/JPEG/GIF/WebP image data under 350 KB.")), import_react.default.createElement("div", {style:{display:"grid",gridTemplateColumns:"repeat(auto-fit, minmax(min(100%, 240px), 1fr))",gap:12,marginTop:16}}, [["platformName","Platform display name",80],["footerText","Footer / copyright (optional)",180],["documentsLabel","Documents label",60],["comparisonLabel","Comparison label",60],["proposedLabel","Proposed covenant label",60],["risksLabel","Risks label",60],["commentsLabel","Comments label",60],["dashboardLabel","Dashboard label",60],["homeWhyCardTitle","Why this matters card title",140]].map(([field,label,max])=>import_react.default.createElement("div",{key:field},import_react.default.createElement("label",{htmlFor:"branding-"+field,style:S.label},label),import_react.default.createElement("input",{id:"branding-"+field,style:S.input,maxLength:max,value:draft[field]||"",onChange:event=>updateField(field,event.target.value)})))), /* @__PURE__ */ import_react.default.createElement("div", { style: { display: "flex", gap: 8, flexWrap: "wrap", marginTop: 14 } }, /* @__PURE__ */ import_react.default.createElement("button", { type: "submit", style: S.btn("primary") }, "Save branding"), /* @__PURE__ */ import_react.default.createElement("button", { type: "button", style: S.btn("outline"), onClick: resetDefaults }, "Reset defaults"))), /* @__PURE__ */ import_react.default.createElement("div", { style: S.card }, /* @__PURE__ */ import_react.default.createElement("div", { style: S.cardTitle }, "Brand preview"), /* @__PURE__ */ import_react.default.createElement("div", { style: { border: `1px solid ${previewTheme.border}`, borderRadius: 10, overflow: "hidden", background: previewTheme.parchment } }, /* @__PURE__ */ import_react.default.createElement("div", { style: { background: `linear-gradient(135deg, ${previewTheme.forest} 0%, ${previewTheme.forestLight} 100%)`, color: previewTheme.white, padding: "14px 16px", display: "flex", alignItems: "center", gap: 10 } }, previewLogoUrl && /* @__PURE__ */ import_react.default.createElement("img", { src: previewLogoUrl, alt: "Logo preview", style: { width: 38, height: 38, objectFit: "contain", background: previewTheme.white, borderRadius: 6, padding: 4 } }), /* @__PURE__ */ import_react.default.createElement("div", null, /* @__PURE__ */ import_react.default.createElement("div", { style: { fontFamily: "Georgia,serif", fontSize: 19, fontWeight: 700 } }, draft.portalTitle), /* @__PURE__ */ import_react.default.createElement("div", { style: { fontSize: 12, opacity: 0.88 } }, draft.portalSubtitle))), /* @__PURE__ */ import_react.default.createElement("div", { style: { padding: 14 } }, /* @__PURE__ */ import_react.default.createElement("div", { style: { fontWeight: 700, color: previewTheme.forest, marginBottom: 6 } }, draft.overviewTitle), /* @__PURE__ */ import_react.default.createElement("div", { style: { fontSize: 13, color: previewTheme.muted, lineHeight: 1.6 } }, draft.overviewDescription)))));
   }
   function App() {
     const initialAdminAccessEntries = getInitialAdminAccessEntries();
@@ -25629,6 +25629,7 @@ var FallingWatersPortal = (() => {
       const normalized = normalizeBrandingSettings(brandingSettings);
       store.set(BRANDING_SETTINGS_KEY, normalized);
       applyPortalTheme(normalized.themeId);
+      document.title = normalized.platformName === "CommunityPortal" ? "communityportal" : normalized.platformName;
     }, [brandingSettings]);
     (0, import_react.useEffect)(() => {
       store.set("cp_total_lots", totalLots);
@@ -26052,16 +26053,16 @@ var FallingWatersPortal = (() => {
       setPage("home");
     };
     const handleSaveBranding = (nextSettings) => {
+      if (!canEditBranding(user, adminAccessGrades, adminAccessEntries)) return {error:"Full admin access required."};
       const normalized = normalizeBrandingSettings(nextSettings);
+      try { localStorage.setItem(BRANDING_SETTINGS_KEY, JSON.stringify(normalized)); } catch { return {error:"Could not save branding in this browser."}; }
       applyPortalTheme(normalized.themeId);
       setBrandingSettings(normalized);
-      return { message: "Portal branding saved." };
+      return { message: "Portal branding saved in this browser only." };
     };
     const handleResetBranding = () => {
-      const defaults = normalizeBrandingSettings(DEFAULT_BRANDING_SETTINGS);
-      applyPortalTheme(defaults.themeId);
-      setBrandingSettings(defaults);
-      return { message: "Portal branding reset to defaults." };
+      if (!canEditBranding(user, adminAccessGrades, adminAccessEntries)) return {error:"Full admin access required."};
+      return handleSaveBranding(DEFAULT_BRANDING_SETTINGS);
     };
     const handleVote = (choice, lotOverride = null) => {
       if (!isPrimaryVoter(user)) return;
@@ -27061,28 +27062,28 @@ var FallingWatersPortal = (() => {
     }
     const navItems = [
       { id: "home", label: brandingSettings.overviewTitle || "Overview", icon: /* @__PURE__ */ import_react.default.createElement(Icon.home, null) },
-      { id: "documents", label: "CC&R Documents", icon: /* @__PURE__ */ import_react.default.createElement(Icon.doc, null) },
-      { id: "comparison", label: "Side-by-side compare", icon: /* @__PURE__ */ import_react.default.createElement(Icon.compare, null) },
-      { id: "proposed", label: "Proposed One CC&R", icon: /* @__PURE__ */ import_react.default.createElement(Icon.star, null) },
-      { id: "risks", label: "Risks of inaction", icon: /* @__PURE__ */ import_react.default.createElement(Icon.home2, null) },
+      { id: "documents", label: brandingSettings.documentsLabel, icon: /* @__PURE__ */ import_react.default.createElement(Icon.doc, null) },
+      { id: "comparison", label: brandingSettings.comparisonLabel, icon: /* @__PURE__ */ import_react.default.createElement(Icon.compare, null) },
+      { id: "proposed", label: brandingSettings.proposedLabel, icon: /* @__PURE__ */ import_react.default.createElement(Icon.star, null) },
+      { id: "risks", label: brandingSettings.risksLabel, icon: /* @__PURE__ */ import_react.default.createElement(Icon.home2, null) },
       { id: "str", label: "Short-Term Rental (STR) & Unified CC&R vote", icon: /* @__PURE__ */ import_react.default.createElement(Icon.vote, null) },
       ...!user.isAdmin ? [{ id: "profile", label: "My profile", icon: /* @__PURE__ */ import_react.default.createElement(Icon.user, null) }] : [],
-      { id: "comments", label: "Community comments", icon: /* @__PURE__ */ import_react.default.createElement(Icon.chat, null) },
-      { id: "dashboard", label: "Dashboard", icon: /* @__PURE__ */ import_react.default.createElement(Icon.dash, null) },
+      { id: "comments", label: brandingSettings.commentsLabel, icon: /* @__PURE__ */ import_react.default.createElement(Icon.chat, null) },
+      { id: "dashboard", label: brandingSettings.dashboardLabel, icon: /* @__PURE__ */ import_react.default.createElement(Icon.dash, null) },
       ...user.isAdmin ? [{ id: "admin-votes", label: "Admin voting roster", icon: /* @__PURE__ */ import_react.default.createElement(Icon.vote, null) }] : [],
-      ...user.isAdmin ? [{ id: "admin-branding", label: "Admin branding", icon: /* @__PURE__ */ import_react.default.createElement(Icon.star, null) }] : [],
+      ...canEditBranding(user, adminAccessGrades, adminAccessEntries) ? [{ id: "admin-branding", label: "Admin branding", icon: /* @__PURE__ */ import_react.default.createElement(Icon.star, null) }] : [],
       ...user.isAdmin ? [{ id: "admin-docs", label: "Admin document tools", icon: /* @__PURE__ */ import_react.default.createElement(Icon.doc, null) }] : []
     ];
     const pageTitles = {
       home: brandingSettings.overviewTitle || "Overview",
-      documents: "CC&R Documents",
-      comparison: "Side-by-side comparison",
-      proposed: "Proposed One Community CC&R",
-      risks: "Risks of inaction",
+      documents: brandingSettings.documentsLabel !== DEFAULT_BRANDING_SETTINGS.documentsLabel ? brandingSettings.documentsLabel : "CC&R Documents",
+      comparison: brandingSettings.comparisonLabel !== DEFAULT_BRANDING_SETTINGS.comparisonLabel ? brandingSettings.comparisonLabel : "Side-by-side comparison",
+      proposed: brandingSettings.proposedLabel !== DEFAULT_BRANDING_SETTINGS.proposedLabel ? brandingSettings.proposedLabel : "Proposed One Community CC&R",
+      risks: brandingSettings.risksLabel !== DEFAULT_BRANDING_SETTINGS.risksLabel ? brandingSettings.risksLabel : "Risks of inaction",
       str: "Short-Term Rental (STR) & Unified CC&R vote",
       profile: "Resident profile",
-      comments: "Community comments",
-      dashboard: "Campaign dashboard",
+      comments: brandingSettings.commentsLabel !== DEFAULT_BRANDING_SETTINGS.commentsLabel ? brandingSettings.commentsLabel : "Community comments",
+      dashboard: brandingSettings.dashboardLabel !== DEFAULT_BRANDING_SETTINGS.dashboardLabel ? brandingSettings.dashboardLabel : "Campaign dashboard",
       "admin-votes": "Admin voting roster",
       "admin-branding": "Admin branding controls",
       "admin-docs": "Admin document upload"
@@ -27148,7 +27149,7 @@ var FallingWatersPortal = (() => {
           cursor: "pointer"
         }
       }
-    ), /* @__PURE__ */ import_react.default.createElement("div", { style: sidebarStyle }, /* @__PURE__ */ import_react.default.createElement("div", { style: { ...S.sidebarTop } }, portalLogoUrl && /* @__PURE__ */ import_react.default.createElement("img", { src: portalLogoUrl, alt: "Community logo", style: { width: 42, height: 42, objectFit: "contain", background: C.white, borderRadius: 6, padding: 4, marginBottom: 8 } }), /* @__PURE__ */ import_react.default.createElement("div", { style: { ...S.sidebarLogo } }, portalTitle), /* @__PURE__ */ import_react.default.createElement("div", { style: { ...S.sidebarSub } }, portalSubtitle)), /* @__PURE__ */ import_react.default.createElement("div", { style: { ...S.sidebarUser } }, /* @__PURE__ */ import_react.default.createElement("div", { style: { display: "flex", alignItems: "center", gap: 6 } }, /* @__PURE__ */ import_react.default.createElement(Icon.user, null), /* @__PURE__ */ import_react.default.createElement("span", null, user.name)), /* @__PURE__ */ import_react.default.createElement("div", { style: { marginTop: 2, opacity: 0.7 } }, getUserLotDisplay(user), user.isAdmin ? " \xB7 Admin" : ""), !user.isAdmin && /* @__PURE__ */ import_react.default.createElement("div", { style: { marginTop: 2, opacity: 0.7 } }, accessRoleLabel(user.accessRole)), /* @__PURE__ */ import_react.default.createElement("div", { style: { marginTop: 8 } }, /* @__PURE__ */ import_react.default.createElement(
+    ), /* @__PURE__ */ import_react.default.createElement("div", { style: sidebarStyle }, /* @__PURE__ */ import_react.default.createElement("div", { style: { ...S.sidebarTop } }, portalLogoUrl && /* @__PURE__ */ import_react.default.createElement("img", { src: portalLogoUrl, alt: "Community logo", style: { width: 42, height: 42, objectFit: "contain", background: C.white, borderRadius: 6, padding: 4, marginBottom: 8 } }), /* @__PURE__ */ import_react.default.createElement("div", { style: { ...S.sidebarLogo } }, portalTitle), /* @__PURE__ */ import_react.default.createElement("div", { style: { ...S.sidebarSub } }, portalSubtitle), brandingSettings.platformName !== "CommunityPortal" && import_react.default.createElement("div",{style:{fontSize:11,color:C.stone,marginTop:8}},brandingSettings.platformName)), /* @__PURE__ */ import_react.default.createElement("div", { style: { ...S.sidebarUser } }, /* @__PURE__ */ import_react.default.createElement("div", { style: { display: "flex", alignItems: "center", gap: 6 } }, /* @__PURE__ */ import_react.default.createElement(Icon.user, null), /* @__PURE__ */ import_react.default.createElement("span", null, user.name)), /* @__PURE__ */ import_react.default.createElement("div", { style: { marginTop: 2, opacity: 0.7 } }, getUserLotDisplay(user), user.isAdmin ? " \xB7 Admin" : ""), !user.isAdmin && /* @__PURE__ */ import_react.default.createElement("div", { style: { marginTop: 2, opacity: 0.7 } }, accessRoleLabel(user.accessRole)), /* @__PURE__ */ import_react.default.createElement("div", { style: { marginTop: 8 } }, /* @__PURE__ */ import_react.default.createElement(
       "span",
       {
         style: S.badge(
@@ -27168,7 +27169,7 @@ var FallingWatersPortal = (() => {
       },
       /* @__PURE__ */ import_react.default.createElement(Icon.logout, null),
       " Sign out"
-    ))), /* @__PURE__ */ import_react.default.createElement("div", { style: S.main }, /* @__PURE__ */ import_react.default.createElement("div", { style: topbarStyle }, /* @__PURE__ */ import_react.default.createElement("div", { style: { display: "flex", alignItems: "center", gap: 10 } }, isMobile && /* @__PURE__ */ import_react.default.createElement(
+    ), brandingSettings.footerText && import_react.default.createElement("div",{style:{fontSize:11,color:C.stone,marginTop:12,overflowWrap:"anywhere"}},brandingSettings.footerText))), /* @__PURE__ */ import_react.default.createElement("div", { style: S.main }, /* @__PURE__ */ import_react.default.createElement("div", { style: topbarStyle }, /* @__PURE__ */ import_react.default.createElement("div", { style: { display: "flex", alignItems: "center", gap: 10 } }, isMobile && /* @__PURE__ */ import_react.default.createElement(
       "button",
       {
         type: "button",
@@ -27235,7 +27236,7 @@ var FallingWatersPortal = (() => {
         onRevokeAdminAccess: handleRevokeAdminAccess,
         onTransferPrimaryVoter: handleTransferPrimaryVoter
       }
-    ), page === "admin-branding" && user.isAdmin && /* @__PURE__ */ import_react.default.createElement(
+    ), page === "admin-branding" && canEditBranding(user, adminAccessGrades, adminAccessEntries) && /* @__PURE__ */ import_react.default.createElement(
       AdminBrandingPage,
       {
         brandingSettings,
