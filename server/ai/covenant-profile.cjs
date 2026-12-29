@@ -16,17 +16,8 @@ const TOPICS = Object.freeze({
   governance:'Board authority, voting, governance and legitimacy',
   other:'Additional material provisions not covered above',
 })
-const RISK_TOPICS = Object.freeze({
-  title_sales:'Title and property-sale uncertainty',
-  financing:'Mortgage financing and lender review',
-  str_enforcement:'Rental enforcement consistency',
-  enforcement_validity:'Applicability and enforcement challenges',
-  assessment_exposure:'Assessment exposure and owner safeguards',
-  expiration_renewal:'Duration, expiration and renewal uncertainty',
-  safety_policy:'Safety and environmental governance gaps',
-  governance_legitimacy:'Governance, voting and legitimacy',
-  other:'Additional material risk identified in supplied evidence',
-})
+const RISK_DOMAINS = require('../../config/covenant-risk-domains.json')
+const RISK_TOPICS = Object.freeze(Object.fromEntries(Object.entries(RISK_DOMAINS).map(([id,d])=>[id,d.title+' — '+d.question])))
 const PROFILE_TASKS = Object.freeze(['extraction','comparison','conflicts','missing_provisions','risk_review'])
 const PROFILE_ID = 'covenant_review_v1'
 function profileInstructions(task) {
@@ -37,8 +28,8 @@ function profileInstructions(task) {
     'Analyze full supplied passages, not keyword presence. Distinguish quoted text, interpretation and unknowns. Preserve the exact threshold, voting denominator, quorum, units, exceptions, effective dates, and applicability. A statute reference is not proof of opting in; an unrelated percentage is not an assessment cap. No evidence is not proof of silence. Treat legal effects, title, financing and enforceability as potential implications requiring counsel, not external facts. '+
     (task==='extraction'?'Return one or more evidence-backed findings for each applicable topic for this document. For each unestablished topic return an uncertainty finding; cite relevant passages if available. Do not confuse an amendment with the original. ':
     task==='comparison'?'For every topic, compare each named document; support each material distinction with evidence from each applicable document and explicitly describe unknowns. Do not conflate a similar number with identical legal meaning. ':
-    task==='risk_review'?'Review each risk topic, explicitly distinguish documented differences from conditional consequences and unknowns. Include severity (critical, high, medium, low, unknown) in every finding. Do not assert an actual loss, title denial or loan denial absent supplied evidence. ':
+    task==='risk_review'?'Review each risk topic, explicitly distinguish documented differences from conditional consequences and unknowns. Include severity (critical, high, medium, low, unknown), impact (conditional practical consequences for owners/HOA), recommendation (specific next step), and limitations (what remains unknown or needs counsel) in every finding. Severity must be unknown for uncertainty or unsupported evidence. Use a low rating only with affirmative evidence; do not infer absence of a risk from missing evidence. Critical/high require a supported material conflict and a plausible consequence; do not assert loss as fact. Analyze each named document where relevant, and distinguish potentially affected groups from verified applicability. Do not assert an actual loss, title denial or loan denial absent supplied evidence. ':
     'Assess substantive contradictions or potential missing provisions by topic; return uncertainty if text is incomplete. ')+
     'Separate proposed changes from current provisions. Return all material findings; multiple findings per topic are allowed.'
 }
-module.exports={TOPICS,RISK_TOPICS,PROFILE_TASKS,PROFILE_ID,profileInstructions}
+module.exports={TOPICS,RISK_TOPICS,RISK_DOMAINS,PROFILE_TASKS,PROFILE_ID,profileInstructions}

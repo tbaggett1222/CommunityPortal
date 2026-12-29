@@ -1,0 +1,13 @@
+{
+  "title_sales":{"title":"Title insurance and property sales","question":"Could inconsistent recorded declarations, adoption records or applicability create title questions or additional closing review?"},
+  "financing":{"title":"Mortgage financing and lender review","question":"Could unclear governance or restrictions complicate lender review? Do not infer an actual denial."},
+  "str_enforcement":{"title":"Rental enforcement and unequal standards","question":"Do rental provisions, lease terms, exceptions or applicability differ across governing records?"},
+  "enforcement_validity":{"title":"Covenant applicability and enforcement","question":"Do adoption, consent, enforcement or statutory provisions create unresolved questions about which rules apply?"},
+  "assessment_exposure":{"title":"Assessment increases and owner protections","question":"Do assessment limits, approval thresholds or exceptions differ, and what could that mean for owners?"},
+  "expiration_renewal":{"title":"Covenant expiration and renewal","question":"Do duration, automatic renewal, termination or amendment provisions differ? Distinguish expiration from renewal."},
+  "safety_policy":{"title":"Environmental, wildlife and safety standards","question":"Do the documents address safety, nuisance, wildlife, lake and environmental standards consistently?"},
+  "governance_legitimacy":{"title":"Community governance and voting legitimacy","question":"Could conflicting voting, quorum, authority or governance rules undermine consistent decisions?"},
+  "architecture":{"title":"Architectural standards and property use","question":"Do home-size, construction, design-review or property-use requirements differ across documents?"},
+  "dispute_resolution":{"title":"Disputes and escalation","question":"Do mediation, arbitration, litigation or enforcement procedures differ?"},
+  "other":{"title":"Other material consequences","question":"Identify any additional source-supported consequence of leaving the governing documents unresolved."}
+}

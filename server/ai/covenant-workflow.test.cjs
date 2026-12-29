@@ -11,7 +11,7 @@ const {compareBenchmark}=require('../../scripts/compare-covenant-benchmark.cjs')
 const bundle={documents:['a','b','c'].map((id,i)=>({id,title:'Synthetic '+[2008,2014,2021][i],sha256:'a'.repeat(64),extractionStatus:'complete',pageCount:1,pages:[{page:1,text:'Synthetic source document with example covenants.'}]}))}
 function fakeReport(req){
   const topics=req.task==='risk_review'?RISK_TOPICS:TOPICS
-  const findings=Object.keys(topics).map(topic=>({topic,kind:'observation',analysis:'Synthetic only',...(req.task==='risk_review'?{severity:'unknown'}:{}),evidence:req.sources.map(s=>({sourceId:s.id,document:s.document,section:s.section,page:s.page,quote:s.text}))}))
+  const findings=Object.keys(topics).map(topic=>({topic,kind:'observation',analysis:'Synthetic only',...(req.task==='risk_review'?{severity:'unknown',impact:'Potential synthetic impact',recommendation:'Review example',limitations:'Synthetic data'}:{}),evidence:req.sources.map(s=>({sourceId:s.id,document:s.document,section:s.section,page:s.page,quote:s.text}))}))
   return {status:'ready_for_review',reports:[{provider:'claude',status:'ok',findings}]}
 }
 test('whole source plan, no benchmark inputs, all three extraction and four cross-document tasks',()=>{
@@ -44,7 +44,7 @@ test('missing topics and comparison document coverage are explicit',async()=>{
 })
 test('profile parser verifies risk severity and exact page evidence, not benchmark',async()=>{
   const req=buildPlan(bundle).stages.at(-1).request
-  const good={topic:'title_sales',severity:'unknown',kind:'observation',analysis:'Potential concern',evidence:[{sourceId:req.sources[0].id,quote:req.sources[0].text}]}
+  const good={topic:'title_sales',severity:'unknown',impact:'Possible concern',recommendation:'Review source',limitations:'Synthetic only',kind:'observation',analysis:'Potential concern',evidence:[{sourceId:req.sources[0].id,quote:req.sources[0].text}]}
   let input
   const adapter=async p=>{input=p;return {text:JSON.stringify({findings:[good]}),model:'mock'}}
   const report=await analyze(req,{adapters:{claude:adapter},assignments:{risk_review:['claude']}})

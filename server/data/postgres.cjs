@@ -36,6 +36,10 @@ function createPostgresRepository(pool, tenantId) {
       await c.query('INSERT INTO communityportal_ai_reports (tenant_id, report_id, report) VALUES ($1, $2, $3::jsonb)', [tenantId, id, JSON.stringify(report)])
       return id
     }),
+    getLatestPublishedReview: () => transaction(async c => {
+      const result = await c.query("SELECT report FROM communityportal_ai_reports WHERE tenant_id = $1 AND report->>'kind' = 'covenant_review_published' ORDER BY created_at DESC, report_id DESC LIMIT 1", [tenantId])
+      return result.rows[0]?.report || null
+    }),
     getReport: id => transaction(async c => {
       const result = await c.query('SELECT report FROM communityportal_ai_reports WHERE tenant_id = $1 AND report_id = $2', [tenantId, id])
       return result.rows[0]?.report || null

@@ -2450,7 +2450,89 @@ function HomePage({ votes, stats, totalLots, votesNeeded, homeContent }) {
 // ── DOCUMENTS PAGE ───────────────────────────────────────────────────────────
 const DEFAULT_COVENANT_DOCS = [];
 
-function DocumentsPage({ docs }) {
+/* REVIEW_UI_START */
+const COVENANT_RISK_DOMAINS = {"title_sales":{"title":"Title insurance and property sales","question":"Could inconsistent recorded declarations, adoption records or applicability create title questions or additional closing review?"},"financing":{"title":"Mortgage financing and lender review","question":"Could unclear governance or restrictions complicate lender review? Do not infer an actual denial."},"str_enforcement":{"title":"Rental enforcement and unequal standards","question":"Do rental provisions, lease terms, exceptions or applicability differ across governing records?"},"enforcement_validity":{"title":"Covenant applicability and enforcement","question":"Do adoption, consent, enforcement or statutory provisions create unresolved questions about which rules apply?"},"assessment_exposure":{"title":"Assessment increases and owner protections","question":"Do assessment limits, approval thresholds or exceptions differ, and what could that mean for owners?"},"expiration_renewal":{"title":"Covenant expiration and renewal","question":"Do duration, automatic renewal, termination or amendment provisions differ? Distinguish expiration from renewal."},"safety_policy":{"title":"Environmental, wildlife and safety standards","question":"Do the documents address safety, nuisance, wildlife, lake and environmental standards consistently?"},"governance_legitimacy":{"title":"Community governance and voting legitimacy","question":"Could conflicting voting, quorum, authority or governance rules undermine consistent decisions?"},"architecture":{"title":"Architectural standards and property use","question":"Do home-size, construction, design-review or property-use requirements differ across documents?"},"dispute_resolution":{"title":"Disputes and escalation","question":"Do mediation, arbitration, litigation or enforcement procedures differ?"},"other":{"title":"Other material consequences","question":"Identify any additional source-supported consequence of leaving the governing documents unresolved."}};
+function reviewApiBase() {
+  // Set only by platform deployment. Never use an HOA-entered URL or localStorage for this.
+  const raw=window.COMMUNITY_PORTAL_REVIEW_API;
+  if(typeof raw!=="string"||!raw)return "";
+  try{const url=new URL(raw);return url.protocol==="https:"&&!url.username&&!url.password&&!url.search&&!url.hash&&url.pathname.replace(/\/$/,"")==="/api/covenant-review"?url.origin+"/api/covenant-review":"";}catch{return "";}
+}
+async function reviewRequest(path, body, signal) {
+  const base=reviewApiBase();if(!base)throw Error("Review backend not configured.");
+  const response=await fetch(base+path,{credentials:"include",cache:"no-store",redirect:"error",signal,...(body?{method:"POST",headers:{"Content-Type":"application/json","X-Portal-Review":"1"},body:JSON.stringify(body)}:{})});
+  if(!response.ok)throw Error("Secure review service unavailable or sign-in required.");
+  return response.json();
+}
+function usePublishedCovenantReview(user,page) {
+  const [value,setValue]=useState(null);
+  useEffect(()=>{
+    setValue(null);
+    if(!user||!["documents","comparison","risks"].includes(page)||!reviewApiBase())return;
+    const controller=new AbortController();
+    reviewRequest("/published",null,controller.signal).then(result=>{if(!controller.signal.aborted)setValue({owner:user,record:result});}).catch(()=>{if(!controller.signal.aborted)setValue({owner:user,record:{state:"unavailable"}});});
+    return ()=>controller.abort();
+  },[user,page]);
+  return value?.owner===user?value.record:null;
+}
+function ReviewFindings({findings}) {
+  const h=React.createElement;
+  if(!findings?.length)return h("p",{style:{fontSize:13,color:C.muted}},"No source-supported finding available.");
+  return h("div",null,findings.map((f,i)=>h("div",{key:i,style:{borderTop:"1px solid "+C.border,padding:"10px 0",overflowWrap:"anywhere"}},
+    h("strong",{style:{fontSize:12,color:C.forest}},[f.provider,f.kind,f.severity].filter(Boolean).join(" · ")),
+    h("p",{style:{fontSize:13,lineHeight:1.6,margin:"6px 0"}},f.analysis),
+    ...[["Potential consequence",f.impact],["Recommended action",f.recommendation],["Limitations",f.limitations]].filter(([,v])=>v).map(([label,v])=>h("p",{key:label,style:{fontSize:13,lineHeight:1.5,margin:"5px 0"}},h("strong",null,label+": "),v)),
+    (f.evidence||[]).length>0&&h("details",null,h("summary",{style:{fontSize:12,cursor:"pointer",color:C.forest}},"Source evidence ("+f.evidence.length+")"),f.evidence.map((e,j)=>h("div",{key:j,style:{fontSize:12,lineHeight:1.6,marginTop:8}},h("strong",null,e.document+" · page "+e.page+(e.section?" · "+e.section:"")),h("div",null,e.quote))))
+  )));
+}
+function ReviewRiskCoverage({review,isDraft=false}) {
+  const h=React.createElement;
+  const cards=Object.entries(COVENANT_RISK_DOMAINS).map(([id,domain])=>({id,...domain,...(review?.risks||[]).find(r=>r.id===id)}));
+  const palette={critical:C.danger,high:"#9A3412",medium:C.amber,low:C.success,unknown:C.muted};
+  const stateLabel={not_assessed:"Not assessed",detail_missing:"Details incomplete",disagreement:"Provider disagreement",uncertain:"Needs clarification",candidate:isDraft?"AI finding — draft":"AI finding — reviewed for publication"};
+  return h("div",null,h("div",{style:S.cardTitle},"Risk of inaction — comprehensive review"),
+    h("p",{style:{fontSize:13,color:C.muted,lineHeight:1.6}},review?(isDraft?"Draft AI findings; not published. Review source evidence and unresolved differences.":"Published AI findings with source evidence. Risk levels are not legal determinations; unresolved differences remain visible."):"These are review categories, not findings about this HOA. No approved AI assessment is available yet. They remain unassessed until documents are reviewed."),
+    cards.map(c=>h("div",{key:c.id,style:{...S.card,borderLeft:"4px solid "+(palette[c.severity]||C.border)}},
+      h("span",{style:S.badge(palette[c.severity]||C.muted,C.parchmentDark)},c.coverage==="candidate"&&c.severity&&c.severity!=="unknown"?c.severity.toUpperCase()+" — AI assessment":stateLabel[c.coverage]||"Not assessed"),
+      h("div",{style:{fontWeight:700,fontSize:15,color:C.ink,margin:"8px 0 4px"}},c.title),
+      h("div",{style:{fontSize:13,color:C.muted,lineHeight:1.6}},c.question),
+      c.findings?.length?h(ReviewFindings,{findings:c.findings}):null
+    ))
+  );
+}
+function ReviewPublishedSection({record,kind}) {
+  const h=React.createElement,review=record?.state==="published"?record.review:null;
+  if(kind==="risks")return h(ReviewRiskCoverage,{review});
+  if(!review)return null;
+  const rows=kind==="documents"?review.documents:review.comparison;
+  return h("div",null,h("div",{style:S.alert("info")},"Published source-backed AI review · "+String(record.publishedAt||"").slice(0,10)+". Independent provider findings are not legal determinations."),
+    (rows||[]).map(row=>h("div",{key:row.id,style:S.card},h("div",{style:S.cardTitle},row.title),h(ReviewFindings,{findings:row.findings}))));
+}
+function AdminCovenantReviewPanel(){
+  const h=React.createElement;
+  const [providers,setProviders]=useState([]),[job,setJob]=useState(null),[draft,setDraft]=useState(null),[approved,setApproved]=useState(false),[busy,setBusy]=useState(false),[status,setStatus]=useState("");
+  const run=async(action)=>{setBusy(true);setStatus("");try{await action();}catch(e){setStatus(e.message||"Review service unavailable.");}finally{setBusy(false);}};
+  if(!reviewApiBase())return h("div",{style:S.card},h("div",{style:S.cardTitle},"Automated covenant review"),h("p",{style:{fontSize:13,color:C.muted}},"Secure backend is not configured. Uploaded records remain in place. No document is sent to an AI provider."));
+  return h("div",{style:S.card},h("div",{style:S.cardTitle},"Automated covenant review"),
+    h("p",{style:{fontSize:13,color:C.muted}},"Approve disclosure to all configured AI providers. The server validates payer, budget, permissions and uploaded sources; no browser credentials or raw document data are sent by this panel."),
+    ["claude","gemini","openai","grok"].map(p=>h("label",{key:p,style:{display:"block",margin:"6px 0"}},h("input",{type:"checkbox",checked:providers.includes(p),onChange:e=>setProviders(v=>e.target.checked?[...v,p]:v.filter(x=>x!==p))})," "+p)),
+    h("div",{style:{display:"flex",gap:8,flexWrap:"wrap",margin:"10px 0"}},
+      h("button",{type:"button",style:S.btn("primary"),disabled:busy||!providers.length,onClick:()=>run(async()=>{setDraft(null);setApproved(false);setJob(await reviewRequest("/run",{approvedProviders:providers}));})},"Run source-backed AI review"),
+      job&&h("button",{type:"button",style:S.btn("outline"),disabled:busy,onClick:()=>run(async()=>{const j=await reviewRequest("/jobs/"+encodeURIComponent(job.id));setJob(j);if(j.draftId){setDraft(await reviewRequest("/draft/"+encodeURIComponent(j.draftId)));setApproved(false);}})},"Refresh job")
+    ),
+    job&&h("p",{role:"status",style:{fontSize:13}},"Review job: "+job.state),
+    draft&&h("div",null,h("p",{style:{fontSize:13}},"Draft status: "+draft.review.status+" — not published."),
+      h("details",null,h("summary",null,"Review document analyses"),(draft.review.documents||[]).map(d=>h("div",{key:d.id},h("h4",null,d.title),h(ReviewFindings,{findings:d.findings})))),
+      h("details",null,h("summary",null,"Review comparison and conflicts"),(draft.review.comparison||[]).map(d=>h("div",{key:d.id},h("h4",null,d.title),h(ReviewFindings,{findings:d.findings})))),
+      h("details",null,h("summary",null,"Review all risk categories"),h(ReviewRiskCoverage,{review:draft.review,isDraft:true})),
+      h("label",{style:{display:"block",margin:"12px 0"}},h("input",{type:"checkbox",checked:approved,onChange:e=>setApproved(e.target.checked)})," I reviewed the source evidence, limitations and independent findings and approve publication to residents."),
+      h("button",{type:"button",style:S.btn("primary"),disabled:busy||!approved||draft.review.status!=="ready_for_review",onClick:()=>run(async()=>{await reviewRequest("/publish",{id:draft.id,acknowledged:true});setApproved(false);setStatus("Publication completed. Open the covenant pages to see the reviewed report.");})},"Publish reviewed findings")
+    ),
+    status&&h("p",{role:"status",style:{fontSize:13,color:C.muted}},status)
+  );
+}
+/* REVIEW_UI_END */
+function DocumentsPage({ docs, publishedReview }) {
   const [open, setOpen] = useState(null);
   const [viewerDocId, setViewerDocId] = useState(null);
   const [viewerAssetUrl, setViewerAssetUrl] = useState("");
@@ -2557,7 +2639,7 @@ function DocumentsPage({ docs }) {
       )}
       {safeDocs.map(doc => {
         const sc = statusColors[doc.status] || statusColors.uploaded;
-        const comparisonBriefSections = doc.source === "uploaded" ? buildComparisonBriefSections(doc) : [];
+        const comparisonBriefSections = publishedReview?.state!=="published" && doc.source === "uploaded" ? buildComparisonBriefSections(doc) : [];
         return (
           <div key={doc.id} style={{ ...S.card, borderLeft:`4px solid ${sc.c}` }}>
             <div style={{ display:"flex", alignItems:"flex-start", justifyContent:"space-between", gap:16 }}>
@@ -2581,7 +2663,7 @@ function DocumentsPage({ docs }) {
             </div>
             {open === doc.id && (
               <div style={{ marginTop:16, borderTop:`1px solid ${C.border}`, paddingTop:16 }}>
-                {Array.isArray(doc.sections) && doc.sections.length > 0 && doc.sections.map((s,i) => (
+                {publishedReview?.state!=="published" && Array.isArray(doc.sections) && doc.sections.length > 0 && doc.sections.map((s,i) => (
                   <div key={i} style={{ marginBottom:14 }}>
                     <div style={{ fontWeight:700, fontSize:13, color:C.forest, marginBottom:4 }}>{s.heading}</div>
                     <div style={{ fontSize:13, color:C.muted, lineHeight:1.7 }}>{s.text}</div>
@@ -2603,7 +2685,7 @@ function DocumentsPage({ docs }) {
                     <div style={{ fontSize:13, color:C.muted, lineHeight:1.7 }}>{doc.notes}</div>
                   </div>
                 )}
-                {doc.autoCompareSummary?.length > 0 && (
+                {publishedReview?.state!=="published" && doc.autoCompareSummary?.length > 0 && (
                   <div style={{ marginBottom:14 }}>
                     <div style={{ fontWeight:700, fontSize:13, color:C.forest, marginBottom:6 }}>Auto-compare summary</div>
                     <ul style={{ margin:"0 0 0 18px", color:C.muted, fontSize:12, lineHeight:1.7 }}>
@@ -6271,6 +6353,7 @@ export default function App() {
     };
   });
   const [page, setPage] = useState("home");
+  const publishedReview=usePublishedCovenantReview(user,page);
   const [moduleSettings,setModuleSettings] = useState(loadModulePreview);
   const [viewportWidth, setViewportWidth] = useState(() =>
     typeof window !== "undefined" ? window.innerWidth : 1280
@@ -8420,12 +8503,12 @@ const handleSaveModuleSettings = draft => {
           )}
           {page === "home" && brandingSettings.overviewDescription && <div style={S.alert("info")}>{brandingSettings.overviewDescription}</div>}
           {page === "home" && <HomePage votes={votes} stats={stats} totalLots={totalLots} votesNeeded={votesNeeded} homeContent={brandingSettings}/>}
-          {page === "admin-modules" && canEditBranding(user,adminAccessGrades,adminAccessEntries) && <AdminModulesPage settings={moduleSettings} onSave={handleSaveModuleSettings} onReset={handleResetModuleSettings}/>}
+          {page === "admin-modules" && canEditBranding(user,adminAccessGrades,adminAccessEntries) && <><AdminCovenantReviewPanel/><AdminModulesPage settings={moduleSettings} onSave={handleSaveModuleSettings} onReset={handleResetModuleSettings}/></>}
           {page === "admin-branding" && canEditBranding(user,adminAccessGrades,adminAccessEntries) && <AdminBrandingPage brandingSettings={brandingSettings} onSaveBranding={handleSaveBranding} onResetBranding={handleResetBranding}/>}
-          {page === "documents" && modulePageEnabled("documents",moduleSettings.modules) && <DocumentsPage docs={covenantDocs}/>}
-          {page === "comparison" && modulePageEnabled("comparison",moduleSettings.modules) && <ComparisonPage docs={covenantDocs}/>}
+          {page === "documents" && modulePageEnabled("documents",moduleSettings.modules) && <><ReviewPublishedSection kind="documents" record={publishedReview}/><DocumentsPage docs={covenantDocs} publishedReview={publishedReview}/></>}
+          {page === "comparison" && modulePageEnabled("comparison",moduleSettings.modules) && (publishedReview?.state==="published"?<ReviewPublishedSection kind="comparison" record={publishedReview}/>:<ComparisonPage docs={covenantDocs}/>)}
           {page === "proposed" && modulePageEnabled("proposed",moduleSettings.modules) && <ProposedCovenantPage/>}
-          {page === "risks" && modulePageEnabled("risks",moduleSettings.modules) && <RisksPage docs={covenantDocs}/>}
+          {page === "risks" && modulePageEnabled("risks",moduleSettings.modules) && <><ReviewPublishedSection kind="risks" record={publishedReview}/>{publishedReview?.state!=="published"&&<RisksPage docs={covenantDocs}/>}</>}
           {page === "str" && modulePageEnabled("str",moduleSettings.modules) && <STRPage user={user} votes={votes} voteLedger={voteLedger} onVote={handleVote} totalLots={totalLots} votesNeeded={votesNeeded}/>}
           {page === "profile" && !user.isAdmin && <ProfilePage user={user} voteLedger={voteLedger} onUpdateProfile={handleUpdateProfile} onChangeVotingPassword={handleChangeVotingPassword}/>}
           {page === "comments" && modulePageEnabled("comments",moduleSettings.modules) && <CommentsPage user={user} comments={comments} onAdd={handleAddComment} onUpdate={handleUpdateComment} onDelete={handleDeleteComment}/>}

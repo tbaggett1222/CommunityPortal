@@ -1,0 +1,23 @@
+# Risk of inaction and secure review publication
+The existing portal's keyword conflicts are not a comprehensive risk assessment. Both frontend entry points now display eleven HOA-neutral coverage categories, including the eight legacy Falling Waters risk themes, architectural standards, disputes and additional consequences. A coverage card is explicitly **Not assessed** without source-backed AI output. It is not a claim that the HOA has that risk. Existing preliminary keyword cards remain separate and unverified. The original Falling Waters analysis is not migrated or supplied to AI prompts.
+
+The risk profile now requires per-topic severity, explanation, potential consequence, recommended action, limitations and verified source quotations. Independent provider findings remain separate; missing assessments and severity disagreements stay unknown instead of being merged into a definitive risk rating. All three resident pages render the same published report projection when present. Existing source PDFs/metadata remain in the document library; legacy automated narratives are suppressed when published review exists.
+
+## Server contract
+`createReviewPublication` uses the existing proposed tenant-scoped AI reports repository to append immutable draft and publication records. It rejects incomplete reviews, missing risk detail, missing explicit approval, changed source digests and unauthorized roles; stale publication returns no old findings. The service does not treat publication as legal validation. No new schema or table is introduced and no migration has been applied. The host must tightly authorize `unity.write` and `ai.configure` for full admins, and `unity.read` for entitled residents; load authenticated actor/tenant on the server. The source digest must be calculated from the current trusted source bundle using the same workflow plan/digest algorithm, not supplied by the client. Publication should be serialized with source version changes or rechecked within the trusted transaction before deploying.
+
+`createReviewHttpHandler` is a host-agnostic Node HTTP adapter for HTTPS routes under `/api/covenant-review`:
+- GET /published: current published snapshot only, tenant-scoped.
+- POST /run: authorized admin with explicit provider disclosure approval and a trusted durable queue.
+- GET /jobs/:id, /draft/:id: authorized admin; tenant-scoped storage. Queue worker must reauthenticate/reauthorize actor, enforce quotas/idempotency, load existing uploaded documents, extract complete pages, call `createTenantCovenantWorkflow`, and persist with publication.saveDraft. Return only sanitized job state and draft ID.
+- POST /publish: explicit review acknowledgement; server checks complete current draft. It must be backed by real authentication, CSRF defense, rate limiting and audit.
+
+Required injected services are not placeholder implementations to deploy unmodified: use your existing identity and file storage or a properly configured new backend, tenant authorizer/entitlements, source version verification, secrets vault, quota reservation and usage ledger, durable job queue and worker, scoped database repository, audit and origin/CSRF enforcement. The current GitHub Pages local browser login is **not** a trusted backend identity. Never reuse it as server authentication, or send passwords/API keys from browser. Require separate authenticated backend session via your deployment's actual identity provider. Only allow configured frontend origins and credentialed requests; no wildcard CORS. Deploy the API on an approved HTTPS host, then supply the platform-controlled value `window.COMMUNITY_PORTAL_REVIEW_API = "https://your-approved-api-host/api/covenant-review"` in the trusted frontend deployment (not HOA settings/localStorage). If cross-site cookies are blocked, use an appropriate same-site reverse proxy/identity flow instead. No default API URL or production deployment is added. The new administrator panel remains non-executing without deployment configuration. The current user asked to use the actual documents already uploaded when secure access becomes available; no copied data or live provider call has been made.
+
+## Verification
+```sh
+node scripts/sync-review-ui.cjs --check
+node --check app.js
+node --test scripts/review-ui.test.cjs server/ai/*.test.cjs server/data/*.test.cjs
+```
+31 mock/unit tests and syntax/catalog checks passed locally. Full build, lint, browser/mobile testing, production auth, storage, queue, vault, actual usage and live Falling Waters benchmark comparison remain pending. Model outputs are unverified interpretations even after admin review; attorney review is appropriate for legal conclusions. The owner can review differences before publishing.
