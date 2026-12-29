@@ -2020,6 +2020,7 @@ const buildUploadDrivenAnalysisModel = (docs) => {
 
 // ── ICONS ────────────────────────────────────────────────────────────────────
 const Icon = {
+  database: () => <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5v14c0 4 18 4 18 0V5M3 12c0 4 18 4 18 0"/></svg>,
   home: () => <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M3 9l9-7 9 7v11a2 2 0 01-2 2H5a2 2 0 01-2-2z"/><polyline points="9,22 9,12 15,12 15,22"/></svg>,
   doc: () => <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><polyline points="14,2 14,8 20,8"/></svg>,
   compare: () => <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><rect x="3" y="3" width="8" height="18" rx="1"/><rect x="13" y="3" width="8" height="18" rx="1"/></svg>,
@@ -4131,6 +4132,7 @@ function PasswordResetRequestsCard({ onFetchResetRequests, onResolveResetRequest
 
 // ── ADMIN VOTING PAGE ────────────────────────────────────────────────────────
 function AdminVotingPage({
+  databaseOnly = false,
   comments,
   ownerActivity,
   voteLedger,
@@ -4839,6 +4841,9 @@ function AdminVotingPage({
     }
     const safeUrl = String(result?.value || "").trim();
     setDbApiInput(safeUrl);
+    setDbChecklist(null);
+    setDbSummary(null);
+    setDbRecords([]);
     setDbMsg(
       safeUrl
         ? `Database API URL saved: ${safeUrl}`
@@ -4993,10 +4998,21 @@ function AdminVotingPage({
     setTimeout(() => setTransferMsg(""), 4500);
   };
 
-  return (
+  if (databaseOnly) return (
     <div>
-      <div style={S.alert("info")}>
-        Admin visibility: this roster tracks lot-level participation, login activity, voting, outreach, and vote eligibility. Outreach fields (contacted, notes, last contact) can be entered directly in each lot row or loaded from CSV import.
+      <div style={S.card}>
+        <div style={S.cardTitle}>Storage & connection</div>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(220px, 100%), 1fr))", gap: 12 }}>
+          <div style={{ border: `1px solid ${C.border}`, borderRadius: 10, padding: 12 }}>
+            <strong>CommunityPortal — current storage</strong>
+            <p style={{ fontSize: 13, color: C.muted, margin: "8px 0 0" }}>Local browser data and JSON backups.</p>
+          </div>
+          <div style={{ border: `1px solid ${C.border}`, borderRadius: 10, padding: 12 }}>
+            <strong>Dedicated Render PostgreSQL</strong>
+            <p style={{ fontSize: 13, color: C.muted, margin: "8px 0 0" }}>{dbApiBaseUrl ? "API URL configured — connection and database readiness must be verified." : "Not configured. Continue using JSON until the secure backend is ready."}</p>
+          </div>
+        </div>
+        <p style={{ fontSize: 12, color: C.muted, marginBottom: 0 }}>Falling Waters is a separate environment. Automated server backups and multi-HOA authorization require backend setup; this page manages the existing local exports and sync controls.</p>
       </div>
       <div style={S.alert(backupHealthLevel === "healthy" ? "success" : backupHealthLevel === "stale" ? "warn" : "danger")}>
         <strong>Backup health:</strong> {backupHealthText} {backupHealthGuidance}
@@ -5036,6 +5052,245 @@ function AdminVotingPage({
         </div>
       </div>
 
+      <div style={S.card}>
+        <div style={S.cardTitle}>Backup / Restore full portal data (JSON)</div>
+        <div style={{ fontSize: 12, color: C.muted, lineHeight: 1.6, marginBottom: 10 }}>
+          Export options: JSON for full-fidelity restore, plus a single-file full CSV export that includes reporting tables and raw stored portal records.
+        </div>
+        {backupErr && <div style={S.alert("danger")}>{backupErr}</div>}
+        {backupMsg && <div style={S.alert("success")}>{backupMsg}</div>}
+        <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+          <button
+            style={{ ...S.btn("primary"), padding: "7px 12px" }}
+            onClick={handleBackupExport}
+            disabled={backupBusy || bundleBusy || dbBusy}
+          >
+            Export full backup JSON
+          </button>
+          <button
+            style={{ ...S.btn("stone"), padding: "7px 12px" }}
+            onClick={exportCsvBundle}
+            disabled={backupBusy || bundleBusy || dbBusy}
+          >
+            Export full CSV (all data)
+          </button>
+          <input
+            style={{ ...S.input, padding: "7px 10px", maxWidth: "min(320px, 100%)" }}
+            type="file"
+            accept=".json,application/json"
+            onChange={handleBackupRestore}
+            disabled={backupBusy || bundleBusy || dbBusy}
+          />
+        </div>
+        <div style={{ marginTop: 12, borderTop: `1px solid ${C.border}`, paddingTop: 12 }}>
+          <div style={{ fontSize: 12, color: C.forest, fontWeight: 700, marginBottom: 8 }}>Selective restore options</div>
+          <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center", marginBottom: 10 }}>
+            <label style={{ fontSize: 12, color: C.muted }}>Mode</label>
+            <select
+              style={{ ...S.select, minWidth: 180, padding: "6px 8px" }}
+              value={restoreMode}
+              onChange={(event) => {
+                const nextMode = event.target.value;
+                setRestoreMode(nextMode === "merge" || nextMode === "missing" ? nextMode : "replace");
+              }}
+              disabled={backupBusy || dbBusy}
+            >
+              <option value="replace">Replace selected sections</option>
+              <option value="merge">Merge selected sections</option>
+              <option value="missing">Restore missing values only</option>
+            </select>
+            <button
+              style={{ ...S.btn("outline"), padding: "6px 10px", fontSize: 11 }}
+              onClick={() => setAllRestoreScopes(true)}
+              disabled={backupBusy || dbBusy}
+            >
+              Select all
+            </button>
+            <button
+              style={{ ...S.btn("outline"), padding: "6px 10px", fontSize: 11 }}
+              onClick={() => setAllRestoreScopes(false)}
+              disabled={backupBusy || dbBusy}
+            >
+              Clear all
+            </button>
+          </div>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(220px, 100%), 1fr))", gap: 8 }}>
+            {BACKUP_RESTORE_SCOPE_OPTIONS.map((scope) => (
+              <label
+                key={scope.key}
+                style={{
+                  display: "flex",
+                  alignItems: "center",
+                  gap: 8,
+                  border: `1px solid ${C.border}`,
+                  borderRadius: 8,
+                  padding: "8px 10px",
+                  background: C.white,
+                  fontSize: 12,
+                  color: C.ink,
+                  cursor: "pointer",
+                }}
+              >
+                <input
+                  type="checkbox"
+                  checked={normalizeRestoreScopes(restoreScopes)[scope.key] !== false}
+                  onChange={() => toggleRestoreScope(scope.key)}
+                  disabled={backupBusy || dbBusy}
+                />
+                <span>{scope.label}</span>
+              </label>
+            ))}
+          </div>
+        </div>
+        <div style={{ fontSize: 11, color: C.muted, marginTop: 8 }}>
+          Restore applies only selected sections. Replace mode overwrites those sections; merge mode overlays backup values; missing-only mode fills blanks without replacing existing records.
+        </div>
+      </div>
+
+      <div style={S.card}>
+        <div style={S.cardTitle}>PostgreSQL sync, restore, and record viewer</div>
+        <div style={{ fontSize: 12, color: C.muted, lineHeight: 1.6, marginBottom: 10 }}>
+          Configure the dedicated CommunityPortal API only after its authenticated PostgreSQL backend is deployed. Never enter a PostgreSQL connection string or the Falling Waters API here.
+        </div>
+        {dbErr && <div style={S.alert("danger")}>{dbErr}</div>}
+        {dbMsg && <div style={S.alert("success")}>{dbMsg}</div>}
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(180px, 100%), 1fr))", gap: 8, alignItems: "end", marginBottom: 10 }}>
+          <div>
+            <label style={S.label}>Database API base URL</label>
+            <input
+              style={S.input}
+              value={dbApiInput}
+              onChange={(event) => setDbApiInput(event.target.value)}
+              placeholder="https://communityportal-api.onrender.com"
+            />
+            <div style={{ fontSize: 11, color: C.muted, marginTop: 4 }}>
+              Enter only the API host URL (not DATABASE_URL or terminal commands). Save the dedicated CommunityPortal HTTPS API host before using database actions.
+            </div>
+          </div>
+          <button style={{ ...S.btn("stone"), padding: "7px 12px" }} onClick={saveDbApiUrl} disabled={dbBusy || backupBusy || bundleBusy}>
+            Save URL
+          </button>
+          <button style={{ ...S.btn("outline"), padding: "7px 12px" }} onClick={testDbConnection} disabled={dbBusy || backupBusy || bundleBusy || !dbApiBaseUrl}>
+            Test connection
+          </button>
+        </div>
+        <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 10 }}>
+          <button style={{ ...S.btn("primary"), padding: "7px 12px" }} onClick={syncPortalToDb} disabled={dbBusy || backupBusy || bundleBusy || !dbApiBaseUrl}>
+            Sync current portal to PostgreSQL
+          </button>
+          <button style={{ ...S.btn("stone"), padding: "7px 12px" }} onClick={restoreFromDb} disabled={dbBusy || backupBusy || bundleBusy || !dbApiBaseUrl}>
+            Restore from PostgreSQL ({restoreMode})
+          </button>
+          <button style={{ ...S.btn("outline"), padding: "7px 12px" }} onClick={loadDbSummary} disabled={dbBusy || backupBusy || bundleBusy || !dbApiBaseUrl}>
+            Load DB summary
+          </button>
+          <button style={{ ...S.btn("outline"), padding: "7px 12px" }} onClick={runDbChecklist} disabled={dbBusy || backupBusy || bundleBusy || !dbApiBaseUrl}>
+            Run checklist
+          </button>
+        </div>
+        <div style={{ border: `1px solid ${C.border}`, borderRadius: 10, background: C.white, padding: 10, marginBottom: 10 }}>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, marginBottom: 8 }}>
+            <div style={{ fontSize: 12, fontWeight: 700, color: C.forest }}>Connection checklist</div>
+            <div style={{ fontSize: 11, color: C.muted }}>
+              {checklistCheckedAt ? `Last checked: ${checklistCheckedAt}` : "Not checked yet"}
+            </div>
+          </div>
+          <div style={{ overflowX: "auto" }}>
+            <table style={S.table}>
+              <thead>
+                <tr>
+                  <th style={S.th}>Check</th>
+                  <th style={S.th}>Status</th>
+                  <th style={S.th}>Detail</th>
+                </tr>
+              </thead>
+              <tbody>
+                {checklistRows.map((row) => {
+                  const palette =
+                    row.status === "pass"
+                      ? { text: C.success, bg: C.successLight, label: "PASS" }
+                      : row.status === "fail"
+                        ? { text: C.danger, bg: C.dangerLight, label: "FAIL" }
+                        : row.status === "warn"
+                          ? { text: C.amber, bg: C.amberLight, label: "WARN" }
+                          : { text: C.muted, bg: C.parchmentDark, label: "PENDING" };
+                  return (
+                    <tr key={row.key}>
+                      <td style={{ ...S.td, fontWeight: 700 }}>{row.label}</td>
+                      <td style={S.td}>
+                        <span style={S.badge(palette.text, palette.bg)}>{palette.label}</span>
+                      </td>
+                      <td style={{ ...S.td, fontSize: 12, color: C.muted }}>{row.detail || "—"}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </div>
+        {dbSummary && (
+          <div style={{ fontSize: 12, color: C.muted, marginBottom: 10 }}>
+            state_values: <strong>{dbSummary.state_values || 0}</strong> · covenant_assets: <strong>{dbSummary.covenant_assets || 0}</strong> · snapshots: <strong>{dbSummary.backup_snapshots || 0}</strong>
+          </div>
+        )}
+        {dbSummary?.scope_records?.length > 0 && (
+          <div style={{ overflowX: "auto", marginBottom: 12 }}>
+            <table style={S.table}>
+              <thead>
+                <tr>
+                  <th style={S.th}>Scope</th>
+                  <th style={S.th}>Record count</th>
+                </tr>
+              </thead>
+              <tbody>
+                {dbSummary.scope_records.map((row) => (
+                  <tr key={row.scope}>
+                    <td style={S.td}>{row.scope}</td>
+                    <td style={S.td}>{row.count}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+        <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center", marginBottom: 8 }}>
+          <select style={{ ...S.select, maxWidth: 260 }} value={dbRecordsTable} onChange={(event) => setDbRecordsTable(event.target.value)} disabled={dbBusy || backupBusy || bundleBusy || !dbApiBaseUrl}>
+            {[
+              "state_values",
+              "comments",
+              "covenantDocs",
+              "ownerActivity",
+              "voteLedger",
+              "primaryVoters",
+              "outreach",
+              "userDirectory",
+              "adminAccess",
+              "adminAccessGrades",
+              "voteEligibility",
+              "legacyVoteEntries",
+              "covenant_assets",
+              "backup_snapshots",
+            ].map((tableName) => (
+              <option key={tableName} value={tableName}>{tableName}</option>
+            ))}
+          </select>
+          <button style={{ ...S.btn("outline"), padding: "7px 12px" }} onClick={loadDbRecords} disabled={dbBusy || backupBusy || bundleBusy || !dbApiBaseUrl}>
+            Load records
+          </button>
+        </div>
+        <div style={{ maxHeight: 260, overflow: "auto", background: C.parchment, border: `1px solid ${C.border}`, borderRadius: 8, padding: 10 }}>
+          <pre style={{ margin: 0, fontSize: 11, lineHeight: 1.45, color: C.ink }}>{JSON.stringify(dbRecords, null, 2)}</pre>
+        </div>
+      </div>
+
+    </div>
+  );
+
+  return (
+    <div>
+      <div style={S.alert("info")}>
+        Admin visibility: this roster tracks lot-level participation, login activity, voting, outreach, and vote eligibility. Outreach fields (contacted, notes, last contact) can be entered directly in each lot row or loaded from CSV import.
+      </div>
       <div style={S.card}>
         <div style={S.cardTitle}>Lot-owner universe settings</div>
         <div style={{ fontSize: 12, color: C.muted, lineHeight: 1.6, marginBottom: 10 }}>
@@ -5276,237 +5531,6 @@ function AdminVotingPage({
         {importErr && <div style={S.alert("danger")}>{importErr}</div>}
         {importMsg && <div style={S.alert("success")}>{importMsg}</div>}
         <input style={{ ...S.input, padding: "7px 10px" }} type="file" accept=".csv,.xlsx,.xlsm,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel.sheet.macroenabled.12" onChange={handleImport} disabled={importing} />
-      </div>
-
-      <div style={S.card}>
-        <div style={S.cardTitle}>Backup / Restore full portal data (JSON)</div>
-        <div style={{ fontSize: 12, color: C.muted, lineHeight: 1.6, marginBottom: 10 }}>
-          Export options: JSON for full-fidelity restore, plus a single-file full CSV export that includes reporting tables and raw stored portal records.
-        </div>
-        {backupErr && <div style={S.alert("danger")}>{backupErr}</div>}
-        {backupMsg && <div style={S.alert("success")}>{backupMsg}</div>}
-        <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
-          <button
-            style={{ ...S.btn("primary"), padding: "7px 12px" }}
-            onClick={handleBackupExport}
-            disabled={backupBusy || bundleBusy}
-          >
-            Export full backup JSON
-          </button>
-          <button
-            style={{ ...S.btn("stone"), padding: "7px 12px" }}
-            onClick={exportCsvBundle}
-            disabled={backupBusy || bundleBusy}
-          >
-            Export full CSV (all data)
-          </button>
-          <input
-            style={{ ...S.input, padding: "7px 10px", maxWidth: 320 }}
-            type="file"
-            accept=".json,application/json"
-            onChange={handleBackupRestore}
-            disabled={backupBusy || bundleBusy}
-          />
-        </div>
-        <div style={{ marginTop: 12, borderTop: `1px solid ${C.border}`, paddingTop: 12 }}>
-          <div style={{ fontSize: 12, color: C.forest, fontWeight: 700, marginBottom: 8 }}>Selective restore options</div>
-          <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center", marginBottom: 10 }}>
-            <label style={{ fontSize: 12, color: C.muted }}>Mode</label>
-            <select
-              style={{ ...S.select, minWidth: 180, padding: "6px 8px" }}
-              value={restoreMode}
-              onChange={(event) => {
-                const nextMode = event.target.value;
-                setRestoreMode(nextMode === "merge" || nextMode === "missing" ? nextMode : "replace");
-              }}
-              disabled={backupBusy || dbBusy}
-            >
-              <option value="replace">Replace selected sections</option>
-              <option value="merge">Merge selected sections</option>
-              <option value="missing">Restore missing values only</option>
-            </select>
-            <button
-              style={{ ...S.btn("outline"), padding: "6px 10px", fontSize: 11 }}
-              onClick={() => setAllRestoreScopes(true)}
-              disabled={backupBusy || dbBusy}
-            >
-              Select all
-            </button>
-            <button
-              style={{ ...S.btn("outline"), padding: "6px 10px", fontSize: 11 }}
-              onClick={() => setAllRestoreScopes(false)}
-              disabled={backupBusy || dbBusy}
-            >
-              Clear all
-            </button>
-          </div>
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: 8 }}>
-            {BACKUP_RESTORE_SCOPE_OPTIONS.map((scope) => (
-              <label
-                key={scope.key}
-                style={{
-                  display: "flex",
-                  alignItems: "center",
-                  gap: 8,
-                  border: `1px solid ${C.border}`,
-                  borderRadius: 8,
-                  padding: "8px 10px",
-                  background: C.white,
-                  fontSize: 12,
-                  color: C.ink,
-                  cursor: "pointer",
-                }}
-              >
-                <input
-                  type="checkbox"
-                  checked={normalizeRestoreScopes(restoreScopes)[scope.key] !== false}
-                  onChange={() => toggleRestoreScope(scope.key)}
-                  disabled={backupBusy || dbBusy}
-                />
-                <span>{scope.label}</span>
-              </label>
-            ))}
-          </div>
-        </div>
-        <div style={{ fontSize: 11, color: C.muted, marginTop: 8 }}>
-          Restore applies only selected sections. Replace mode overwrites those sections; merge mode overlays backup values; missing-only mode fills blanks without replacing existing records.
-        </div>
-      </div>
-
-      <div style={S.card}>
-        <div style={S.cardTitle}>PostgreSQL sync, restore, and record viewer</div>
-        <div style={{ fontSize: 12, color: C.muted, lineHeight: 1.6, marginBottom: 10 }}>
-          Connect to your PostgreSQL API server, push current portal state, restore from database using selected scopes/mode, and inspect records.
-        </div>
-        {dbErr && <div style={S.alert("danger")}>{dbErr}</div>}
-        {dbMsg && <div style={S.alert("success")}>{dbMsg}</div>}
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))", gap: 8, alignItems: "end", marginBottom: 10 }}>
-          <div>
-            <label style={S.label}>Database API base URL</label>
-            <input
-              style={S.input}
-              value={dbApiInput}
-              onChange={(event) => setDbApiInput(event.target.value)}
-              placeholder="http://localhost:8787"
-            />
-            <div style={{ fontSize: 11, color: C.muted, marginTop: 4 }}>
-              Enter only the API host URL (not DATABASE_URL or terminal commands). Leave blank only when the API is same-origin.
-            </div>
-          </div>
-          <button style={{ ...S.btn("stone"), padding: "7px 12px" }} onClick={saveDbApiUrl} disabled={dbBusy}>
-            Save URL
-          </button>
-          <button style={{ ...S.btn("outline"), padding: "7px 12px" }} onClick={testDbConnection} disabled={dbBusy}>
-            Test connection
-          </button>
-        </div>
-        <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 10 }}>
-          <button style={{ ...S.btn("primary"), padding: "7px 12px" }} onClick={syncPortalToDb} disabled={dbBusy}>
-            Sync current portal to PostgreSQL
-          </button>
-          <button style={{ ...S.btn("stone"), padding: "7px 12px" }} onClick={restoreFromDb} disabled={dbBusy}>
-            Restore from PostgreSQL ({restoreMode})
-          </button>
-          <button style={{ ...S.btn("outline"), padding: "7px 12px" }} onClick={loadDbSummary} disabled={dbBusy}>
-            Load DB summary
-          </button>
-          <button style={{ ...S.btn("outline"), padding: "7px 12px" }} onClick={runDbChecklist} disabled={dbBusy}>
-            Run checklist
-          </button>
-        </div>
-        <div style={{ border: `1px solid ${C.border}`, borderRadius: 10, background: C.white, padding: 10, marginBottom: 10 }}>
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, marginBottom: 8 }}>
-            <div style={{ fontSize: 12, fontWeight: 700, color: C.forest }}>Connection checklist</div>
-            <div style={{ fontSize: 11, color: C.muted }}>
-              {checklistCheckedAt ? `Last checked: ${checklistCheckedAt}` : "Not checked yet"}
-            </div>
-          </div>
-          <div style={{ overflowX: "auto" }}>
-            <table style={S.table}>
-              <thead>
-                <tr>
-                  <th style={S.th}>Check</th>
-                  <th style={S.th}>Status</th>
-                  <th style={S.th}>Detail</th>
-                </tr>
-              </thead>
-              <tbody>
-                {checklistRows.map((row) => {
-                  const palette =
-                    row.status === "pass"
-                      ? { text: C.success, bg: C.successLight, label: "PASS" }
-                      : row.status === "fail"
-                        ? { text: C.danger, bg: C.dangerLight, label: "FAIL" }
-                        : row.status === "warn"
-                          ? { text: C.amber, bg: C.amberLight, label: "WARN" }
-                          : { text: C.muted, bg: C.parchmentDark, label: "PENDING" };
-                  return (
-                    <tr key={row.key}>
-                      <td style={{ ...S.td, fontWeight: 700 }}>{row.label}</td>
-                      <td style={S.td}>
-                        <span style={S.badge(palette.text, palette.bg)}>{palette.label}</span>
-                      </td>
-                      <td style={{ ...S.td, fontSize: 12, color: C.muted }}>{row.detail || "—"}</td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        </div>
-        {dbSummary && (
-          <div style={{ fontSize: 12, color: C.muted, marginBottom: 10 }}>
-            state_values: <strong>{dbSummary.state_values || 0}</strong> · covenant_assets: <strong>{dbSummary.covenant_assets || 0}</strong> · snapshots: <strong>{dbSummary.backup_snapshots || 0}</strong>
-          </div>
-        )}
-        {dbSummary?.scope_records?.length > 0 && (
-          <div style={{ overflowX: "auto", marginBottom: 12 }}>
-            <table style={S.table}>
-              <thead>
-                <tr>
-                  <th style={S.th}>Scope</th>
-                  <th style={S.th}>Record count</th>
-                </tr>
-              </thead>
-              <tbody>
-                {dbSummary.scope_records.map((row) => (
-                  <tr key={row.scope}>
-                    <td style={S.td}>{row.scope}</td>
-                    <td style={S.td}>{row.count}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-        <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center", marginBottom: 8 }}>
-          <select style={{ ...S.select, maxWidth: 260 }} value={dbRecordsTable} onChange={(event) => setDbRecordsTable(event.target.value)} disabled={dbBusy}>
-            {[
-              "state_values",
-              "comments",
-              "covenantDocs",
-              "ownerActivity",
-              "voteLedger",
-              "primaryVoters",
-              "outreach",
-              "userDirectory",
-              "adminAccess",
-              "adminAccessGrades",
-              "voteEligibility",
-              "legacyVoteEntries",
-              "covenant_assets",
-              "backup_snapshots",
-            ].map((tableName) => (
-              <option key={tableName} value={tableName}>{tableName}</option>
-            ))}
-          </select>
-          <button style={{ ...S.btn("outline"), padding: "7px 12px" }} onClick={loadDbRecords} disabled={dbBusy}>
-            Load records
-          </button>
-        </div>
-        <div style={{ maxHeight: 260, overflow: "auto", background: C.parchment, border: `1px solid ${C.border}`, borderRadius: 8, padding: 10 }}>
-          <pre style={{ margin: 0, fontSize: 11, lineHeight: 1.45, color: C.ink }}>{JSON.stringify(dbRecords, null, 2)}</pre>
-        </div>
       </div>
 
       <div style={S.statGrid}>
@@ -8312,6 +8336,11 @@ const handleSaveModuleSettings = draft => {
     );
   }
 
+  const adminSections = [
+    ...(user.isAdmin ? [{ id:"admin-votes", label:"Voting roster" }, { id:"admin-docs", label:"Document tools" }] : []),
+    ...(canEditBranding(user, adminAccessGrades, adminAccessEntries) ? [{ id:"admin-branding", label:"Branding" }, { id:"admin-modules", label:"Modules & AI" }, { id:"admin-database", label:"Database & Backup" }] : []),
+  ];
+  const activeAdminSection = adminSections.some(item => item.id === page);
   const navItems = [
     { id:"home", label:brandingSettings.overviewTitle, icon:<Icon.home/> },
     { id:"documents", label:brandingSettings.documentsLabel, icon:<Icon.doc/> },
@@ -8322,10 +8351,7 @@ const handleSaveModuleSettings = draft => {
     ...(!user.isAdmin ? [{ id:"profile", label:"My profile", icon:<Icon.user/> }] : []),
     { id:"comments", label:brandingSettings.commentsLabel, icon:<Icon.chat/> },
     { id:"dashboard", label:brandingSettings.dashboardLabel, icon:<Icon.dash/> },
-    ...(user.isAdmin ? [{ id:"admin-votes", label:"Admin voting roster", icon:<Icon.vote/> }] : []),
-    ...(canEditBranding(user, adminAccessGrades, adminAccessEntries) ? [{id:"admin-branding",label:"Admin branding",icon:<Icon.star/>}] : []),
-    ...(canEditBranding(user,adminAccessGrades,adminAccessEntries)?[{id:"admin-modules",label:"Admin modules & AI",icon:<Icon.star/>}]:[]),
-    ...(user.isAdmin ? [{ id:"admin-docs", label:"Admin document tools", icon:<Icon.doc/> }] : []),
+    ...(user.isAdmin ? [{ id:"admin-votes", label:"Administration", icon:<Icon.lock/> }] : []),
   ].filter(item=>modulePageEnabled(item.id,moduleSettings.modules));
 
   const pageTitles = {
@@ -8339,6 +8365,7 @@ const handleSaveModuleSettings = draft => {
     comments:brandingSettings.commentsLabel !== DEFAULT_BRANDING_SETTINGS.commentsLabel ? brandingSettings.commentsLabel : "Community comments",
     dashboard:brandingSettings.dashboardLabel !== DEFAULT_BRANDING_SETTINGS.dashboardLabel ? brandingSettings.dashboardLabel : "Campaign dashboard",
     "admin-votes":"Admin voting roster",
+    "admin-database":"Database & Backup",
     "admin-branding":"Admin branding controls",
     "admin-modules":"Administrator module and AI settings",
     "admin-docs":"Admin document upload",
@@ -8382,7 +8409,7 @@ const handleSaveModuleSettings = draft => {
   };
   const closeMobileNav = () => setMobileNavOpen(false);
   const navigateToPage = (nextPage) => {
-    if (!navItems.some(item=>item.id===nextPage)) return;
+    if (!navItems.some(item=>item.id===nextPage) && !adminSections.some(item=>item.id===nextPage)) return;
     setPage(nextPage);
     closeMobileNav();
   };
@@ -8428,7 +8455,7 @@ const handleSaveModuleSettings = draft => {
         </div>
         <nav style={S.sidebarNav}>
           {navItems.map(item => (
-            <div key={item.id} style={S.navItem(page===item.id)} onClick={() => navigateToPage(item.id)}>
+            <div key={item.id} style={S.navItem(page===item.id || (item.id === "admin-votes" && activeAdminSection))} onClick={() => navigateToPage(item.id)}>
               {item.icon}{item.label}
             </div>
           ))}
@@ -8496,9 +8523,12 @@ const handleSaveModuleSettings = draft => {
           <div style={S.alert(uploadDrivenStatusBadge.alertType)}>
             <strong>Portal build/status:</strong> Build {PORTAL_BUILD_VERSION} · {uploadDrivenStatusBadge.detail}
           </div>
-          {user.isAdmin && (
-            <div style={S.alert("warn")}>
-              <strong>Admin Control Mode active:</strong> You have access to admin roster tools, lot-count settings, eligibility controls, CSV import/export, and full JSON backup/restore.
+          {activeAdminSection && (
+            <div style={S.card}>
+              <div style={S.cardTitle}>Administration Center</div>
+              <nav aria-label="Administration sections" style={{display:"flex",flexWrap:"wrap",gap:8}}>
+                {adminSections.map(section => <button key={section.id} type="button" aria-current={page===section.id ? "page" : undefined} style={{...S.btn(page===section.id ? "primary" : "outline"),minHeight:44}} onClick={()=>navigateToPage(section.id)}>{section.label}</button>)}
+              </nav>
             </div>
           )}
           {page === "home" && brandingSettings.overviewDescription && <div style={S.alert("info")}>{brandingSettings.overviewDescription}</div>}
@@ -8522,8 +8552,10 @@ const handleSaveModuleSettings = draft => {
               operationalStats={operationalStats}
             />
           )}
-          {page === "admin-votes" && user.isAdmin && (
+          {((page === "admin-votes" && user.isAdmin) || (page === "admin-database" && canEditBranding(user, adminAccessGrades, adminAccessEntries))) && (
             <AdminVotingPage
+              key={page}
+              databaseOnly={page === "admin-database"}
               comments={comments}
               ownerActivity={ownerActivity}
               voteLedger={voteLedger}
