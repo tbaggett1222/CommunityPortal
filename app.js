@@ -25533,7 +25533,7 @@ var FallingWatersPortal = (() => {
     }, [page]);
     (0, import_react.useEffect)(() => {
       const result = consolidateCovenantDocs(covenantDocs);
-      if (result.removedCount > 0) {
+      if (result.removedCount > 0 || result.docs.length !== covenantDocs.length) {
         cleanupRemovedCovenantAssets(result.removedDocs, result.docs);
         setCovenantDocs(result.docs);
       }
