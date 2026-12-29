@@ -1177,6 +1177,13 @@ const extractCovenantText = async (file) => {
   }
 };
 
+const MAX_UPLOAD_ANALYSIS_TEXT_CHARS = 250000;
+
+const normalizeExtractedCovenantText = (rawText) => {
+  const printableText = String(rawText || "").replace(/[^\x09\x0A\x0D\x20-\x7E]/g, " ");
+  return printableText.replace(/\s+/g, " ").trim();
+};
+
 const buildUploadAnalysisDiagnostics = (file, extractedText) => {
   if (!file) {
     return "Analysis diagnostics: no file text was provided, so comparison notes are metadata-only.";
@@ -1186,7 +1193,7 @@ const buildUploadAnalysisDiagnostics = (file, extractedText) => {
     return `Analysis diagnostics: ${file.name} is not a supported in-browser text extraction type; comparison notes may remain metadata-only.`;
   }
 
-  const normalizedText = String(extractedText || "").replace(/\s+/g, " ").trim();
+  const normalizedText = normalizeExtractedCovenantText(extractedText);
   if (!normalizedText) {
     return `Analysis diagnostics: no readable text was detected in ${file.name}. If this is a scanned PDF, run OCR and re-upload for richer analysis.`;
   }
@@ -1470,7 +1477,7 @@ const deleteCovenantAssetBlob = async (id) => {
 };
 
 const summarizeUploadedCovenant = (rawText, existingDocsCount) => {
-  const text = (rawText || "").toLowerCase();
+  const text = normalizeExtractedCovenantText(rawText).toLowerCase();
   if (!text.trim()) {
     return [
       "Automatic comparison summary unavailable: readable text could not be extracted. If this is a scanned PDF, run OCR or upload a text-based copy for richer analysis.",
@@ -2470,6 +2477,7 @@ function AdminDocumentsPage({ user, docs, onAddDocument, onDeleteDocument, onCon
         extractedText = await extractCovenantText(file);
       }
       const diagnosticsMessage = buildUploadAnalysisDiagnostics(file, extractedText);
+      const analysisText = normalizeExtractedCovenantText(extractedText).slice(0, MAX_UPLOAD_ANALYSIS_TEXT_CHARS);
 
       const autoCompareSummary = summarizeUploadedCovenant(extractedText, docs.length);
       const statusLabel =
@@ -2496,6 +2504,7 @@ function AdminDocumentsPage({ user, docs, onAddDocument, onDeleteDocument, onCon
         attachmentNotice,
         notes: notes.trim(),
         sections: notes.trim() ? [{ heading: "Admin summary", text: notes.trim() }] : [],
+        analysisText,
         autoCompareSummary,
       });
 
