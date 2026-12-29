@@ -6,7 +6,7 @@ This is an operator-only, server-side foundation, not a live homeowner feature. 
 
 Use Node 22+ on a trusted computer/server. Set OPENAI_API_KEY, OPENAI_MODEL, ANTHROPIC_API_KEY and ANTHROPIC_MODEL in its secret environment using approved current model IDs. Do not put keys in the frontend, GitHub Pages, source files, or commits. Provider access and usage are billed separately under the relevant provider plans. No external requests happen unless the CLI is explicitly invoked, and there are at most two requests per run, without automatic retry or fallback. Output budget is bounded but input token costs vary.
 
-Assignments are server-owned. Defaults are in server/ai/orchestrator.cjs; operators can override via PORTAL_AI_ASSIGNMENTS (JSON object mapping task to an array of one or two distinct provider IDs). Only OpenAI and Claude are currently implemented. Gemini and Grok require future reviewed adapters. Example: {"comparison":["claude","openai"],"homeowner_question":["openai"]}.
+Assignments are server-owned. Defaults are in server/ai/orchestrator.cjs; operators can override via PORTAL_AI_ASSIGNMENTS (JSON object mapping task to an array of one or two distinct provider IDs). OpenAI, Claude, Gemini and Grok adapters are now implemented. Set GEMINI_API_KEY, GEMINI_MODEL, XAI_API_KEY and XAI_MODEL only when selecting those providers for the operator CLI. All four are mock-tested; live API compatibility is not yet verified. The registry supports code-reviewed future adapters. Example: {"comparison":["claude","openai"],"homeowner_question":["openai"]}.
 
 ## Inputs and workflow
 
@@ -39,5 +39,15 @@ The CLI refuses to overwrite an existing report. Keep local reports secure; they
 2. Benchmark against attorney-validated expected findings from actual recorded covenants and amendments.
 3. Establish authenticated tenant-scoped persistence, immutable analysis version lineage, access control, audit and budget limits.
 4. Add super-admin-only configuration UI and authenticated job endpoints; do not expose API keys.
-5. Add Gemini/Grok adapters only after evaluating accuracy and costs.
+5. Validate all four provider adapters and evaluate accuracy and costs before activating any new provider.
 6. Integrate reviewed results with the existing comparison, risk and proposed CC&R modules without replacing existing content or changing the established schema without approval.
+
+## Hybrid billing and database portability (second phase)
+
+The new server-only tenant service validates provider/model/billing selections against a platform-owned entitlement policy, supports separate managed and BYOK secrets per task, requires explicit source disclosure approval for every selected provider, rejects missing customer credentials without fallback, reserves budget and records usage through trusted service interfaces. The actual identity provider, authorization checks, encrypted vault, atomic quota ledger and billing settlement implementations are still required before enabling it. Do not pass user-asserted roles, tenant IDs or policy objects directly into these interfaces. Store no raw keys in settings. Real costs may include failed requests: the ledger must reserve and reconcile conservatively. Provider results retain requested route, model, settings version and source digest; independent reports are never automatically approved.
+
+A PostgreSQL-compatible repository and trusted placement router now support shared, dedicated or customer-managed pools through injection. No network connections are configured, no schema migration has run, and the existing sync server is unchanged. The proposed additive SQL lives at server/data/proposed-migrations/001_ai_settings_and_reports.sql. Review before applying, create non-owner least-privilege backend roles, test RLS with real PostgreSQL, grants, tenant isolation, optimistic concurrency, backups, disaster recovery, and migration rollback. Custom session settings are not an authorization boundary against untrusted SQL clients. Never expose a SQL connection directly to residents. Do not apply the migration until the owner approves it and a backup is verified.
+
+Database migration between hosting providers needs controlled export/import, record count and checksum verification, dependency/extension compatibility, encryption, audit, maintenance window and rollback. No automatic switching or migration. Real customer-owned database access requires separately approved network/security/credential setup.
+
+All operator configuration remains off the production site. The existing UI has no new AI controls yet.

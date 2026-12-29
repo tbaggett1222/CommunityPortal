@@ -1,0 +1,24 @@
+/* Also loaded by the standalone app.js runtime, not just the Vite source. */
+@media (max-width: 1024px) {
+  body { margin: 0; }
+  #root { max-width: 100%; }
+  #root *, #root *::before, #root *::after { box-sizing: border-box; }
+  #root input:not([type="checkbox"]):not([type="radio"]),
+  #root select, #root textarea { font-size: 16px !important; max-width: 100%; }
+  #root button, #root select { min-height: 44px; }
+  #root img, #root video { max-width: 100%; height: auto; }
+  #root iframe { max-width: 100%; }
+  #root [style*="overflow-x: auto"] { max-width: 100%; }
+  #root [style*="grid-template-columns: repeat(auto-fit"] {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)) !important;
+  }
+}
+@media (max-width: 600px) {
+  /* Login screen: preserve room for the form and avoid iOS input zoom. */
+  #root > div[style*="justify-content: center"][style*="min-height"] { padding: 12px !important; min-height: 100dvh !important; }
+  #root > div[style*="justify-content: center"][style*="min-height"] > div { padding: 24px !important; max-width: 100%; min-width: 0; }
+  #root [style*="grid-template-columns: repeat(3"] { grid-template-columns: minmax(0, 1fr) !important; }
+}
+@media (prefers-reduced-motion: reduce) {
+  #root [style*="transition"] { transition-duration: 0s !important; }
+}

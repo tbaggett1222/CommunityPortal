@@ -71,7 +71,7 @@ async function analyze(request, { adapters = providers, assignments = TASKS, max
   const selected = assignments[input.task]
   if (!Array.isArray(selected) || selected.length < 1 || selected.length > 2 ||
       new Set(selected).size !== selected.length ||
-      selected.some(n => !['openai', 'claude', 'gemini', 'grok'].includes(n) || typeof adapters[n] !== 'function')) throw new Error('Invalid or unavailable provider assignment')
+      selected.some(n => typeof n !== 'string' || !Object.hasOwn(adapters, n) || typeof adapters[n] !== 'function')) throw new Error('Invalid or unavailable provider assignment')
   if (!Number.isSafeInteger(maxOutputTokens) || maxOutputTokens < 256 || maxOutputTokens > 16000) throw new Error('Invalid output token limit')
   // Check all production credentials before incurring charges.
   if (adapters === providers) selected.forEach(providers.configured)
