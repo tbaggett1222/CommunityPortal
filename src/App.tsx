@@ -4131,6 +4131,49 @@ function PasswordResetRequestsCard({ onFetchResetRequests, onResolveResetRequest
 }
 
 // ── ADMIN VOTING PAGE ────────────────────────────────────────────────────────
+// DATABASE_PREFERENCE_UI_START
+const DB_PROVIDER_CATALOG = {"engine":"postgres","modes":[{"id":"shared","label":"Platform managed"},{"id":"dedicated","label":"Dedicated HOA database"},{"id":"byodb","label":"Bring your own database"}],"providers":[{"id":"neon","label":"Neon PostgreSQL"},{"id":"render","label":"Render PostgreSQL"},{"id":"supabase","label":"Supabase PostgreSQL"},{"id":"aws","label":"Amazon RDS PostgreSQL"},{"id":"azure","label":"Azure Database for PostgreSQL"},{"id":"other-postgres","label":"Other approved PostgreSQL host"}]};
+const DB_PREF_DRAFT_KEY = "communityportal_database_preference_draft_v1";
+function normalizeDatabasePreferenceDraft(raw) {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw) || Object.keys(raw).length!==3 ||
+      Object.keys(raw).some(key=>!["engine","mode","provider"].includes(key)) || raw.engine!=="postgres" ||
+      !DB_PROVIDER_CATALOG.modes.some(row=>row.id===raw.mode) || !DB_PROVIDER_CATALOG.providers.some(row=>row.id===raw.provider)) return null;
+  return {engine:"postgres",mode:raw.mode,provider:raw.provider};
+}
+function DatabasePreferencePanel() {
+  const h=React.createElement;
+  const [draft,setDraft]=React.useState(()=>{
+    try{return normalizeDatabasePreferenceDraft(JSON.parse(localStorage.getItem(DB_PREF_DRAFT_KEY)||"null"))||{engine:"postgres",mode:"shared",provider:""};}
+    catch{return {engine:"postgres",mode:"shared",provider:""};}
+  });
+  const [message,setMessage]=React.useState("");
+  const [error,setError]=React.useState("");
+  const change=(key,value)=>{setDraft(previous=>({...previous,[key]:value}));setMessage("");setError("");};
+  const save=()=>{
+    const value=normalizeDatabasePreferenceDraft(draft);
+    if(!value){setError("Select a PostgreSQL hosting provider first.");return;}
+    try{localStorage.setItem(DB_PREF_DRAFT_KEY,JSON.stringify(value));setMessage("Preference saved on this device. No database connection or migration has been changed.");setError("");}
+    catch{setError("Could not save the local preference.");setMessage("");}
+  };
+  const reset=()=>{
+    try{localStorage.removeItem(DB_PREF_DRAFT_KEY);setDraft({engine:"postgres",mode:"shared",provider:""});setMessage("Local preference cleared.");setError("");}
+    catch{setError("Could not clear the local preference.");setMessage("");}
+  };
+  return h("section",{style:S.card,"aria-label":"Database hosting preference"},
+    h("div",{style:S.cardTitle},"Database hosting preference"),
+    h("p",{style:{fontSize:13,color:C.muted,lineHeight:1.6}},"Plan a provider-independent PostgreSQL deployment. This is a local preference draft, not a live connection or an approved HOA request."),
+    error&&h("div",{style:S.alert("danger"),role:"alert"},error),
+    message&&h("div",{style:S.alert("success"),role:"status"},message),
+    h("div",{style:{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(min(220px,100%),1fr))",gap:12}},
+      h("label",{style:{display:"grid",gap:6,fontSize:13}},"Hosting model",h("select",{style:{...S.select,minHeight:44,width:"100%"},value:draft.mode,onChange:e=>change("mode",e.target.value)},DB_PROVIDER_CATALOG.modes.map(row=>h("option",{key:row.id,value:row.id},row.label)))),
+      h("label",{style:{display:"grid",gap:6,fontSize:13}},"Preferred PostgreSQL host",h("select",{style:{...S.select,minHeight:44,width:"100%"},value:draft.provider,onChange:e=>change("provider",e.target.value)},h("option",{value:""},"Select provider"),DB_PROVIDER_CATALOG.providers.map(row=>h("option",{key:row.id,value:row.id},row.label)))),
+      h("div",{style:{fontSize:13}},h("strong",null,"Database engine"),h("p",{style:{color:C.muted,margin:"6px 0"}},"PostgreSQL · platform-controlled schema"))
+    ),
+    h("p",{style:{fontSize:12,color:C.muted,lineHeight:1.6}},"Platform-managed uses a shared service with tenant isolation. Dedicated uses an HOA-specific database. Bring your own database requires platform approval and secure onboarding. All actual deployments, credentials, and provider migrations must be managed on the server."),
+    h("div",{style:{display:"flex",gap:8,flexWrap:"wrap"}},h("button",{type:"button",style:{...S.btn("primary"),minHeight:44},onClick:save,disabled:!draft.provider},"Save local preference"),h("button",{type:"button",style:{...S.btn("outline"),minHeight:44},onClick:reset},"Clear preference"))
+  );
+}
+// DATABASE_PREFERENCE_UI_END
 function AdminVotingPage({
   databaseOnly = false,
   comments,
@@ -5000,6 +5043,7 @@ function AdminVotingPage({
 
   if (databaseOnly) return (
     <div>
+      <DatabasePreferencePanel/>
       <div style={S.card}>
         <div style={S.cardTitle}>Storage & connection</div>
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(220px, 100%), 1fr))", gap: 12 }}>
@@ -5008,7 +5052,7 @@ function AdminVotingPage({
             <p style={{ fontSize: 13, color: C.muted, margin: "8px 0 0" }}>Local browser data and JSON backups.</p>
           </div>
           <div style={{ border: `1px solid ${C.border}`, borderRadius: 10, padding: 12 }}>
-            <strong>Dedicated Render PostgreSQL</strong>
+            <strong>PostgreSQL backend</strong>
             <p style={{ fontSize: 13, color: C.muted, margin: "8px 0 0" }}>{dbApiBaseUrl ? "API URL configured — connection and database readiness must be verified." : "Not configured. Continue using JSON until the secure backend is ready."}</p>
           </div>
         </div>
@@ -5150,7 +5194,7 @@ function AdminVotingPage({
       <div style={S.card}>
         <div style={S.cardTitle}>PostgreSQL sync, restore, and record viewer</div>
         <div style={{ fontSize: 12, color: C.muted, lineHeight: 1.6, marginBottom: 10 }}>
-          Configure the dedicated CommunityPortal API only after its authenticated PostgreSQL backend is deployed. Never enter a PostgreSQL connection string or the Falling Waters API here.
+          Configure the CommunityPortal API only after its authenticated PostgreSQL backend is deployed. Never enter a PostgreSQL connection string or the Falling Waters API here.
         </div>
         {dbErr && <div style={S.alert("danger")}>{dbErr}</div>}
         {dbMsg && <div style={S.alert("success")}>{dbMsg}</div>}
@@ -5161,10 +5205,10 @@ function AdminVotingPage({
               style={S.input}
               value={dbApiInput}
               onChange={(event) => setDbApiInput(event.target.value)}
-              placeholder="https://communityportal-api.onrender.com"
+              placeholder="https://your-communityportal-api.example.com"
             />
             <div style={{ fontSize: 11, color: C.muted, marginTop: 4 }}>
-              Enter only the API host URL (not DATABASE_URL or terminal commands). Save the dedicated CommunityPortal HTTPS API host before using database actions.
+              Enter only the API host URL (not DATABASE_URL or terminal commands). Save the CommunityPortal HTTPS API host before using database actions.
             </div>
           </div>
           <button style={{ ...S.btn("stone"), padding: "7px 12px" }} onClick={saveDbApiUrl} disabled={dbBusy || backupBusy || bundleBusy}>

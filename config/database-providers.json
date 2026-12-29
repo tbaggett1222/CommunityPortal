@@ -1,0 +1,16 @@
+{
+  "engine": "postgres",
+  "modes": [
+    {"id":"shared","label":"Platform managed"},
+    {"id":"dedicated","label":"Dedicated HOA database"},
+    {"id":"byodb","label":"Bring your own database"}
+  ],
+  "providers": [
+    {"id":"neon","label":"Neon PostgreSQL"},
+    {"id":"render","label":"Render PostgreSQL"},
+    {"id":"supabase","label":"Supabase PostgreSQL"},
+    {"id":"aws","label":"Amazon RDS PostgreSQL"},
+    {"id":"azure","label":"Azure Database for PostgreSQL"},
+    {"id":"other-postgres","label":"Other approved PostgreSQL host"}
+  ]
+}
