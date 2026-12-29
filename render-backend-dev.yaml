@@ -1,0 +1,23 @@
+# Optional development diagnostics only. No Render database provisioned.
+# Deliberately separate from render.yaml and render-database.yaml.
+services:
+  - type: web
+    name: communityportal-api-dev
+    runtime: node
+    plan: free
+    region: virginia
+    branch: main
+    rootDir: server/staging
+    autoDeployTrigger: "off"
+    buildCommand: npm ci --ignore-scripts && npm test
+    startCommand: node api.cjs
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_VERSION
+        value: "22.24.0"
+      - key: PORTAL_DB_ENV
+        value: development
+      - key: PORTAL_EXPECTED_DB_HOST
+        sync: false
+      - key: PORTAL_RUNTIME_DATABASE_URL
+        sync: false
