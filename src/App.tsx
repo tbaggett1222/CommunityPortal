@@ -1359,9 +1359,9 @@ const shouldAttemptCovenantTextExtraction = (file) => {
   if (!file) return false;
   const fileType = String(file.type || "").toLowerCase();
   const fileName = String(file.name || "").toLowerCase();
+  if (fileType.includes("pdf") || fileName.endsWith(".pdf")) return false; // PDFs require the page-aware server extractor.
   if (fileType.includes("text")) return true;
-  if (fileType.includes("pdf")) return true;
-  return [".txt", ".md", ".rtf", ".csv", ".json", ".xml", ".html", ".htm", ".pdf"].some((ext) => fileName.endsWith(ext));
+  return [".txt", ".md", ".rtf", ".csv", ".json", ".xml", ".html", ".htm"].some((ext) => fileName.endsWith(ext));
 };
 
 const extractCovenantText = async (file) => {
@@ -2547,7 +2547,7 @@ function DocumentsPage({ docs }) {
 
   return (
     <div>
-      <div style={S.alert("info")}><strong>Uploaded covenant records.</strong> This library is upload-driven: only documents added by your HOA admin appear here. Open any record to review sections, notes, and auto-compare signals.</div>
+      <div style={S.alert("info")}><strong>Uploaded covenant records.</strong> This library is upload-driven: only documents added by your HOA admin appear here. Open records to review sections and notes. Automated AI review is not connected; existing keyword signals are preliminary and may be inaccurate. PDF extraction requires the server workflow.</div>
       {safeDocs.length === 0 && (
         <div style={S.card}>
           <div style={{ fontSize: 13, color: C.muted, lineHeight: 1.7 }}>
@@ -2977,7 +2977,7 @@ function ComparisonPage({ docs }) {
   return (
     <div>
       <div style={S.alert("warn")}>
-        <strong>Upload-driven analysis:</strong> this comparison is generated only from documents uploaded in this portal.
+        <strong>Preliminary keyword preview — not an AI legal review:</strong> these signals can be incomplete or inaccurate. Do not infer missing clauses or agreement from failed extraction.
       </div>
       <div style={S.alert("info")}>
         {analysis.docs.length} uploaded document{analysis.docs.length === 1 ? "" : "s"} are included in this analysis.
@@ -3338,9 +3338,9 @@ function RisksPage({ docs }) {
   const riskCards = analysis.risks.length > 0
     ? analysis.risks
     : [{
-      title: "No major risk conflicts detected",
+      title: "No conflict signal captured — review required",
       risk: "low",
-      detail: "Uploaded documents appear aligned on the tracked signal categories.",
+      detail: "Keyword signals cannot establish that the documents agree.",
       recommendation: "Continue documenting board decisions and keep uploads current.",
     }];
 
@@ -3357,7 +3357,7 @@ function RisksPage({ docs }) {
   return (
     <div>
       <div style={S.alert("danger")}>
-        <strong>Upload-driven risk view:</strong> these risk cards come from differences and gaps detected across uploaded covenant records.
+        <strong>Preliminary keyword risk signals — not an AI legal review:</strong> missing text is not proof of legal risk. A source-based review and administrator approval are required.
       </div>
       {riskCards.map((risk, idx) => {
         const style = severityStyle[risk.risk] || severityStyle.medium;

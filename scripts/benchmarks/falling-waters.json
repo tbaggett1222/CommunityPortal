@@ -1,0 +1,30 @@
+{
+  "name":"Falling Waters legacy analysis (regression benchmark only)",
+  "publicUrl":"https://tbaggett1222.github.io/FALLING-WATERS-ONE-COMMUNITY-COVENANTS/",
+  "source":"https://github.com/tbaggett1222/FALLING-WATERS-ONE-COMMUNITY-COVENANTS/blob/main/app.js#L22664",
+  "note":"Prior Claude-derived summaries in repository, not independently verified source law. Never send this fixture to the AI or use it to produce resident findings. Matches indicate candidate coverage only, not accuracy; human review is required. Expiration/renewal and any claimed attorney findings require separate source review.",
+  "checks":[
+    {"id":"2008-amendment","stage":"extraction","year":"2008","topic":"amendment","patterns":["67%|sixty.seven|two.thirds","class a|all .*votes|total"]},
+    {"id":"2014-amendment","stage":"extraction","year":"2014","topic":"amendment","patterns":["67%|sixty.seven|two.thirds","voting|present|meeting"]},
+    {"id":"2021-amendment","stage":"extraction","year":"2021","topic":"amendment","patterns":["2/3|two.thirds|67%","all|total"]},
+    {"id":"2008-leasing","stage":"extraction","year":"2008","topic":"leasing","patterns":["one.year|1.year|12.month|one \\(1\\) year"]},
+    {"id":"2014-minimum-size","stage":"extraction","year":"2014","topic":"architecture","patterns":["1,?400","1,?800"]},
+    {"id":"2014-assessment","stage":"extraction","year":"2014","topic":"assessments","patterns":["10%|ten percent","increase|cap|maximum"]},
+    {"id":"2021-str","stage":"extraction","year":"2021","topic":"str","patterns":["prohibit|ban|not allowed|shall not|under no circumstances"]},
+    {"id":"2021-hardship","stage":"extraction","year":"2021","topic":"leasing","patterns":["hardship"]},
+    {"id":"2008-statutory","stage":"extraction","year":"2008","topic":"statutory","patterns":["opt.out|not intended|not submit|exclud"]},
+    {"id":"2021-statutory","stage":"extraction","year":"2021","topic":"statutory","patterns":["opt.in|submit|subject to"]},
+    {"id":"2014-duration","stage":"extraction","year":"2014","topic":"duration","patterns":["2040","renew|10.year|ten.year"]},
+    {"id":"comparison-amendment","stage":"comparison","topic":"amendment","patterns":["quorum|denominator|voting|attendance","67%|two.thirds|2/3"]},
+    {"id":"comparison-leasing","stage":"comparison","topic":"leasing","patterns":["hardship|permit","one.year|1.year|12.month"]},
+    {"id":"comparison-assessments","stage":"comparison","topic":"assessments","patterns":["10%|ten percent","cap|increase"]},
+    {"id":"risk-title-sales","stage":"risk_review","topic":"title_sales","patterns":[]},
+    {"id":"risk-financing","stage":"risk_review","topic":"financing","patterns":[]},
+    {"id":"risk-str","stage":"risk_review","topic":"str_enforcement","patterns":[]},
+    {"id":"risk-validity","stage":"risk_review","topic":"enforcement_validity","patterns":[]},
+    {"id":"risk-assessments","stage":"risk_review","topic":"assessment_exposure","patterns":[]},
+    {"id":"risk-duration","stage":"risk_review","topic":"expiration_renewal","patterns":[]},
+    {"id":"risk-safety","stage":"risk_review","topic":"safety_policy","patterns":[]},
+    {"id":"risk-governance","stage":"risk_review","topic":"governance_legitimacy","patterns":[]}
+  ]
+}
