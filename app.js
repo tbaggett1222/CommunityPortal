@@ -23164,6 +23164,7 @@ THEME_PRESETS["indigo-gold"] = {id:"indigo-gold",label:"Indigo & warm gold",colo
     return a.idx - b.idx;
   }).map((entry) => entry.doc);
   var Icon = {
+    database: () => import_react.default.createElement("svg",{width:16,height:16,viewBox:"0 0 24 24",fill:"none",stroke:"currentColor",strokeWidth:2},import_react.default.createElement("ellipse",{cx:12,cy:5,rx:9,ry:3}),import_react.default.createElement("path",{d:"M3 5v14c0 4 18 4 18 0V5M3 12c0 4 18 4 18 0"})),
     home: () => /* @__PURE__ */ import_react.default.createElement("svg", { width: "16", height: "16", viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: "2" }, /* @__PURE__ */ import_react.default.createElement("path", { d: "M3 9l9-7 9 7v11a2 2 0 01-2 2H5a2 2 0 01-2-2z" }), /* @__PURE__ */ import_react.default.createElement("polyline", { points: "9,22 9,12 15,12 15,22" })),
     doc: () => /* @__PURE__ */ import_react.default.createElement("svg", { width: "16", height: "16", viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: "2" }, /* @__PURE__ */ import_react.default.createElement("path", { d: "M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z" }), /* @__PURE__ */ import_react.default.createElement("polyline", { points: "14,2 14,8 20,8" })),
     compare: () => /* @__PURE__ */ import_react.default.createElement("svg", { width: "16", height: "16", viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: "2" }, /* @__PURE__ */ import_react.default.createElement("rect", { x: "3", y: "3", width: "8", height: "18", rx: "1" }), /* @__PURE__ */ import_react.default.createElement("rect", { x: "13", y: "3", width: "8", height: "18", rx: "1" })),
@@ -24251,6 +24252,7 @@ function AdminCovenantReviewPanel(){
     }))));
   }
   function AdminVotingPage({
+    databaseOnly = false,
     comments,
     ownerActivity,
     voteLedger,
@@ -24884,6 +24886,9 @@ function AdminCovenantReviewPanel(){
       }
       const safeUrl = String(result?.value || "").trim();
       setDbApiInput(safeUrl);
+      setDbChecklist(null);
+      setDbSummary(null);
+      setDbRecords([]);
       setDbMsg(
         safeUrl ? `Database API URL saved: ${safeUrl}` : "Database API URL cleared (will use same-origin /api routes)."
       );
@@ -25028,7 +25033,12 @@ function AdminCovenantReviewPanel(){
       setTransferMsg(result?.message || "Primary voter transfer recorded.");
       setTimeout(() => setTransferMsg(""), 4500);
     };
-    return /* @__PURE__ */ import_react.default.createElement("div", null, /* @__PURE__ */ import_react.default.createElement("div", { style: S.alert("info") }, "Admin visibility: this roster tracks lot-level participation, login activity, voting, outreach, and vote eligibility. Outreach fields (contacted, notes, last contact) can be entered directly in each lot row or loaded from CSV import."), /* @__PURE__ */ import_react.default.createElement("div", { style: S.alert(backupHealthLevel === "healthy" ? "success" : backupHealthLevel === "stale" ? "warn" : "danger") }, /* @__PURE__ */ import_react.default.createElement("strong", null, "Backup health:"), " ", backupHealthText, " ", backupHealthGuidance), /* @__PURE__ */ import_react.default.createElement("div", { style: S.card }, /* @__PURE__ */ import_react.default.createElement("div", { style: S.cardTitle }, "Backup health policy"), /* @__PURE__ */ import_react.default.createElement("div", { style: { fontSize: 12, color: C.muted, lineHeight: 1.6, marginBottom: 10 } }, "Set how many days can pass before backup health is marked stale."), backupThresholdErr && /* @__PURE__ */ import_react.default.createElement("div", { style: S.alert("danger") }, backupThresholdErr), backupThresholdMsg && /* @__PURE__ */ import_react.default.createElement("div", { style: S.alert("success") }, backupThresholdMsg), /* @__PURE__ */ import_react.default.createElement("div", { style: { display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center", marginBottom: 8 } }, /* @__PURE__ */ import_react.default.createElement(
+    if (databaseOnly) return /* @__PURE__ */ import_react.default.createElement("div", null, import_react.default.createElement("div", {style:S.card},
+      import_react.default.createElement("div", {style:S.cardTitle}, "Storage & connection"),
+      import_react.default.createElement("div", {style:{display:"grid",gridTemplateColumns:"repeat(auto-fit, minmax(min(220px, 100%), 1fr))",gap:12}},
+        import_react.default.createElement("div", {style:{border:`1px solid ${C.border}`,borderRadius:10,padding:12}}, import_react.default.createElement("strong",null,"CommunityPortal — current storage"), import_react.default.createElement("p",{style:{fontSize:13,color:C.muted,margin:"8px 0 0"}},"Local browser data and JSON backups.")),
+        import_react.default.createElement("div", {style:{border:`1px solid ${C.border}`,borderRadius:10,padding:12}}, import_react.default.createElement("strong",null,"Dedicated Render PostgreSQL"), import_react.default.createElement("p",{style:{fontSize:13,color:C.muted,margin:"8px 0 0"}},dbApiBaseUrl ? "API URL configured — connection and database readiness must be verified." : "Not configured. Continue using JSON until the secure backend is ready."))
+      ), import_react.default.createElement("p",{style:{fontSize:12,color:C.muted,marginBottom:0}},"Falling Waters is a separate environment. Automated server backups and multi-HOA authorization require backend setup; this page manages the existing local exports and sync controls.")), /* @__PURE__ */ import_react.default.createElement("div", { style: S.alert(backupHealthLevel === "healthy" ? "success" : backupHealthLevel === "stale" ? "warn" : "danger") }, /* @__PURE__ */ import_react.default.createElement("strong", null, "Backup health:"), " ", backupHealthText, " ", backupHealthGuidance), /* @__PURE__ */ import_react.default.createElement("div", { style: S.card }, /* @__PURE__ */ import_react.default.createElement("div", { style: S.cardTitle }, "Backup health policy"), /* @__PURE__ */ import_react.default.createElement("div", { style: { fontSize: 12, color: C.muted, lineHeight: 1.6, marginBottom: 10 } }, "Set how many days can pass before backup health is marked stale."), backupThresholdErr && /* @__PURE__ */ import_react.default.createElement("div", { style: S.alert("danger") }, backupThresholdErr), backupThresholdMsg && /* @__PURE__ */ import_react.default.createElement("div", { style: S.alert("success") }, backupThresholdMsg), /* @__PURE__ */ import_react.default.createElement("div", { style: { display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center", marginBottom: 8 } }, /* @__PURE__ */ import_react.default.createElement(
       "input",
       {
         style: { ...S.input, maxWidth: 180 },
@@ -25048,7 +25058,116 @@ function AdminCovenantReviewPanel(){
       },
       days,
       " days"
-    ))), /* @__PURE__ */ import_react.default.createElement("div", { style: { fontSize: 11, color: C.muted } }, "Current stale threshold: ", /* @__PURE__ */ import_react.default.createElement("strong", null, effectiveBackupHealthThresholdDays, " days"))), /* @__PURE__ */ import_react.default.createElement("div", { style: S.card }, /* @__PURE__ */ import_react.default.createElement("div", { style: S.cardTitle }, "Lot-owner universe settings"), /* @__PURE__ */ import_react.default.createElement("div", { style: { fontSize: 12, color: C.muted, lineHeight: 1.6, marginBottom: 10 } }, "Set how many lots are included in official participation and vote math. The 2/3 threshold updates automatically."), /* @__PURE__ */ import_react.default.createElement("div", { style: { display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" } }, /* @__PURE__ */ import_react.default.createElement(
+    ))), /* @__PURE__ */ import_react.default.createElement("div", { style: { fontSize: 11, color: C.muted } }, "Current stale threshold: ", /* @__PURE__ */ import_react.default.createElement("strong", null, effectiveBackupHealthThresholdDays, " days"))), /* @__PURE__ */ import_react.default.createElement("div", { style: S.card }, /* @__PURE__ */ import_react.default.createElement("div", { style: S.cardTitle }, "Backup / Restore full portal data (JSON)"), /* @__PURE__ */ import_react.default.createElement("div", { style: { fontSize: 12, color: C.muted, lineHeight: 1.6, marginBottom: 10 } }, "Export options: JSON for full-fidelity restore, plus a single-file full CSV export that includes reporting tables and raw stored portal records."), backupErr && /* @__PURE__ */ import_react.default.createElement("div", { style: S.alert("danger") }, backupErr), backupMsg && /* @__PURE__ */ import_react.default.createElement("div", { style: S.alert("success") }, backupMsg), /* @__PURE__ */ import_react.default.createElement("div", { style: { display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" } }, /* @__PURE__ */ import_react.default.createElement(
+      "button",
+      {
+        style: { ...S.btn("primary"), padding: "7px 12px" },
+        onClick: handleBackupExport,
+        disabled: backupBusy || bundleBusy || dbBusy
+      },
+      "Export full backup JSON"
+    ), /* @__PURE__ */ import_react.default.createElement(
+      "button",
+      {
+        style: { ...S.btn("stone"), padding: "7px 12px" },
+        onClick: exportCsvBundle,
+        disabled: backupBusy || bundleBusy || dbBusy
+      },
+      "Export full CSV (all data)"
+    ), /* @__PURE__ */ import_react.default.createElement(
+      "input",
+      {
+        style: { ...S.input, padding: "7px 10px", maxWidth: "min(320px, 100%)" },
+        type: "file",
+        accept: ".json,application/json",
+        onChange: handleBackupRestore,
+        disabled: backupBusy || bundleBusy || dbBusy
+      }
+    )), /* @__PURE__ */ import_react.default.createElement("div", { style: { marginTop: 12, borderTop: `1px solid ${C.border}`, paddingTop: 12 } }, /* @__PURE__ */ import_react.default.createElement("div", { style: { fontSize: 12, color: C.forest, fontWeight: 700, marginBottom: 8 } }, "Selective restore options"), /* @__PURE__ */ import_react.default.createElement("div", { style: { display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center", marginBottom: 10 } }, /* @__PURE__ */ import_react.default.createElement("label", { style: { fontSize: 12, color: C.muted } }, "Mode"), /* @__PURE__ */ import_react.default.createElement(
+      "select",
+      {
+        style: { ...S.select, minWidth: 180, padding: "6px 8px" },
+        value: restoreMode,
+        onChange: (event) => {
+          const nextMode = event.target.value;
+          setRestoreMode(nextMode === "merge" || nextMode === "missing" ? nextMode : "replace");
+        },
+        disabled: backupBusy || dbBusy
+      },
+      /* @__PURE__ */ import_react.default.createElement("option", { value: "replace" }, "Replace selected sections"),
+      /* @__PURE__ */ import_react.default.createElement("option", { value: "merge" }, "Merge selected sections"),
+      /* @__PURE__ */ import_react.default.createElement("option", { value: "missing" }, "Restore missing values only")
+    ), /* @__PURE__ */ import_react.default.createElement(
+      "button",
+      {
+        style: { ...S.btn("outline"), padding: "6px 10px", fontSize: 11 },
+        onClick: () => setAllRestoreScopes(true),
+        disabled: backupBusy || dbBusy
+      },
+      "Select all"
+    ), /* @__PURE__ */ import_react.default.createElement(
+      "button",
+      {
+        style: { ...S.btn("outline"), padding: "6px 10px", fontSize: 11 },
+        onClick: () => setAllRestoreScopes(false),
+        disabled: backupBusy || dbBusy
+      },
+      "Clear all"
+    )), /* @__PURE__ */ import_react.default.createElement("div", { style: { display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(220px, 100%), 1fr))", gap: 8 } }, BACKUP_RESTORE_SCOPE_OPTIONS.map((scope) => /* @__PURE__ */ import_react.default.createElement(
+      "label",
+      {
+        key: scope.key,
+        style: {
+          display: "flex",
+          alignItems: "center",
+          gap: 8,
+          border: `1px solid ${C.border}`,
+          borderRadius: 8,
+          padding: "8px 10px",
+          background: C.white,
+          fontSize: 12,
+          color: C.ink,
+          cursor: "pointer"
+        }
+      },
+      /* @__PURE__ */ import_react.default.createElement(
+        "input",
+        {
+          type: "checkbox",
+          checked: normalizeRestoreScopes(restoreScopes)[scope.key] !== false,
+          onChange: () => toggleRestoreScope(scope.key),
+          disabled: backupBusy || dbBusy
+        }
+      ),
+      /* @__PURE__ */ import_react.default.createElement("span", null, scope.label)
+    )))), /* @__PURE__ */ import_react.default.createElement("div", { style: { fontSize: 11, color: C.muted, marginTop: 8 } }, "Restore applies only selected sections. Replace mode overwrites those sections; merge mode overlays backup values; missing-only mode fills blanks without replacing existing records.")), /* @__PURE__ */ import_react.default.createElement("div", { style: S.card }, /* @__PURE__ */ import_react.default.createElement("div", { style: S.cardTitle }, "PostgreSQL sync, restore, and record viewer"), /* @__PURE__ */ import_react.default.createElement("div", { style: { fontSize: 12, color: C.muted, lineHeight: 1.6, marginBottom: 10 } }, "Configure the dedicated CommunityPortal API only after its authenticated PostgreSQL backend is deployed. Never enter a PostgreSQL connection string or the Falling Waters API here."), dbErr && /* @__PURE__ */ import_react.default.createElement("div", { style: S.alert("danger") }, dbErr), dbMsg && /* @__PURE__ */ import_react.default.createElement("div", { style: S.alert("success") }, dbMsg), /* @__PURE__ */ import_react.default.createElement("div", { style: { display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(180px, 100%), 1fr))", gap: 8, alignItems: "end", marginBottom: 10 } }, /* @__PURE__ */ import_react.default.createElement("div", null, /* @__PURE__ */ import_react.default.createElement("label", { style: S.label }, "Database API base URL"), /* @__PURE__ */ import_react.default.createElement(
+      "input",
+      {
+        style: S.input,
+        value: dbApiInput,
+        onChange: (event) => setDbApiInput(event.target.value),
+        placeholder: "https://communityportal-api.onrender.com"
+      }
+    ), /* @__PURE__ */ import_react.default.createElement("div", { style: { fontSize: 11, color: C.muted, marginTop: 4 } }, "Enter only the API host URL (not DATABASE_URL or terminal commands). Save the dedicated CommunityPortal HTTPS API host before using database actions.")), /* @__PURE__ */ import_react.default.createElement("button", { style: { ...S.btn("stone"), padding: "7px 12px" }, onClick: saveDbApiUrl, disabled: dbBusy || backupBusy || bundleBusy }, "Save URL"), /* @__PURE__ */ import_react.default.createElement("button", { style: { ...S.btn("outline"), padding: "7px 12px" }, onClick: testDbConnection, disabled: dbBusy || backupBusy || bundleBusy || !dbApiBaseUrl }, "Test connection")), /* @__PURE__ */ import_react.default.createElement("div", { style: { display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 10 } }, /* @__PURE__ */ import_react.default.createElement("button", { style: { ...S.btn("primary"), padding: "7px 12px" }, onClick: syncPortalToDb, disabled: dbBusy || backupBusy || bundleBusy || !dbApiBaseUrl }, "Sync current portal to PostgreSQL"), /* @__PURE__ */ import_react.default.createElement("button", { style: { ...S.btn("stone"), padding: "7px 12px" }, onClick: restoreFromDb, disabled: dbBusy || backupBusy || bundleBusy || !dbApiBaseUrl }, "Restore from PostgreSQL (", restoreMode, ")"), /* @__PURE__ */ import_react.default.createElement("button", { style: { ...S.btn("outline"), padding: "7px 12px" }, onClick: loadDbSummary, disabled: dbBusy || backupBusy || bundleBusy || !dbApiBaseUrl }, "Load DB summary"), /* @__PURE__ */ import_react.default.createElement("button", { style: { ...S.btn("outline"), padding: "7px 12px" }, onClick: runDbChecklist, disabled: dbBusy || backupBusy || bundleBusy || !dbApiBaseUrl }, "Run checklist")), /* @__PURE__ */ import_react.default.createElement("div", { style: { border: `1px solid ${C.border}`, borderRadius: 10, background: C.white, padding: 10, marginBottom: 10 } }, /* @__PURE__ */ import_react.default.createElement("div", { style: { display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, marginBottom: 8 } }, /* @__PURE__ */ import_react.default.createElement("div", { style: { fontSize: 12, fontWeight: 700, color: C.forest } }, "Connection checklist"), /* @__PURE__ */ import_react.default.createElement("div", { style: { fontSize: 11, color: C.muted } }, checklistCheckedAt ? `Last checked: ${checklistCheckedAt}` : "Not checked yet")), /* @__PURE__ */ import_react.default.createElement("div", { style: { overflowX: "auto" } }, /* @__PURE__ */ import_react.default.createElement("table", { style: S.table }, /* @__PURE__ */ import_react.default.createElement("thead", null, /* @__PURE__ */ import_react.default.createElement("tr", null, /* @__PURE__ */ import_react.default.createElement("th", { style: S.th }, "Check"), /* @__PURE__ */ import_react.default.createElement("th", { style: S.th }, "Status"), /* @__PURE__ */ import_react.default.createElement("th", { style: S.th }, "Detail"))), /* @__PURE__ */ import_react.default.createElement("tbody", null, checklistRows.map((row) => {
+      const palette = row.status === "pass" ? { text: C.success, bg: C.successLight, label: "PASS" } : row.status === "fail" ? { text: C.danger, bg: C.dangerLight, label: "FAIL" } : row.status === "warn" ? { text: C.amber, bg: C.amberLight, label: "WARN" } : { text: C.muted, bg: C.parchmentDark, label: "PENDING" };
+      return /* @__PURE__ */ import_react.default.createElement("tr", { key: row.key }, /* @__PURE__ */ import_react.default.createElement("td", { style: { ...S.td, fontWeight: 700 } }, row.label), /* @__PURE__ */ import_react.default.createElement("td", { style: S.td }, /* @__PURE__ */ import_react.default.createElement("span", { style: S.badge(palette.text, palette.bg) }, palette.label)), /* @__PURE__ */ import_react.default.createElement("td", { style: { ...S.td, fontSize: 12, color: C.muted } }, row.detail || "\u2014"));
+    }))))), dbSummary && /* @__PURE__ */ import_react.default.createElement("div", { style: { fontSize: 12, color: C.muted, marginBottom: 10 } }, "state_values: ", /* @__PURE__ */ import_react.default.createElement("strong", null, dbSummary.state_values || 0), " \xB7 covenant_assets: ", /* @__PURE__ */ import_react.default.createElement("strong", null, dbSummary.covenant_assets || 0), " \xB7 snapshots: ", /* @__PURE__ */ import_react.default.createElement("strong", null, dbSummary.backup_snapshots || 0)), dbSummary?.scope_records?.length > 0 && /* @__PURE__ */ import_react.default.createElement("div", { style: { overflowX: "auto", marginBottom: 12 } }, /* @__PURE__ */ import_react.default.createElement("table", { style: S.table }, /* @__PURE__ */ import_react.default.createElement("thead", null, /* @__PURE__ */ import_react.default.createElement("tr", null, /* @__PURE__ */ import_react.default.createElement("th", { style: S.th }, "Scope"), /* @__PURE__ */ import_react.default.createElement("th", { style: S.th }, "Record count"))), /* @__PURE__ */ import_react.default.createElement("tbody", null, dbSummary.scope_records.map((row) => /* @__PURE__ */ import_react.default.createElement("tr", { key: row.scope }, /* @__PURE__ */ import_react.default.createElement("td", { style: S.td }, row.scope), /* @__PURE__ */ import_react.default.createElement("td", { style: S.td }, row.count)))))), /* @__PURE__ */ import_react.default.createElement("div", { style: { display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center", marginBottom: 8 } }, /* @__PURE__ */ import_react.default.createElement("select", { style: { ...S.select, maxWidth: 260 }, value: dbRecordsTable, onChange: (event) => setDbRecordsTable(event.target.value), disabled: dbBusy || backupBusy || bundleBusy || !dbApiBaseUrl }, [
+      "state_values",
+      "comments",
+      "covenantDocs",
+      "ownerActivity",
+      "voteLedger",
+      "primaryVoters",
+      "outreach",
+      "userDirectory",
+      "adminAccess",
+      "adminAccessGrades",
+      "voteEligibility",
+      "legacyVoteEntries",
+      "covenant_assets",
+      "backup_snapshots"
+    ].map((tableName) => /* @__PURE__ */ import_react.default.createElement("option", { key: tableName, value: tableName }, tableName))), /* @__PURE__ */ import_react.default.createElement("button", { style: { ...S.btn("outline"), padding: "7px 12px" }, onClick: loadDbRecords, disabled: dbBusy || backupBusy || bundleBusy || !dbApiBaseUrl }, "Load records")), /* @__PURE__ */ import_react.default.createElement("div", { style: { maxHeight: 260, overflow: "auto", background: C.parchment, border: `1px solid ${C.border}`, borderRadius: 8, padding: 10 } }, /* @__PURE__ */ import_react.default.createElement("pre", { style: { margin: 0, fontSize: 11, lineHeight: 1.45, color: C.ink } }, JSON.stringify(dbRecords, null, 2)))));
+    return /* @__PURE__ */ import_react.default.createElement("div", null, /* @__PURE__ */ import_react.default.createElement("div", { style: S.alert("info") }, "Admin visibility: this roster tracks lot-level participation, login activity, voting, outreach, and vote eligibility. Outreach fields (contacted, notes, last contact) can be entered directly in each lot row or loaded from CSV import."), /* @__PURE__ */ import_react.default.createElement("div", { style: S.card }, /* @__PURE__ */ import_react.default.createElement("div", { style: S.cardTitle }, "Lot-owner universe settings"), /* @__PURE__ */ import_react.default.createElement("div", { style: { fontSize: 12, color: C.muted, lineHeight: 1.6, marginBottom: 10 } }, "Set how many lots are included in official participation and vote math. The 2/3 threshold updates automatically."), /* @__PURE__ */ import_react.default.createElement("div", { style: { display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" } }, /* @__PURE__ */ import_react.default.createElement(
       "input",
       {
         style: { ...S.input, maxWidth: 180 },
@@ -25110,115 +25229,7 @@ function AdminCovenantReviewPanel(){
         onChange: (event) => setTransferNote(event.target.value),
         placeholder: "Explain why this transfer is needed (ownership change, household update, etc.)"
       }
-    )), /* @__PURE__ */ import_react.default.createElement("button", { style: { ...S.btn("primary"), padding: "8px 12px" }, onClick: submitPrimaryVoterTransfer }, "Record transfer"), /* @__PURE__ */ import_react.default.createElement("div", { style: { overflowX: "auto", marginTop: 12 } }, /* @__PURE__ */ import_react.default.createElement("table", { style: S.table }, /* @__PURE__ */ import_react.default.createElement("thead", null, /* @__PURE__ */ import_react.default.createElement("tr", null, /* @__PURE__ */ import_react.default.createElement("th", { style: S.th }, "When"), /* @__PURE__ */ import_react.default.createElement("th", { style: S.th }, "Lot"), /* @__PURE__ */ import_react.default.createElement("th", { style: S.th }, "From"), /* @__PURE__ */ import_react.default.createElement("th", { style: S.th }, "To"), /* @__PURE__ */ import_react.default.createElement("th", { style: S.th }, "By"), /* @__PURE__ */ import_react.default.createElement("th", { style: S.th }, "Audit note"))), /* @__PURE__ */ import_react.default.createElement("tbody", null, transferAuditRows.length === 0 && /* @__PURE__ */ import_react.default.createElement("tr", null, /* @__PURE__ */ import_react.default.createElement("td", { style: S.td, colSpan: 6 }, "No primary voter transfers recorded yet.")), transferAuditRows.map((entry) => /* @__PURE__ */ import_react.default.createElement("tr", { key: entry.id }, /* @__PURE__ */ import_react.default.createElement("td", { style: S.td }, entry.tsLabel || formatIsoDateTime(entry.tsIso) || "\u2014"), /* @__PURE__ */ import_react.default.createElement("td", { style: { ...S.td, fontWeight: 700, color: C.forest } }, entry.lot), /* @__PURE__ */ import_react.default.createElement("td", { style: S.td }, entry.fromName || "\u2014"), /* @__PURE__ */ import_react.default.createElement("td", { style: S.td }, entry.toName || "\u2014"), /* @__PURE__ */ import_react.default.createElement("td", { style: S.td }, entry.byName || "\u2014"), /* @__PURE__ */ import_react.default.createElement("td", { style: { ...S.td, fontSize: 12, color: C.muted } }, entry.note || "\u2014"))))))), /* @__PURE__ */ import_react.default.createElement("div", { style: S.card }, /* @__PURE__ */ import_react.default.createElement("div", { style: S.cardTitle }, "User access directory (from login/profile activity)"), /* @__PURE__ */ import_react.default.createElement("div", { style: { fontSize: 12, color: C.muted, lineHeight: 1.6, marginBottom: 10 } }, "Each person appears here after sign-in or profile save. Use this list to identify which users currently have admin rights."), /* @__PURE__ */ import_react.default.createElement("div", { style: { display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 10 } }, /* @__PURE__ */ import_react.default.createElement("span", { style: S.badge(C.amber, C.amberLight) }, "Admin users: ", adminDirectoryRows.length), /* @__PURE__ */ import_react.default.createElement("span", { style: S.badge(C.forest, C.parchmentDark) }, "All known users: ", directoryRows.length)), /* @__PURE__ */ import_react.default.createElement("div", { style: { overflowX: "auto" } }, /* @__PURE__ */ import_react.default.createElement("table", { style: S.table }, /* @__PURE__ */ import_react.default.createElement("thead", null, /* @__PURE__ */ import_react.default.createElement("tr", null, /* @__PURE__ */ import_react.default.createElement("th", { style: S.th }, "Name"), /* @__PURE__ */ import_react.default.createElement("th", { style: S.th }, "Admin rights"), /* @__PURE__ */ import_react.default.createElement("th", { style: S.th }, "Admin grade"), /* @__PURE__ */ import_react.default.createElement("th", { style: S.th }, "Access role"), /* @__PURE__ */ import_react.default.createElement("th", { style: S.th }, "Lots"), /* @__PURE__ */ import_react.default.createElement("th", { style: S.th }, "Last seen"))), /* @__PURE__ */ import_react.default.createElement("tbody", null, directoryRows.length === 0 && /* @__PURE__ */ import_react.default.createElement("tr", null, /* @__PURE__ */ import_react.default.createElement("td", { style: S.td, colSpan: 6 }, "No users recorded yet. Users appear after they log in or save profile changes.")), directoryRows.map((row) => /* @__PURE__ */ import_react.default.createElement("tr", { key: row.userId || row.name, style: { background: row.isAdmin ? "#FFFBF5" : C.white } }, /* @__PURE__ */ import_react.default.createElement("td", { style: { ...S.td, fontWeight: 700, color: C.forest } }, row.name || "Unknown"), /* @__PURE__ */ import_react.default.createElement("td", { style: S.td }, /* @__PURE__ */ import_react.default.createElement("span", { style: S.badge(row.isAdmin ? C.amber : C.muted, row.isAdmin ? C.amberLight : C.parchmentDark) }, row.isAdmin ? "Admin" : "Resident")), /* @__PURE__ */ import_react.default.createElement("td", { style: S.td }, row.isAdmin ? adminGradeLabel(adminAccessGrades?.[normalizeNameKey(row.name)]?.grade || DEFAULT_ADMIN_GRADE) : "\u2014"), /* @__PURE__ */ import_react.default.createElement("td", { style: S.td }, row.isAdmin ? "Admin control" : accessRoleLabel(row.accessRole)), /* @__PURE__ */ import_react.default.createElement("td", { style: S.td }, Array.isArray(row.lots) && row.lots.length ? row.lots.join(", ") : "\u2014"), /* @__PURE__ */ import_react.default.createElement("td", { style: S.td }, row.lastSeen || "\u2014"))))))), /* @__PURE__ */ import_react.default.createElement("div", { style: S.card }, /* @__PURE__ */ import_react.default.createElement("div", { style: S.cardTitle }, "Import master spreadsheet (CSV)"), /* @__PURE__ */ import_react.default.createElement("div", { style: { fontSize: 12, color: C.muted, lineHeight: 1.6, marginBottom: 10 } }, "Accepted columns (case-insensitive): Lot, Vote Choice, Vote Eligible, Ineligible Reason, Primary Voter, Owner Name (if known), Commented, Last Active, Contacted, Outreach Notes, Last Contact Date."), importErr && /* @__PURE__ */ import_react.default.createElement("div", { style: S.alert("danger") }, importErr), importMsg && /* @__PURE__ */ import_react.default.createElement("div", { style: S.alert("success") }, importMsg), /* @__PURE__ */ import_react.default.createElement("input", { style: { ...S.input, padding: "7px 10px" }, type: "file", accept: ".csv,text/csv", onChange: handleImport, disabled: importing })), /* @__PURE__ */ import_react.default.createElement("div", { style: S.card }, /* @__PURE__ */ import_react.default.createElement("div", { style: S.cardTitle }, "Backup / Restore full portal data (JSON)"), /* @__PURE__ */ import_react.default.createElement("div", { style: { fontSize: 12, color: C.muted, lineHeight: 1.6, marginBottom: 10 } }, "Export options: JSON for full-fidelity restore, plus a single-file full CSV export that includes reporting tables and raw stored portal records."), backupErr && /* @__PURE__ */ import_react.default.createElement("div", { style: S.alert("danger") }, backupErr), backupMsg && /* @__PURE__ */ import_react.default.createElement("div", { style: S.alert("success") }, backupMsg), /* @__PURE__ */ import_react.default.createElement("div", { style: { display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" } }, /* @__PURE__ */ import_react.default.createElement(
-      "button",
-      {
-        style: { ...S.btn("primary"), padding: "7px 12px" },
-        onClick: handleBackupExport,
-        disabled: backupBusy || bundleBusy
-      },
-      "Export full backup JSON"
-    ), /* @__PURE__ */ import_react.default.createElement(
-      "button",
-      {
-        style: { ...S.btn("stone"), padding: "7px 12px" },
-        onClick: exportCsvBundle,
-        disabled: backupBusy || bundleBusy
-      },
-      "Export full CSV (all data)"
-    ), /* @__PURE__ */ import_react.default.createElement(
-      "input",
-      {
-        style: { ...S.input, padding: "7px 10px", maxWidth: 320 },
-        type: "file",
-        accept: ".json,application/json",
-        onChange: handleBackupRestore,
-        disabled: backupBusy || bundleBusy
-      }
-    )), /* @__PURE__ */ import_react.default.createElement("div", { style: { marginTop: 12, borderTop: `1px solid ${C.border}`, paddingTop: 12 } }, /* @__PURE__ */ import_react.default.createElement("div", { style: { fontSize: 12, color: C.forest, fontWeight: 700, marginBottom: 8 } }, "Selective restore options"), /* @__PURE__ */ import_react.default.createElement("div", { style: { display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center", marginBottom: 10 } }, /* @__PURE__ */ import_react.default.createElement("label", { style: { fontSize: 12, color: C.muted } }, "Mode"), /* @__PURE__ */ import_react.default.createElement(
-      "select",
-      {
-        style: { ...S.select, minWidth: 180, padding: "6px 8px" },
-        value: restoreMode,
-        onChange: (event) => {
-          const nextMode = event.target.value;
-          setRestoreMode(nextMode === "merge" || nextMode === "missing" ? nextMode : "replace");
-        },
-        disabled: backupBusy || dbBusy
-      },
-      /* @__PURE__ */ import_react.default.createElement("option", { value: "replace" }, "Replace selected sections"),
-      /* @__PURE__ */ import_react.default.createElement("option", { value: "merge" }, "Merge selected sections"),
-      /* @__PURE__ */ import_react.default.createElement("option", { value: "missing" }, "Restore missing values only")
-    ), /* @__PURE__ */ import_react.default.createElement(
-      "button",
-      {
-        style: { ...S.btn("outline"), padding: "6px 10px", fontSize: 11 },
-        onClick: () => setAllRestoreScopes(true),
-        disabled: backupBusy || dbBusy
-      },
-      "Select all"
-    ), /* @__PURE__ */ import_react.default.createElement(
-      "button",
-      {
-        style: { ...S.btn("outline"), padding: "6px 10px", fontSize: 11 },
-        onClick: () => setAllRestoreScopes(false),
-        disabled: backupBusy || dbBusy
-      },
-      "Clear all"
-    )), /* @__PURE__ */ import_react.default.createElement("div", { style: { display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: 8 } }, BACKUP_RESTORE_SCOPE_OPTIONS.map((scope) => /* @__PURE__ */ import_react.default.createElement(
-      "label",
-      {
-        key: scope.key,
-        style: {
-          display: "flex",
-          alignItems: "center",
-          gap: 8,
-          border: `1px solid ${C.border}`,
-          borderRadius: 8,
-          padding: "8px 10px",
-          background: C.white,
-          fontSize: 12,
-          color: C.ink,
-          cursor: "pointer"
-        }
-      },
-      /* @__PURE__ */ import_react.default.createElement(
-        "input",
-        {
-          type: "checkbox",
-          checked: normalizeRestoreScopes(restoreScopes)[scope.key] !== false,
-          onChange: () => toggleRestoreScope(scope.key),
-          disabled: backupBusy || dbBusy
-        }
-      ),
-      /* @__PURE__ */ import_react.default.createElement("span", null, scope.label)
-    )))), /* @__PURE__ */ import_react.default.createElement("div", { style: { fontSize: 11, color: C.muted, marginTop: 8 } }, "Restore applies only selected sections. Replace mode overwrites those sections; merge mode overlays backup values; missing-only mode fills blanks without replacing existing records.")), /* @__PURE__ */ import_react.default.createElement("div", { style: S.card }, /* @__PURE__ */ import_react.default.createElement("div", { style: S.cardTitle }, "PostgreSQL sync, restore, and record viewer"), /* @__PURE__ */ import_react.default.createElement("div", { style: { fontSize: 12, color: C.muted, lineHeight: 1.6, marginBottom: 10 } }, "Connect to your PostgreSQL API server, push current portal state, restore from database using selected scopes/mode, and inspect records."), dbErr && /* @__PURE__ */ import_react.default.createElement("div", { style: S.alert("danger") }, dbErr), dbMsg && /* @__PURE__ */ import_react.default.createElement("div", { style: S.alert("success") }, dbMsg), /* @__PURE__ */ import_react.default.createElement("div", { style: { display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))", gap: 8, alignItems: "end", marginBottom: 10 } }, /* @__PURE__ */ import_react.default.createElement("div", null, /* @__PURE__ */ import_react.default.createElement("label", { style: S.label }, "Database API base URL"), /* @__PURE__ */ import_react.default.createElement(
-      "input",
-      {
-        style: S.input,
-        value: dbApiInput,
-        onChange: (event) => setDbApiInput(event.target.value),
-        placeholder: "http://localhost:8787"
-      }
-    ), /* @__PURE__ */ import_react.default.createElement("div", { style: { fontSize: 11, color: C.muted, marginTop: 4 } }, "Enter only the API host URL (not DATABASE_URL or terminal commands). Leave blank only when the API is same-origin.")), /* @__PURE__ */ import_react.default.createElement("button", { style: { ...S.btn("stone"), padding: "7px 12px" }, onClick: saveDbApiUrl, disabled: dbBusy }, "Save URL"), /* @__PURE__ */ import_react.default.createElement("button", { style: { ...S.btn("outline"), padding: "7px 12px" }, onClick: testDbConnection, disabled: dbBusy }, "Test connection")), /* @__PURE__ */ import_react.default.createElement("div", { style: { display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 10 } }, /* @__PURE__ */ import_react.default.createElement("button", { style: { ...S.btn("primary"), padding: "7px 12px" }, onClick: syncPortalToDb, disabled: dbBusy }, "Sync current portal to PostgreSQL"), /* @__PURE__ */ import_react.default.createElement("button", { style: { ...S.btn("stone"), padding: "7px 12px" }, onClick: restoreFromDb, disabled: dbBusy }, "Restore from PostgreSQL (", restoreMode, ")"), /* @__PURE__ */ import_react.default.createElement("button", { style: { ...S.btn("outline"), padding: "7px 12px" }, onClick: loadDbSummary, disabled: dbBusy }, "Load DB summary"), /* @__PURE__ */ import_react.default.createElement("button", { style: { ...S.btn("outline"), padding: "7px 12px" }, onClick: runDbChecklist, disabled: dbBusy }, "Run checklist")), /* @__PURE__ */ import_react.default.createElement("div", { style: { border: `1px solid ${C.border}`, borderRadius: 10, background: C.white, padding: 10, marginBottom: 10 } }, /* @__PURE__ */ import_react.default.createElement("div", { style: { display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, marginBottom: 8 } }, /* @__PURE__ */ import_react.default.createElement("div", { style: { fontSize: 12, fontWeight: 700, color: C.forest } }, "Connection checklist"), /* @__PURE__ */ import_react.default.createElement("div", { style: { fontSize: 11, color: C.muted } }, checklistCheckedAt ? `Last checked: ${checklistCheckedAt}` : "Not checked yet")), /* @__PURE__ */ import_react.default.createElement("div", { style: { overflowX: "auto" } }, /* @__PURE__ */ import_react.default.createElement("table", { style: S.table }, /* @__PURE__ */ import_react.default.createElement("thead", null, /* @__PURE__ */ import_react.default.createElement("tr", null, /* @__PURE__ */ import_react.default.createElement("th", { style: S.th }, "Check"), /* @__PURE__ */ import_react.default.createElement("th", { style: S.th }, "Status"), /* @__PURE__ */ import_react.default.createElement("th", { style: S.th }, "Detail"))), /* @__PURE__ */ import_react.default.createElement("tbody", null, checklistRows.map((row) => {
-      const palette = row.status === "pass" ? { text: C.success, bg: C.successLight, label: "PASS" } : row.status === "fail" ? { text: C.danger, bg: C.dangerLight, label: "FAIL" } : row.status === "warn" ? { text: C.amber, bg: C.amberLight, label: "WARN" } : { text: C.muted, bg: C.parchmentDark, label: "PENDING" };
-      return /* @__PURE__ */ import_react.default.createElement("tr", { key: row.key }, /* @__PURE__ */ import_react.default.createElement("td", { style: { ...S.td, fontWeight: 700 } }, row.label), /* @__PURE__ */ import_react.default.createElement("td", { style: S.td }, /* @__PURE__ */ import_react.default.createElement("span", { style: S.badge(palette.text, palette.bg) }, palette.label)), /* @__PURE__ */ import_react.default.createElement("td", { style: { ...S.td, fontSize: 12, color: C.muted } }, row.detail || "\u2014"));
-    }))))), dbSummary && /* @__PURE__ */ import_react.default.createElement("div", { style: { fontSize: 12, color: C.muted, marginBottom: 10 } }, "state_values: ", /* @__PURE__ */ import_react.default.createElement("strong", null, dbSummary.state_values || 0), " \xB7 covenant_assets: ", /* @__PURE__ */ import_react.default.createElement("strong", null, dbSummary.covenant_assets || 0), " \xB7 snapshots: ", /* @__PURE__ */ import_react.default.createElement("strong", null, dbSummary.backup_snapshots || 0)), dbSummary?.scope_records?.length > 0 && /* @__PURE__ */ import_react.default.createElement("div", { style: { overflowX: "auto", marginBottom: 12 } }, /* @__PURE__ */ import_react.default.createElement("table", { style: S.table }, /* @__PURE__ */ import_react.default.createElement("thead", null, /* @__PURE__ */ import_react.default.createElement("tr", null, /* @__PURE__ */ import_react.default.createElement("th", { style: S.th }, "Scope"), /* @__PURE__ */ import_react.default.createElement("th", { style: S.th }, "Record count"))), /* @__PURE__ */ import_react.default.createElement("tbody", null, dbSummary.scope_records.map((row) => /* @__PURE__ */ import_react.default.createElement("tr", { key: row.scope }, /* @__PURE__ */ import_react.default.createElement("td", { style: S.td }, row.scope), /* @__PURE__ */ import_react.default.createElement("td", { style: S.td }, row.count)))))), /* @__PURE__ */ import_react.default.createElement("div", { style: { display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center", marginBottom: 8 } }, /* @__PURE__ */ import_react.default.createElement("select", { style: { ...S.select, maxWidth: 260 }, value: dbRecordsTable, onChange: (event) => setDbRecordsTable(event.target.value), disabled: dbBusy }, [
-      "state_values",
-      "comments",
-      "covenantDocs",
-      "ownerActivity",
-      "voteLedger",
-      "primaryVoters",
-      "outreach",
-      "userDirectory",
-      "adminAccess",
-      "adminAccessGrades",
-      "voteEligibility",
-      "legacyVoteEntries",
-      "covenant_assets",
-      "backup_snapshots"
-    ].map((tableName) => /* @__PURE__ */ import_react.default.createElement("option", { key: tableName, value: tableName }, tableName))), /* @__PURE__ */ import_react.default.createElement("button", { style: { ...S.btn("outline"), padding: "7px 12px" }, onClick: loadDbRecords, disabled: dbBusy }, "Load records")), /* @__PURE__ */ import_react.default.createElement("div", { style: { maxHeight: 260, overflow: "auto", background: C.parchment, border: `1px solid ${C.border}`, borderRadius: 8, padding: 10 } }, /* @__PURE__ */ import_react.default.createElement("pre", { style: { margin: 0, fontSize: 11, lineHeight: 1.45, color: C.ink } }, JSON.stringify(dbRecords, null, 2)))), /* @__PURE__ */ import_react.default.createElement("div", { style: S.statGrid }, [
+    )), /* @__PURE__ */ import_react.default.createElement("button", { style: { ...S.btn("primary"), padding: "8px 12px" }, onClick: submitPrimaryVoterTransfer }, "Record transfer"), /* @__PURE__ */ import_react.default.createElement("div", { style: { overflowX: "auto", marginTop: 12 } }, /* @__PURE__ */ import_react.default.createElement("table", { style: S.table }, /* @__PURE__ */ import_react.default.createElement("thead", null, /* @__PURE__ */ import_react.default.createElement("tr", null, /* @__PURE__ */ import_react.default.createElement("th", { style: S.th }, "When"), /* @__PURE__ */ import_react.default.createElement("th", { style: S.th }, "Lot"), /* @__PURE__ */ import_react.default.createElement("th", { style: S.th }, "From"), /* @__PURE__ */ import_react.default.createElement("th", { style: S.th }, "To"), /* @__PURE__ */ import_react.default.createElement("th", { style: S.th }, "By"), /* @__PURE__ */ import_react.default.createElement("th", { style: S.th }, "Audit note"))), /* @__PURE__ */ import_react.default.createElement("tbody", null, transferAuditRows.length === 0 && /* @__PURE__ */ import_react.default.createElement("tr", null, /* @__PURE__ */ import_react.default.createElement("td", { style: S.td, colSpan: 6 }, "No primary voter transfers recorded yet.")), transferAuditRows.map((entry) => /* @__PURE__ */ import_react.default.createElement("tr", { key: entry.id }, /* @__PURE__ */ import_react.default.createElement("td", { style: S.td }, entry.tsLabel || formatIsoDateTime(entry.tsIso) || "\u2014"), /* @__PURE__ */ import_react.default.createElement("td", { style: { ...S.td, fontWeight: 700, color: C.forest } }, entry.lot), /* @__PURE__ */ import_react.default.createElement("td", { style: S.td }, entry.fromName || "\u2014"), /* @__PURE__ */ import_react.default.createElement("td", { style: S.td }, entry.toName || "\u2014"), /* @__PURE__ */ import_react.default.createElement("td", { style: S.td }, entry.byName || "\u2014"), /* @__PURE__ */ import_react.default.createElement("td", { style: { ...S.td, fontSize: 12, color: C.muted } }, entry.note || "\u2014"))))))), /* @__PURE__ */ import_react.default.createElement("div", { style: S.card }, /* @__PURE__ */ import_react.default.createElement("div", { style: S.cardTitle }, "User access directory (from login/profile activity)"), /* @__PURE__ */ import_react.default.createElement("div", { style: { fontSize: 12, color: C.muted, lineHeight: 1.6, marginBottom: 10 } }, "Each person appears here after sign-in or profile save. Use this list to identify which users currently have admin rights."), /* @__PURE__ */ import_react.default.createElement("div", { style: { display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 10 } }, /* @__PURE__ */ import_react.default.createElement("span", { style: S.badge(C.amber, C.amberLight) }, "Admin users: ", adminDirectoryRows.length), /* @__PURE__ */ import_react.default.createElement("span", { style: S.badge(C.forest, C.parchmentDark) }, "All known users: ", directoryRows.length)), /* @__PURE__ */ import_react.default.createElement("div", { style: { overflowX: "auto" } }, /* @__PURE__ */ import_react.default.createElement("table", { style: S.table }, /* @__PURE__ */ import_react.default.createElement("thead", null, /* @__PURE__ */ import_react.default.createElement("tr", null, /* @__PURE__ */ import_react.default.createElement("th", { style: S.th }, "Name"), /* @__PURE__ */ import_react.default.createElement("th", { style: S.th }, "Admin rights"), /* @__PURE__ */ import_react.default.createElement("th", { style: S.th }, "Admin grade"), /* @__PURE__ */ import_react.default.createElement("th", { style: S.th }, "Access role"), /* @__PURE__ */ import_react.default.createElement("th", { style: S.th }, "Lots"), /* @__PURE__ */ import_react.default.createElement("th", { style: S.th }, "Last seen"))), /* @__PURE__ */ import_react.default.createElement("tbody", null, directoryRows.length === 0 && /* @__PURE__ */ import_react.default.createElement("tr", null, /* @__PURE__ */ import_react.default.createElement("td", { style: S.td, colSpan: 6 }, "No users recorded yet. Users appear after they log in or save profile changes.")), directoryRows.map((row) => /* @__PURE__ */ import_react.default.createElement("tr", { key: row.userId || row.name, style: { background: row.isAdmin ? "#FFFBF5" : C.white } }, /* @__PURE__ */ import_react.default.createElement("td", { style: { ...S.td, fontWeight: 700, color: C.forest } }, row.name || "Unknown"), /* @__PURE__ */ import_react.default.createElement("td", { style: S.td }, /* @__PURE__ */ import_react.default.createElement("span", { style: S.badge(row.isAdmin ? C.amber : C.muted, row.isAdmin ? C.amberLight : C.parchmentDark) }, row.isAdmin ? "Admin" : "Resident")), /* @__PURE__ */ import_react.default.createElement("td", { style: S.td }, row.isAdmin ? adminGradeLabel(adminAccessGrades?.[normalizeNameKey(row.name)]?.grade || DEFAULT_ADMIN_GRADE) : "\u2014"), /* @__PURE__ */ import_react.default.createElement("td", { style: S.td }, row.isAdmin ? "Admin control" : accessRoleLabel(row.accessRole)), /* @__PURE__ */ import_react.default.createElement("td", { style: S.td }, Array.isArray(row.lots) && row.lots.length ? row.lots.join(", ") : "\u2014"), /* @__PURE__ */ import_react.default.createElement("td", { style: S.td }, row.lastSeen || "\u2014"))))))), /* @__PURE__ */ import_react.default.createElement("div", { style: S.card }, /* @__PURE__ */ import_react.default.createElement("div", { style: S.cardTitle }, "Import master spreadsheet (CSV)"), /* @__PURE__ */ import_react.default.createElement("div", { style: { fontSize: 12, color: C.muted, lineHeight: 1.6, marginBottom: 10 } }, "Accepted columns (case-insensitive): Lot, Vote Choice, Vote Eligible, Ineligible Reason, Primary Voter, Owner Name (if known), Commented, Last Active, Contacted, Outreach Notes, Last Contact Date."), importErr && /* @__PURE__ */ import_react.default.createElement("div", { style: S.alert("danger") }, importErr), importMsg && /* @__PURE__ */ import_react.default.createElement("div", { style: S.alert("success") }, importMsg), /* @__PURE__ */ import_react.default.createElement("input", { style: { ...S.input, padding: "7px 10px" }, type: "file", accept: ".csv,text/csv", onChange: handleImport, disabled: importing })), /* @__PURE__ */ import_react.default.createElement("div", { style: S.statGrid }, [
       { num: totalLots, label: "Total lots", accent: C.forest },
       { num: eligibleVotedRows.length, label: "Eligible votes counted", accent: C.success },
       { num: ineligibleVotedRows.length, label: "Non-eligible votes flagged", accent: C.danger },
@@ -27419,6 +27430,11 @@ const handleSaveModuleSettings = draft => {
         }
       );
     }
+    const adminSections = [
+      ...(user.isAdmin ? [{ id:"admin-votes", label:"Voting roster" }, { id:"admin-docs", label:"Document tools" }] : []),
+      ...(canEditBranding(user, adminAccessGrades, adminAccessEntries) ? [{ id:"admin-branding", label:"Branding" }, { id:"admin-modules", label:"Modules & AI" }, { id:"admin-database", label:"Database & Backup" }] : []),
+    ];
+    const activeAdminSection = adminSections.some(item => item.id === page);
     const navItems = [
       { id: "home", label: brandingSettings.overviewTitle || "Overview", icon: /* @__PURE__ */ import_react.default.createElement(Icon.home, null) },
       { id: "documents", label: brandingSettings.documentsLabel, icon: /* @__PURE__ */ import_react.default.createElement(Icon.doc, null) },
@@ -27429,10 +27445,7 @@ const handleSaveModuleSettings = draft => {
       ...!user.isAdmin ? [{ id: "profile", label: "My profile", icon: /* @__PURE__ */ import_react.default.createElement(Icon.user, null) }] : [],
       { id: "comments", label: brandingSettings.commentsLabel, icon: /* @__PURE__ */ import_react.default.createElement(Icon.chat, null) },
       { id: "dashboard", label: brandingSettings.dashboardLabel, icon: /* @__PURE__ */ import_react.default.createElement(Icon.dash, null) },
-      ...user.isAdmin ? [{ id: "admin-votes", label: "Admin voting roster", icon: /* @__PURE__ */ import_react.default.createElement(Icon.vote, null) }] : [],
-      ...canEditBranding(user, adminAccessGrades, adminAccessEntries) ? [{ id: "admin-branding", label: "Admin branding", icon: /* @__PURE__ */ import_react.default.createElement(Icon.star, null) }] : [],
-      ...canEditBranding(user, adminAccessGrades, adminAccessEntries) ? [{id:"admin-modules",label:"Admin modules & AI",icon:import_react.default.createElement(Icon.star,null)}] : [],
-      ...user.isAdmin ? [{ id: "admin-docs", label: "Admin document tools", icon: /* @__PURE__ */ import_react.default.createElement(Icon.doc, null) }] : []
+      ...user.isAdmin ? [{ id: "admin-votes", label: "Administration", icon: /* @__PURE__ */ import_react.default.createElement(Icon.lock, null) }] : [],
     ].filter(item=>modulePageEnabled(item.id,moduleSettings.modules));
     const pageTitles = {
       home: brandingSettings.overviewTitle || "Overview",
@@ -27445,6 +27458,7 @@ const handleSaveModuleSettings = draft => {
       comments: brandingSettings.commentsLabel !== DEFAULT_BRANDING_SETTINGS.commentsLabel ? brandingSettings.commentsLabel : "Community comments",
       dashboard: brandingSettings.dashboardLabel !== DEFAULT_BRANDING_SETTINGS.dashboardLabel ? brandingSettings.dashboardLabel : "Campaign dashboard",
       "admin-votes": "Admin voting roster",
+      "admin-database": "Database & Backup",
       "admin-branding": "Admin branding controls",
       "admin-modules":"Administrator module and AI settings",
       "admin-docs": "Admin document upload"
@@ -27492,7 +27506,7 @@ const handleSaveModuleSettings = draft => {
     const portalLogoUrl = sanitizePortalLogoUrl(brandingSettings.logoUrl);
     const closeMobileNav = () => setMobileNavOpen(false);
     const navigateToPage = (nextPage) => {
-      if (!navItems.some(item=>item.id===nextPage)) return;
+      if (!navItems.some(item=>item.id===nextPage) && !adminSections.some(item=>item.id===nextPage)) return;
       setPage(nextPage);
       closeMobileNav();
     };
@@ -27520,7 +27534,7 @@ const handleSaveModuleSettings = draft => {
         )
       },
       user.isAdmin ? "Admin control mode" : "Resident portal mode"
-    ))), /* @__PURE__ */ import_react.default.createElement("nav", { style: { ...S.sidebarNav } }, navItems.map((item) => /* @__PURE__ */ import_react.default.createElement("div", { key: item.id, style: S.navItem(page === item.id), onClick: () => navigateToPage(item.id) }, item.icon, item.label))), /* @__PURE__ */ import_react.default.createElement("div", { style: { ...S.sidebarBottom } }, /* @__PURE__ */ import_react.default.createElement(
+    ))), /* @__PURE__ */ import_react.default.createElement("nav", { style: { ...S.sidebarNav } }, navItems.map((item) => /* @__PURE__ */ import_react.default.createElement("div", { key: item.id, style: S.navItem(page === item.id || (item.id === "admin-votes" && activeAdminSection)), onClick: () => navigateToPage(item.id) }, item.icon, item.label))), /* @__PURE__ */ import_react.default.createElement("div", { style: { ...S.sidebarBottom } }, /* @__PURE__ */ import_react.default.createElement(
       "div",
       {
         style: { cursor: "pointer", display: "flex", alignItems: "center", gap: 8, fontSize: 13, color: C.stone },
@@ -27548,7 +27562,7 @@ const handleSaveModuleSettings = draft => {
         disabled: sharedDataBusy
       },
       sharedDataBusy ? "Refreshing\u2026" : "Refresh shared data"
-    ), moduleSettings.modules.vote && page !== "str" && /* @__PURE__ */ import_react.default.createElement("button", { style: S.btn("stone"), onClick: () => navigateToPage("str") }, "Short-Term Rental (STR) & Unified CC&R vote \u2192"))), /* @__PURE__ */ import_react.default.createElement("div", { style: contentStyle }, sharedDataErr && /* @__PURE__ */ import_react.default.createElement("div", { style: S.alert("danger") }, /* @__PURE__ */ import_react.default.createElement("strong", null, "Shared data sync issue:"), " ", sharedDataErr), sharedDataMsg && /* @__PURE__ */ import_react.default.createElement("div", { style: S.alert("success") }, sharedDataMsg, lastSharedRefreshAt ? ` Last refresh: ${formatIsoDateTime(lastSharedRefreshAt)}.` : ""), user.isAdmin && /* @__PURE__ */ import_react.default.createElement("div", { style: S.alert("warn") }, /* @__PURE__ */ import_react.default.createElement("strong", null, "Admin Control Mode active:"), " You have access to admin roster tools, lot-count settings, eligibility controls, CSV import/export, full JSON backup/restore, and branding controls."), page === "home" && overviewDescription && /* @__PURE__ */ import_react.default.createElement("div", { style: S.alert("info") }, overviewDescription), page === "home" && /* @__PURE__ */ import_react.default.createElement(HomePage, { votes, stats, totalLots, votesNeeded, homeContent: brandingSettings }), page === "documents" && modulePageEnabled("documents",moduleSettings.modules) && /* @__PURE__ */ import_react.default.createElement(import_react.default.Fragment,null,import_react.default.createElement(ReviewPublishedSection,{kind:"documents",record:publishedReview}),import_react.default.createElement(DocumentsPage,{docs:covenantDocs,publishedReview})), page === "comparison" && modulePageEnabled("comparison",moduleSettings.modules) && /* @__PURE__ */ import_react.default.createElement(import_react.default.Fragment,null,publishedReview?.state==="published"?import_react.default.createElement(ReviewPublishedSection,{kind:"comparison",record:publishedReview}):import_react.default.createElement(ComparisonPage,{covenantAnalysis})), page === "proposed" && modulePageEnabled("proposed",moduleSettings.modules) && /* @__PURE__ */ import_react.default.createElement(ProposedCovenantPage, null), page === "risks" && modulePageEnabled("risks",moduleSettings.modules) && /* @__PURE__ */ import_react.default.createElement(import_react.default.Fragment,null,import_react.default.createElement(ReviewPublishedSection,{kind:"risks",record:publishedReview}),publishedReview?.state!=="published"&&import_react.default.createElement(RisksPage,{covenantAnalysis})), page === "str" && modulePageEnabled("str",moduleSettings.modules) && /* @__PURE__ */ import_react.default.createElement(STRPage, { user, votes, voteLedger, onVote: handleVote, totalLots, votesNeeded }), page === "profile" && !user.isAdmin && /* @__PURE__ */ import_react.default.createElement(ProfilePage, { user, voteLedger, onUpdateProfile: handleUpdateProfile }), page === "comments" && modulePageEnabled("comments",moduleSettings.modules) && /* @__PURE__ */ import_react.default.createElement(CommentsPage, { user, comments, onAdd: handleAddComment, onUpdate: handleUpdateComment, onDelete: handleDeleteComment }), page === "dashboard" && modulePageEnabled("dashboard",moduleSettings.modules) && /* @__PURE__ */ import_react.default.createElement(
+    ), moduleSettings.modules.vote && page !== "str" && /* @__PURE__ */ import_react.default.createElement("button", { style: S.btn("stone"), onClick: () => navigateToPage("str") }, "Short-Term Rental (STR) & Unified CC&R vote \u2192"))), /* @__PURE__ */ import_react.default.createElement("div", { style: contentStyle }, sharedDataErr && /* @__PURE__ */ import_react.default.createElement("div", { style: S.alert("danger") }, /* @__PURE__ */ import_react.default.createElement("strong", null, "Shared data sync issue:"), " ", sharedDataErr), sharedDataMsg && /* @__PURE__ */ import_react.default.createElement("div", { style: S.alert("success") }, sharedDataMsg, lastSharedRefreshAt ? ` Last refresh: ${formatIsoDateTime(lastSharedRefreshAt)}.` : ""), activeAdminSection && import_react.default.createElement("div",{style:S.card},import_react.default.createElement("div",{style:S.cardTitle},"Administration Center"),import_react.default.createElement("nav",{"aria-label":"Administration sections",style:{display:"flex",flexWrap:"wrap",gap:8}},adminSections.map(section=>import_react.default.createElement("button",{key:section.id,type:"button","aria-current":page===section.id?"page":undefined,style:{...S.btn(page===section.id?"primary":"outline"),minHeight:44},onClick:()=>navigateToPage(section.id)},section.label)))), page === "home" && overviewDescription && /* @__PURE__ */ import_react.default.createElement("div", { style: S.alert("info") }, overviewDescription), page === "home" && /* @__PURE__ */ import_react.default.createElement(HomePage, { votes, stats, totalLots, votesNeeded, homeContent: brandingSettings }), page === "documents" && modulePageEnabled("documents",moduleSettings.modules) && /* @__PURE__ */ import_react.default.createElement(import_react.default.Fragment,null,import_react.default.createElement(ReviewPublishedSection,{kind:"documents",record:publishedReview}),import_react.default.createElement(DocumentsPage,{docs:covenantDocs,publishedReview})), page === "comparison" && modulePageEnabled("comparison",moduleSettings.modules) && /* @__PURE__ */ import_react.default.createElement(import_react.default.Fragment,null,publishedReview?.state==="published"?import_react.default.createElement(ReviewPublishedSection,{kind:"comparison",record:publishedReview}):import_react.default.createElement(ComparisonPage,{covenantAnalysis})), page === "proposed" && modulePageEnabled("proposed",moduleSettings.modules) && /* @__PURE__ */ import_react.default.createElement(ProposedCovenantPage, null), page === "risks" && modulePageEnabled("risks",moduleSettings.modules) && /* @__PURE__ */ import_react.default.createElement(import_react.default.Fragment,null,import_react.default.createElement(ReviewPublishedSection,{kind:"risks",record:publishedReview}),publishedReview?.state!=="published"&&import_react.default.createElement(RisksPage,{covenantAnalysis})), page === "str" && modulePageEnabled("str",moduleSettings.modules) && /* @__PURE__ */ import_react.default.createElement(STRPage, { user, votes, voteLedger, onVote: handleVote, totalLots, votesNeeded }), page === "profile" && !user.isAdmin && /* @__PURE__ */ import_react.default.createElement(ProfilePage, { user, voteLedger, onUpdateProfile: handleUpdateProfile }), page === "comments" && modulePageEnabled("comments",moduleSettings.modules) && /* @__PURE__ */ import_react.default.createElement(CommentsPage, { user, comments, onAdd: handleAddComment, onUpdate: handleUpdateComment, onDelete: handleDeleteComment }), page === "dashboard" && modulePageEnabled("dashboard",moduleSettings.modules) && /* @__PURE__ */ import_react.default.createElement(
       DashboardPage,
       {
         votes,
@@ -27558,9 +27572,11 @@ const handleSaveModuleSettings = draft => {
         votesNeeded,
         operationalStats
       }
-    ), page === "admin-votes" && user.isAdmin && /* @__PURE__ */ import_react.default.createElement(
+    ), ((page === "admin-votes" && user.isAdmin) || (page === "admin-database" && canEditBranding(user, adminAccessGrades, adminAccessEntries))) && /* @__PURE__ */ import_react.default.createElement(
       AdminVotingPage,
       {
+        key: page,
+        databaseOnly: page === "admin-database",
         comments,
         ownerActivity,
         voteLedger,
