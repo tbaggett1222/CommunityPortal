@@ -1159,6 +1159,24 @@ const readFileAsText = (file) =>
     reader.readAsText(file);
   });
 
+const shouldAttemptCovenantTextExtraction = (file) => {
+  if (!file) return false;
+  const fileType = String(file.type || "").toLowerCase();
+  const fileName = String(file.name || "").toLowerCase();
+  if (fileType.includes("text")) return true;
+  if (fileType.includes("pdf")) return true;
+  return [".txt", ".md", ".rtf", ".csv", ".json", ".xml", ".html", ".htm", ".pdf"].some((ext) => fileName.endsWith(ext));
+};
+
+const extractCovenantText = async (file) => {
+  if (!shouldAttemptCovenantTextExtraction(file)) return "";
+  try {
+    return await readFileAsText(file);
+  } catch {
+    return "";
+  }
+};
+
 const PORTAL_BACKUP_TYPE = "community-hoa-portal-backup";
 const PORTAL_BACKUP_VERSION = 1;
 
@@ -1438,7 +1456,7 @@ const summarizeUploadedCovenant = (rawText, existingDocsCount) => {
   const text = (rawText || "").toLowerCase();
   if (!text.trim()) {
     return [
-      "Automatic comparison summary unavailable: file text could not be extracted. Upload a text-based copy for richer analysis.",
+      "Automatic comparison summary unavailable: readable text could not be extracted. If this is a scanned PDF, run OCR or upload a text-based copy for richer analysis.",
       `Document stored successfully and compared at metadata level against ${existingDocsCount} existing covenant record(s).`,
     ];
   }
@@ -2429,15 +2447,7 @@ function AdminDocumentsPage({ user, docs, onAddDocument, onDeleteDocument, onCon
       }
       let extractedText = "";
       if (file) {
-        try {
-          if (file.type?.includes("text") || file.size <= 2 * 1024 * 1024) {
-            extractedText = await readFileAsText(file);
-          } else {
-            extractedText = "";
-          }
-        } catch {
-          extractedText = "";
-        }
+        extractedText = await extractCovenantText(file);
       }
 
       const autoCompareSummary = summarizeUploadedCovenant(extractedText, docs.length);

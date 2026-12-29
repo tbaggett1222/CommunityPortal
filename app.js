@@ -22434,6 +22434,22 @@ var FallingWatersPortal = (() => {
     reader.onerror = () => reject(new Error("Could not read text from uploaded file."));
     reader.readAsText(file);
   });
+  var shouldAttemptCovenantTextExtraction = (file) => {
+    if (!file) return false;
+    const fileType = String(file.type || "").toLowerCase();
+    const fileName = String(file.name || "").toLowerCase();
+    if (fileType.includes("text")) return true;
+    if (fileType.includes("pdf")) return true;
+    return [".txt", ".md", ".rtf", ".csv", ".json", ".xml", ".html", ".htm", ".pdf"].some((ext) => fileName.endsWith(ext));
+  };
+  var extractCovenantText = async (file) => {
+    if (!shouldAttemptCovenantTextExtraction(file)) return "";
+    try {
+      return await readFileAsText(file);
+    } catch {
+      return "";
+    }
+  };
   var PORTAL_BACKUP_TYPE = "community-hoa-portal-backup";
   var PORTAL_BACKUP_VERSION = 1;
   var COVENANT_ASSET_DB_NAME = "fw-covenant-assets";
@@ -22693,7 +22709,7 @@ var FallingWatersPortal = (() => {
     const text = (rawText || "").toLowerCase();
     if (!text.trim()) {
       return [
-        "Automatic comparison summary unavailable: file text could not be extracted. Upload a text-based copy for richer analysis.",
+        "Automatic comparison summary unavailable: readable text could not be extracted. If this is a scanned PDF, run OCR or upload a text-based copy for richer analysis.",
         `Document stored successfully and compared at metadata level against ${existingDocsCount} existing covenant record(s).`
       ];
     }
@@ -23439,15 +23455,7 @@ var FallingWatersPortal = (() => {
         }
         let extractedText = "";
         if (file) {
-          try {
-            if (file.type?.includes("text") || file.size <= 2 * 1024 * 1024) {
-              extractedText = await readFileAsText(file);
-            } else {
-              extractedText = "";
-            }
-          } catch {
-            extractedText = "";
-          }
+          extractedText = await extractCovenantText(file);
         }
         const autoCompareSummary = summarizeUploadedCovenant(extractedText, docs.length);
         const statusLabel = DOC_STATUS_OPTIONS.find((opt) => opt.value === status)?.label || "Uploaded for review";
