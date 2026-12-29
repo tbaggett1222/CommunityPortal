@@ -22457,7 +22457,7 @@ var FallingWatersPortal = (() => {
     if (!shouldAttemptCovenantTextExtraction(file)) {
       return `Analysis diagnostics: ${file.name} is not a supported in-browser text extraction type; comparison notes may remain metadata-only.`;
     }
-    const normalizedText = String(extractedText || "").replace(/\s+/g, " ").trim();
+    const normalizedText = normalizeExtractedCovenantText(extractedText);
     if (!normalizedText) {
       return `Analysis diagnostics: no readable text was detected in ${file.name}. If this is a scanned PDF, run OCR and re-upload for richer analysis.`;
     }
@@ -22719,7 +22719,7 @@ var FallingWatersPortal = (() => {
     });
   };
   var summarizeUploadedCovenant = (rawText, existingDocsCount) => {
-    const text = (rawText || "").toLowerCase();
+    const text = normalizeExtractedCovenantText(rawText).toLowerCase();
     if (!text.trim()) {
       return [
         "Automatic comparison summary unavailable: readable text could not be extracted. If this is a scanned PDF, run OCR or upload a text-based copy for richer analysis.",
@@ -22763,6 +22763,11 @@ var FallingWatersPortal = (() => {
     );
     points.push(`Comparison scope: automatic scan evaluated this upload against ${existingDocsCount} covenant record(s) currently stored in the portal.`);
     return points;
+  };
+  var MAX_UPLOAD_ANALYSIS_TEXT_CHARS = 25e4;
+  var normalizeExtractedCovenantText = (rawText) => {
+    const printableText = String(rawText || "").replace(/[^\x09\x0A\x0D\x20-\x7E]/g, " ");
+    return printableText.replace(/\s+/g, " ").trim();
   };
   var LEGACY_UPLOAD_SUMMARY_FALLBACK = "Automatic comparison summary unavailable: file text could not be extracted. Upload a text-based copy for richer analysis.";
   var normalizeUploadSummaryLines = (summary) => {
@@ -22812,16 +22817,19 @@ var FallingWatersPortal = (() => {
     } catch {
       extractedText = "";
     }
+    const normalizedExtraction = normalizeExtractedCovenantText(extractedText);
     const nextSummary = normalizeUploadSummaryLines(
-      summarizeUploadedCovenant(extractedText, existingDocsCount)
+      summarizeUploadedCovenant(normalizedExtraction, existingDocsCount)
     );
+    const nextAnalysisText = normalizedExtraction ? normalizedExtraction.slice(0, MAX_UPLOAD_ANALYSIS_TEXT_CHARS) : "";
     const prevSummary = normalizeUploadSummaryLines(doc.autoCompareSummary);
-    const changed = JSON.stringify(prevSummary) !== JSON.stringify(nextSummary);
+    const prevAnalysisText = String(doc.analysisText || "");
+    const changed = JSON.stringify(prevSummary) !== JSON.stringify(nextSummary) || prevAnalysisText !== nextAnalysisText;
     return {
-      doc: changed ? { ...doc, autoCompareSummary: nextSummary } : doc,
+      doc: changed ? { ...doc, autoCompareSummary: nextSummary, analysisText: nextAnalysisText } : doc,
       attempted: true,
       updated: changed,
-      textDetected: !!String(extractedText || "").trim()
+      textDetected: !!normalizedExtraction
     };
   };
   var refreshUploadedDocSummaries = async (docs) => {
@@ -22849,8 +22857,15 @@ var FallingWatersPortal = (() => {
     doc?.title || "",
     doc?.year || "",
     doc?.notes || "",
+    doc?.analysisText || "",
     Array.isArray(doc?.autoCompareSummary) ? doc.autoCompareSummary.join(" ") : "",
-    Array.isArray(doc?.sections) ? doc.sections.join(" ") : ""
+    Array.isArray(doc?.sections) ? doc.sections.map((section) => {
+      if (typeof section === "string") return section;
+      if (section && typeof section === "object") {
+        return [section.heading, section.text].filter(Boolean).join(" ");
+      }
+      return "";
+    }).join(" ") : ""
   ].join(" ").toLowerCase();
   var analysisDocLabel = (doc) => {
     const title = String(doc?.title || "Uploaded document").trim();
@@ -23563,6 +23578,7 @@ var FallingWatersPortal = (() => {
           extractedText = await extractCovenantText(file);
         }
         const diagnosticsMessage = buildUploadAnalysisDiagnostics(file, extractedText);
+        const analysisText = normalizeExtractedCovenantText(extractedText).slice(0, MAX_UPLOAD_ANALYSIS_TEXT_CHARS);
         const autoCompareSummary = summarizeUploadedCovenant(extractedText, docs.length);
         const statusLabel = DOC_STATUS_OPTIONS.find((opt) => opt.value === status)?.label || "Uploaded for review";
         onAddDocument({
@@ -23586,6 +23602,7 @@ var FallingWatersPortal = (() => {
           attachmentNotice,
           notes: notes.trim(),
           sections: notes.trim() ? [{ heading: "Admin summary", text: notes.trim() }] : [],
+          analysisText,
           autoCompareSummary
         });
         setSuccess(fileDataUrl ? "Covenant uploaded and added to CC&R Documents with automatic comparison summary." : fileAssetKey ? "Covenant uploaded. Large file stored in browser for read-only viewing." : "Covenant record saved. Residents can use the external URL for read-only viewing.");
