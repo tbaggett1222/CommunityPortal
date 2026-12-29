@@ -58,7 +58,7 @@ const SHARED_REFRESH_INTERVAL_MS = 12 * 60 * 1000;
 const PRIMARY_VOTER_TRANSFER_AUDIT_KEY = "cp_primary_voter_transfer_audit";
 const ADMIN_TWO_FACTOR_REGISTRY_KEY = "cp_admin_two_factor_registry";
 const DEFAULT_DB_API_BASE_URL = "";
-const PORTAL_BUILD_VERSION = "2026.12.29.2";
+const PORTAL_BUILD_VERSION = "2026.12.29.3";
 const MAX_INLINE_ATTACHMENT_BYTES = 1024 * 1024 * 1.5;
 const MAX_UPLOAD_BYTES = 1024 * 1024 * 12;
 const STR_CONCERN_OPTIONS = [
@@ -5759,7 +5759,7 @@ export default function App() {
   }, [page]);
   useEffect(() => {
     const result = consolidateCovenantDocs(covenantDocs);
-    if (result.removedCount > 0) {
+    if (result.removedCount > 0 || result.docs.length !== covenantDocs.length) {
       cleanupRemovedCovenantAssets(result.removedDocs, result.docs);
       setCovenantDocs(result.docs);
     }
