@@ -87,3 +87,43 @@ test('Gemini and Grok request contract and bounded output with mocked transport'
   },creds)
   assert.equal(x.text,'{}')
 })
+
+test('approved catalog comes from tenant policy and includes centrally added IDs',async()=>{
+  const {service}=setup()
+  const options=await service.getModelOptions({actor:'admin',tenantId:'tenant-a'})
+  assert.deepEqual(options.map(o=>o.model),['example-c','example-o'])
+  await assert.rejects(service.getModelOptions({actor:'admin',tenantId:'tenant-b'}),/authorized/)
+})
+test('connection test is policy- and tenant-scoped, metadata-only, no secret returned',async()=>{
+  const {service,secrets,reservations,usage}=setup({fetchImpl:async(url,opts)=>{
+    assert.equal(url,'https://api.openai.com/v1/models/example-o')
+    assert.equal(opts.method,'GET');assert.equal(opts.body,undefined)
+    assert.equal(opts.redirect,'error');assert.equal(opts.headers.Authorization,'Bearer test-key')
+    return {ok:true,json:async()=>({id:'example-o',other:'ignored'})}
+  }})
+  const args={actor:'admin',tenantId:'tenant-a',provider:'openai',model:'example-o',billing:'byok'}
+  await assert.rejects(service.checkModelConnection({...args,tenantId:'tenant-b'}),/authorized/)
+  await assert.rejects(service.checkModelConnection({...args,model:'wrong'}),/approved/)
+  await assert.rejects(service.checkModelConnection({...args,billing:'platform'}),/approved/)
+  assert.equal(secrets.length,0)
+  const result=await service.checkModelConnection(args)
+  assert.equal(result.status,'metadata_visible');assert.equal(secrets[0].tenantId,'tenant-a')
+  assert.ok(!JSON.stringify(result).includes('test-key'))
+  assert.equal(reservations.length,0);assert.equal(usage.length,0)
+})
+test('model checks fail closed on invalid credentials, provider failures, and mismatched details',async()=>{
+  const {checkModelMetadata}=require('./model-availability.cjs')
+  const base={provider:'gemini',model:'gemini-4-carbon',apiKey:'mock'}
+  const request=async(url,opts)=>{
+    assert.equal(url,'https://generativelanguage.googleapis.com/v1beta/models/gemini-4-carbon')
+    assert.equal(opts.headers['x-goog-api-key'],'mock')
+    assert.equal(opts.method,'GET')
+    return {ok:true,json:async()=>({name:'models/gemini-4-carbon',supportedGenerationMethods:['generateContent']})}
+  }
+  assert.equal((await checkModelMetadata(base,request)).status,'metadata_visible')
+  assert.equal((await checkModelMetadata({...base,apiKey:null},()=>{throw Error('unexpected')})).status,'credential_unavailable')
+  assert.equal((await checkModelMetadata(base,async()=>({ok:false,status:403}))).status,'access_denied')
+  assert.equal((await checkModelMetadata(base,async()=>({ok:false,status:404}))).status,'model_not_found')
+  assert.equal((await checkModelMetadata(base,async()=>({ok:true,json:async()=>({name:'models/different'})}))).status,'unverified_response')
+  assert.equal((await checkModelMetadata(base,async()=>{throw Error('mock secret')})).status,'provider_unavailable')
+})

@@ -25354,6 +25354,80 @@ const MODULE_DEFINITIONS = Object.freeze([
 const MODULE_PAGE_MAP = Object.freeze({documents:"unity",comparison:"unity",proposed:"unity",risks:"unity",comments:"connect",str:"vote",dashboard:"insights"});
 const AI_PREVIEW_TASKS = Object.freeze({extraction:"Document extraction",comparison:"CC&R comparison",conflicts:"Conflict identification",missing_provisions:"Potential missing provisions",consolidation:"Proposed consolidation draft",risk_review:"Risk review",legal_research:"Review supplied legal sources",homeowner_question:"Homeowner document questions",communications:"Community communications"});
 const AI_PREVIEW_PROVIDERS = Object.freeze({openai:"OpenAI / ChatGPT",claude:"Anthropic / Claude",gemini:"Google Gemini",grok:"xAI / Grok"});
+/* AI_MODEL_CATALOG_START */
+const AI_MODEL_CATALOG = Object.freeze({
+  "openai": [
+    {
+      "id": "gpt-6.3-astra",
+      "label": "GPT-6.3 Astra",
+      "use": "Complex review"
+    },
+    {
+      "id": "gpt-6.2-sol",
+      "label": "GPT-6.2 Sol",
+      "use": "Routine review and drafting"
+    },
+    {
+      "id": "gpt-6-luna",
+      "label": "GPT-6 Luna",
+      "use": "High-volume extraction"
+    }
+  ],
+  "claude": [
+    {
+      "id": "claude-opus-5-6",
+      "label": "Claude Opus 5.6",
+      "use": "Complex review"
+    },
+    {
+      "id": "claude-sonnet-5-6",
+      "label": "Claude Sonnet 5.6",
+      "use": "Routine review and drafting"
+    },
+    {
+      "id": "claude-haiku-5-5",
+      "label": "Claude Haiku 5.5",
+      "use": "High-volume extraction"
+    }
+  ],
+  "gemini": [
+    {
+      "id": "gemini-4-carbon",
+      "label": "Gemini Carbon",
+      "use": "Complex CC&R review"
+    },
+    {
+      "id": "gemini-4-neon",
+      "label": "Gemini Neon",
+      "use": "Routine review and drafting"
+    },
+    {
+      "id": "gemini-helium",
+      "label": "Gemini Helium",
+      "use": "High-volume extraction"
+    }
+  ],
+  "grok": [
+    {
+      "id": "grok-4.7",
+      "label": "Grok 4.7",
+      "use": "Review and communications"
+    }
+  ]
+});
+/* AI_MODEL_CATALOG_END */
+function catalogModels(provider) {
+  return Object.hasOwn(AI_MODEL_CATALOG,provider)?AI_MODEL_CATALOG[provider]:[];
+}
+function recommendedModel(provider,task) {
+  const rows=catalogModels(provider);
+  const routine=["communications","homeowner_question"].includes(task);
+  const extraction=task==="extraction";
+  return rows[Math.min(extraction?2:routine?1:0,rows.length-1)]?.id||"";
+}
+function isCatalogModel(provider,model) {
+  return catalogModels(provider).some(row=>row.id===model);
+}
 const AI_PREVIEW_MODES = Object.freeze({platform:"Platform managed",byok:"HOA-provided API account (BYOK)",hybrid:"Hybrid — choose payer per provider"});
 function defaultModulePreview() {
   return {modules:{core:true,unity:true,connect:true,vote:true,insights:true,ai:false},mode:"hybrid",monthlyBudgetCents:0,assignments:{}};
@@ -25383,6 +25457,9 @@ function validateModulePreview(draft) {
   if(!draft.modules||draft.modules.core!==true||MODULE_DEFINITIONS.some(([id])=>typeof draft.modules[id]!=="boolean")) throw Error("Invalid module selection.");
   const checked=normalizeModulePreview(draft);
   if(Object.keys(draft.assignments||{}).some(task=>!Object.hasOwn(checked.assignments,task))) throw Error("Each configured task needs one or two distinct providers, a valid model ID (not a key), and a compatible payer.");
+  for(const routes of Object.values(checked.assignments)) {
+    if(routes.some(r=>!isCatalogModel(r.provider,r.model))) throw Error("Choose a model from the current catalog for each provider. Existing unlisted IDs are retained until you replace them.");
+  }
   return checked;
 }
 function loadModulePreview() {
@@ -25394,7 +25471,7 @@ function writeModulePreview(draft) {
   return verified;
 }
 function toAiSettingsPreview(draft) {
-  const value=validateModulePreview(draft);
+  const value=normalizeModulePreview(draft);
   return {monthlyBudgetCents:value.monthlyBudgetCents,assignments:value.assignments};
 }
 
@@ -25409,10 +25486,11 @@ function AdminModulesPage({settings,onSave,onReset}) {
   const setModule=(id,enabled)=>update("modules",{...draft.modules,[id]:enabled});
   const setMode=mode=>setDraft(prev=>({...prev,mode,assignments:Object.fromEntries(Object.entries(prev.assignments).map(([task,routes])=>[task,routes.map(r=>({...r,billing:mode==="hybrid"?r.billing:mode}))]))}));
   const setRoutes=(task,routes)=>setDraft(prev=>{const assignments={...prev.assignments};if(routes.length) assignments[task]=routes;else delete assignments[task];return {...prev,assignments};});
-  const newRoute=(provider)=>({provider,model:"",billing:draft.mode==="byok"?"byok":"platform"});
-  const updateRoute=(task,index,key,value)=>setRoutes(task,draft.assignments[task].map((route,i)=>i===index?{...route,[key]:value}:route));
+  const newRoute=(provider,task)=>({provider,model:recommendedModel(provider,task),billing:draft.mode==="byok"?"byok":"platform"});
+  const updateRoute=(task,index,key,value)=>setRoutes(task,draft.assignments[task].map((route,i)=>i===index?{...route,[key]:value,...(key==="provider"?{model:recommendedModel(value,task)}:{})}:route));
   const submit=(event)=>{event.preventDefault();setError("");setMessage("");if(!/^\d+(?:\.\d{1,2})?$/.test(budget.trim())){setError("Enter a budget with no more than two decimal places.");return;}const result=onSave({...draft,monthlyBudgetCents:Math.round(Number(budget)*100)});if(result.error)setError(result.error);else setMessage(result.message);};
   const reset=()=>{const result=onReset();setError(result.error||"");setMessage(result.error?"":result.message);};
+  const validateDraft=()=>{setError("");setMessage("");try{validateModulePreview({...draft,monthlyBudgetCents:Math.round(Number(budget)*100)});if(!/^\d+(?:\.\d{1,2})?$/.test(budget.trim()))throw Error("Enter a valid budget.");setMessage("Local configuration validated. Account connectivity and model access have not been tested.");}catch(e){setError(e.message);}};
   const options=(values)=>Object.entries(values).map(([id,label])=>h("option",{key:id,value:id},label));
   const label=(name,control)=>h("label",{style:{display:"grid",gap:4,minWidth:0,fontSize:13,color:C.ink}},name,control);
   const box={...S.card,padding:16};
@@ -25432,25 +25510,28 @@ function AdminModulesPage({settings,onSave,onReset}) {
         label("Billing model",h("select",{style:S.select,value:draft.mode,onChange:e=>setMode(e.target.value)},options(AI_PREVIEW_MODES))),
         h("p",{style:{fontSize:12,color:C.muted,lineHeight:1.6}},"Managed: platform pays for configured requests. BYOK: HOA pays its provider. Hybrid: select payer for each route. API access is separate from consumer chat subscriptions. Do not enter API keys or credentials here."),
         label("Monthly AI budget limit (USD, draft)",h("input",{style:S.input,inputMode:"decimal",value:budget,onChange:e=>setBudget(e.target.value)})),
+        h("p",{style:{fontSize:12,color:C.muted}},"Model choices are catalog candidates, not confirmation of API access or tenant approval. Recommendations are starting points, not legal decisions. Live connection tests are unavailable until the trusted server is connected."),
         h("p",{style:{fontSize:12,color:C.muted}},"Zero is a safe default. Actual limits and per-provider credentials must be configured in the trusted server before live usage."),
         Object.entries(AI_PREVIEW_TASKS).map(([task,title])=>{
           const routes=draft.assignments[task]||[];
           return h("section",{key:task,style:{borderTop:"1px solid "+C.border,padding:"12px 0"}},h("div",{style:{display:"flex",alignItems:"center",justifyContent:"space-between",gap:8,flexWrap:"wrap"}},
               h("strong",{style:{fontSize:14,color:C.forest}},title),
-              h("button",{type:"button",style:S.btn("outline"),onClick:()=>setRoutes(task,routes.length?[]:[newRoute("claude")])},routes.length?"Disable task":"Configure task")
+              h("button",{type:"button",style:S.btn("outline"),onClick:()=>setRoutes(task,routes.length?[]:[newRoute("claude",task)])},routes.length?"Disable task":"Configure task")
             ),
             routes.map((r,i)=>h("div",{key:i,style:{...routeGrid,marginTop:10}},
               label(i===0?"Primary provider":"Independent review provider",h("select",{style:S.select,value:r.provider,onChange:e=>updateRoute(task,i,"provider",e.target.value)},options(AI_PREVIEW_PROVIDERS))),
-              label("Provider model ID",h("input",{style:S.input,maxLength:120,value:r.model,placeholder:"Approved model identifier",onChange:e=>updateRoute(task,i,"model",e.target.value)})),
+              label("Model (catalog)",h("select",{style:S.select,value:r.model,onChange:e=>updateRoute(task,i,"model",e.target.value)},
+                !isCatalogModel(r.provider,r.model)&&h("option",{value:r.model,disabled:true},r.model?"Previously saved — replace: "+r.model:"Choose a model"),
+                catalogModels(r.provider).map(row=>h("option",{key:row.id,value:row.id},row.label+" — "+(row.id===recommendedModel(r.provider,task)?"Recommended":" "+row.use))))),
               label("Payer",h("select",{style:S.select,value:r.billing,disabled:draft.mode!=="hybrid",onChange:e=>updateRoute(task,i,"billing",e.target.value)},h("option",{value:"platform"},"Platform managed"),h("option",{value:"byok"},"HOA API account")))
             )),
-            routes.length>0&&h("button",{type:"button",style:{...S.btn("outline"),marginTop:10},onClick:()=>setRoutes(task,routes.length===2?routes.slice(0,1):[...routes,newRoute(Object.keys(AI_PREVIEW_PROVIDERS).find(p=>p!==routes[0].provider))])},routes.length===2?"Remove independent reviewer":"Add independent reviewer")
+            routes.length>0&&h("button",{type:"button",style:{...S.btn("outline"),marginTop:10},onClick:()=>setRoutes(task,routes.length===2?routes.slice(0,1):[...routes,newRoute(Object.keys(AI_PREVIEW_PROVIDERS).find(p=>p!==routes[0].provider),task)])},routes.length===2?"Remove independent reviewer":"Add independent reviewer")
           );
         })
       ),
       error&&h("div",{role:"alert",style:S.alert("danger")},error),
       message&&h("div",{role:"status",style:S.alert("success")},message),
-      h("div",{style:{display:"flex",gap:8,flexWrap:"wrap"}},h("button",{type:"submit",style:S.btn("primary")},"Save local configuration"),h("button",{type:"button",style:S.btn("outline"),onClick:reset},"Reset module and AI defaults"))
+      h("div",{style:{display:"flex",gap:8,flexWrap:"wrap"}},h("button",{type:"submit",style:S.btn("primary")},"Save local configuration"),h("button",{type:"button",style:S.btn("outline"),onClick:validateDraft},"Validate configuration"),h("button",{type:"button",style:S.btn("outline"),onClick:reset},"Reset module and AI defaults"))
     ),
     h("div",{style:{...box,marginTop:16}},h("div",{style:S.cardTitle},"Saved AI configuration draft"),h("p",{style:{fontSize:12,color:C.muted}},"Copy for review by the platform operator. Not an activation or credential submission."),h("textarea",{readOnly:true,style:{...S.textarea,minHeight:120},value:JSON.stringify(toAiSettingsPreview(settings),null,2),"aria-label":"Saved AI configuration draft"}))
   );

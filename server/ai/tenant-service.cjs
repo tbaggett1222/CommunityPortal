@@ -2,6 +2,8 @@
 // backed by trusted services, not client assertions. No network route is registered here.
 const { analyze, TASKS, validateInput } = require('./orchestrator.cjs')
 const { createRegistry } = require('./registry.cjs')
+const { checkModelMetadata, validModelId } = require('./model-availability.cjs')
+const catalog = require('../../config/ai-model-catalog.json')
 
 function validateSettings(settings, policy, registry = createRegistry()) {
   if (!settings || typeof settings !== 'object' || Array.isArray(settings) ||
@@ -44,6 +46,26 @@ function createTenantAiService({ authorize, loadPolicy, repositoryForTenant, res
     async getSettings({ actor, tenantId }) {
       const { repo } = await context(actor, tenantId, 'ai.configure')
       return repo.getSettings()
+    },
+    // Return the trusted tenant allowlist, not the browser's candidate catalog.
+    async getModelOptions({ actor, tenantId }) {
+      const { policy } = await context(actor, tenantId, 'ai.configure')
+      return Object.entries(policy.providers || {}).filter(([provider])=>Object.hasOwn(registry,provider)).flatMap(([provider,rule])=>
+        (Array.isArray(rule.models)?rule.models:[]).filter(validModelId).map(model=>{
+          const candidate=catalog[provider]?.find?.(row=>row.id===model)
+          return {provider,model,label:candidate?.label||model,billing:(rule.billing||[]).filter(b=>b==='platform'||b==='byok')}
+        }))
+    },
+    async checkModelConnection({ actor, tenantId, provider, model, billing }) {
+      const { policy } = await context(actor, tenantId, 'ai.configure')
+      if(!Object.hasOwn(registry,provider)||!Object.hasOwn(policy.providers||{},provider)||
+         !validModelId(model)||!policy.providers[provider].models?.includes(model)||
+         !['platform','byok'].includes(billing)||!policy.providers[provider].billing?.includes(billing)) throw Error('Provider/model/billing not approved')
+      let apiKey
+      try {apiKey=await resolveSecret({tenantId:billing==='byok'?tenantId:null,provider,billing})}
+      catch {return {provider,model,billing,status:'credential_unavailable'}}
+      const result=await checkModelMetadata({provider,model,apiKey},fetchImpl)
+      return {provider,model,billing,...result}
     },
     async run({ actor, tenantId, request, approvedProviders }) {
       const { policy, repo } = await context(actor, tenantId, 'ai.run')
