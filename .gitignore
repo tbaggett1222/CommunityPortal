@@ -24,3 +24,9 @@ _reference-community-covenants
 *.njsproj
 *.sln
 *.sw?
+
+# Backend database and authentication secrets
+.env
+.env.*
+*.env
+!.env.example
