@@ -22764,6 +22764,87 @@ var FallingWatersPortal = (() => {
     points.push(`Comparison scope: automatic scan evaluated this upload against ${existingDocsCount} covenant record(s) currently stored in the portal.`);
     return points;
   };
+  var LEGACY_UPLOAD_SUMMARY_FALLBACK = "Automatic comparison summary unavailable: file text could not be extracted. Upload a text-based copy for richer analysis.";
+  var normalizeUploadSummaryLines = (summary) => {
+    const safeLines = Array.isArray(summary) ? summary : typeof summary === "string" && summary.trim() ? [summary.trim()] : [];
+    return safeLines.map((line) => {
+      const text = String(line || "").trim();
+      if (text === LEGACY_UPLOAD_SUMMARY_FALLBACK) {
+        return "Automatic comparison summary unavailable: readable text could not be extracted. If this is a scanned PDF, run OCR or upload a text-based copy for richer analysis.";
+      }
+      return text;
+    }).filter((line) => line.length > 0);
+  };
+  var shouldAttemptStoredDocExtraction = (doc) => {
+    if (!doc) return false;
+    return shouldAttemptCovenantTextExtraction({
+      type: String(doc.fileType || ""),
+      name: String(doc.fileName || "")
+    });
+  };
+  var loadStoredDocBlob = async (doc) => {
+    if (!doc) return null;
+    if (doc.fileDataUrl) {
+      try {
+        return dataUrlToBlob(doc.fileDataUrl);
+      } catch {
+      }
+    }
+    if (doc.fileAssetKey) {
+      try {
+        return await loadCovenantAssetBlob(doc.fileAssetKey);
+      } catch {
+      }
+    }
+    return null;
+  };
+  var refreshUploadedDocAutoSummary = async (doc, existingDocsCount) => {
+    if (!doc || doc.source !== "uploaded" || !shouldAttemptStoredDocExtraction(doc)) {
+      return { doc, attempted: false, updated: false, textDetected: false };
+    }
+    const blob = await loadStoredDocBlob(doc);
+    if (!(blob instanceof Blob)) {
+      return { doc, attempted: true, updated: false, textDetected: false };
+    }
+    let extractedText = "";
+    try {
+      extractedText = await readFileAsText(blob);
+    } catch {
+      extractedText = "";
+    }
+    const nextSummary = normalizeUploadSummaryLines(
+      summarizeUploadedCovenant(extractedText, existingDocsCount)
+    );
+    const prevSummary = normalizeUploadSummaryLines(doc.autoCompareSummary);
+    const changed = JSON.stringify(prevSummary) !== JSON.stringify(nextSummary);
+    return {
+      doc: changed ? { ...doc, autoCompareSummary: nextSummary } : doc,
+      attempted: true,
+      updated: changed,
+      textDetected: !!String(extractedText || "").trim()
+    };
+  };
+  var refreshUploadedDocSummaries = async (docs) => {
+    const safeDocs = Array.isArray(docs) ? docs : [];
+    const existingDocsCount = Math.max(safeDocs.length - 1, 0);
+    let updatedCount = 0;
+    let attemptedCount = 0;
+    let textDetectedCount = 0;
+    const nextDocs = [];
+    for (const doc of safeDocs) {
+      const refreshed = await refreshUploadedDocAutoSummary(doc, existingDocsCount);
+      if (refreshed.attempted) attemptedCount += 1;
+      if (refreshed.updated) updatedCount += 1;
+      if (refreshed.textDetected) textDetectedCount += 1;
+      nextDocs.push(refreshed.doc);
+    }
+    return {
+      docs: nextDocs,
+      updatedCount,
+      attemptedCount,
+      textDetectedCount
+    };
+  };
   var safeDocAnalysisText = (doc) => [
     doc?.title || "",
     doc?.year || "",
@@ -23394,6 +23475,7 @@ var FallingWatersPortal = (() => {
     const [externalUrl, setExternalUrl] = (0, import_react.useState)("");
     const [file, setFile] = (0, import_react.useState)(null);
     const [isSaving, setIsSaving] = (0, import_react.useState)(false);
+    const [isAnalyzing, setIsAnalyzing] = (0, import_react.useState)(false);
     const [error, setError] = (0, import_react.useState)("");
     const [success, setSuccess] = (0, import_react.useState)("");
     const [analysisDiagnostics, setAnalysisDiagnostics] = (0, import_react.useState)("");
@@ -23425,12 +23507,18 @@ var FallingWatersPortal = (() => {
       setError("");
       setSuccess("");
       setAnalysisDiagnostics("");
-      const result = onRunAnalysis?.();
-      if (result?.error) {
-        setError(result.error);
-        return;
-      }
-      setSuccess(result?.message || "Cross-document analysis completed.");
+      setIsAnalyzing(true);
+      Promise.resolve(onRunAnalysis?.()).then((result) => {
+        if (result?.error) {
+          setError(result.error);
+          return;
+        }
+        setSuccess(result?.message || "Cross-document analysis completed.");
+      }).catch((err) => {
+        setError(err?.message || "Cross-document analysis could not complete.");
+      }).finally(() => {
+        setIsAnalyzing(false);
+      });
     };
     const saveDocument = async (e) => {
       e.preventDefault();
@@ -23546,9 +23634,9 @@ var FallingWatersPortal = (() => {
       {
         style: { ...S.btn("primary"), marginBottom: 10, marginLeft: 8, padding: "7px 12px", fontSize: 12 },
         onClick: runAnalysis,
-        disabled: docs.length === 0
+        disabled: docs.length === 0 || isAnalyzing
       },
-      "Run cross-document analysis"
+      isAnalyzing ? "Running analysis..." : "Run cross-document analysis"
     ), lastAnalysisRunAt && /* @__PURE__ */ import_react.default.createElement("div", { style: { fontSize: 11, color: C.muted, marginBottom: 10 } }, "Last analysis run: ", lastAnalysisRunAt, " across ", covenantAnalysis?.sourceDocCount || docs.length, " document(s)."), uploadedDocs.length === 0 && /* @__PURE__ */ import_react.default.createElement("div", { style: { fontSize: 12, color: C.muted, lineHeight: 1.6 } }, "No uploads yet. Use the form to add existing covenants and make them available to owners."), uploadedDocs.map((doc) => /* @__PURE__ */ import_react.default.createElement("div", { key: doc.id, style: { border: `1px solid ${C.border}`, borderRadius: 8, padding: "10px 12px", marginBottom: 10 } }, /* @__PURE__ */ import_react.default.createElement("div", { style: { fontWeight: 700, fontSize: 13, color: C.forest } }, doc.title), /* @__PURE__ */ import_react.default.createElement("div", { style: { fontSize: 11, color: C.muted, marginTop: 4 } }, doc.year, " \xB7 ", doc.fileName || (doc.externalUrl ? "External link only" : "No attachment"), " \xB7 ", doc.uploadedAt || "Unknown"), !doc.fileDataUrl && doc.attachmentNotice && /* @__PURE__ */ import_react.default.createElement("div", { style: { fontSize: 11, color: C.amber, marginTop: 6 } }, doc.attachmentNotice), /* @__PURE__ */ import_react.default.createElement(
       "button",
       {
@@ -26097,15 +26185,23 @@ var FallingWatersPortal = (() => {
         message: `Consolidated ${result.removedCount} duplicate entr${result.removedCount === 1 ? "y" : "ies"} across ${result.consolidatedGroups} covenant group${result.consolidatedGroups === 1 ? "" : "s"}.`
       };
     };
-    const handleRunCovenantAnalysis = () => {
+    const handleRunCovenantAnalysis = async () => {
       if (!Array.isArray(covenantDocs) || covenantDocs.length === 0) {
         return { error: "Please upload at least one covenant document before running analysis." };
       }
-      const nextAnalysis = buildCovenantAnalysis(covenantDocs);
+      const refreshedSummaryResult = await refreshUploadedDocSummaries(covenantDocs);
+      const docsForAnalysis = refreshedSummaryResult.docs;
+      if (refreshedSummaryResult.updatedCount > 0) {
+        setCovenantDocs(docsForAnalysis);
+      }
+      const nextAnalysis = buildCovenantAnalysis(docsForAnalysis);
       setCovenantAnalysis(nextAnalysis);
       const flaggedRisks = Array.isArray(nextAnalysis?.risks) ? nextAnalysis.risks.length : 0;
+      const refreshedDetails = refreshedSummaryResult.attemptedCount > 0
+        ? ` Refreshed ${refreshedSummaryResult.updatedCount}/${refreshedSummaryResult.attemptedCount} upload summary entr${refreshedSummaryResult.attemptedCount === 1 ? "y" : "ies"} (text detected in ${refreshedSummaryResult.textDetectedCount}).`
+        : "";
       return {
-        message: `Analysis complete. ${nextAnalysis.sourceDocCount} document(s) scanned with ${flaggedRisks} flagged risk area${flaggedRisks === 1 ? "" : "s"}.`
+        message: `Analysis complete. ${nextAnalysis.sourceDocCount} document(s) scanned with ${flaggedRisks} flagged risk area${flaggedRisks === 1 ? "" : "s"}.${refreshedDetails}`
       };
     };
     const handleUpdateProfile = ({ name, lots, accessRole }) => {
