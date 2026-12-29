@@ -22893,8 +22893,7 @@ var FallingWatersPortal = (() => {
       overallLevel
     };
   };
-  var CANONICAL_DOC_IDS = /* @__PURE__ */ new Set(["2008", "2014", "2021"]);
-  var CANONICAL_DECLARATION_YEARS = /* @__PURE__ */ new Set(["2008", "2014", "2021"]);
+  var LEGACY_SEEDED_DOC_IDS = /* @__PURE__ */ new Set(["2008", "2014", "2021"]);
   var normalizedDocYear = (doc) => {
     const match = String(doc?.year || "").match(/\d{4}/) || String(doc?.title || "").match(/\b(19|20)\d{2}\b/);
     return match ? match[0] : "";
@@ -22904,6 +22903,14 @@ var FallingWatersPortal = (() => {
     const titleKey = normalizedDocTitleKey(doc?.title);
     return titleKey.includes("declaration") || titleKey.includes("ccr") || titleKey.includes("cc r") || titleKey.includes("covenant") && titleKey.includes("restriction");
   };
+  var hasUploadAttachmentEvidence = (doc) => !!(doc?.fileDataUrl || doc?.fileAssetKey || doc?.externalUrl);
+  var isLikelyLegacySeededDoc = (doc) => LEGACY_SEEDED_DOC_IDS.has(String(doc?.id || "").trim()) && !hasUploadAttachmentEvidence(doc) && !String(doc?.id || "").startsWith("upload_");
+  var isUploadDrivenDoc = (doc) => {
+    if (!doc) return false;
+    if (isLikelyLegacySeededDoc(doc)) return false;
+    return !!(doc?.source === "uploaded" || hasUploadAttachmentEvidence(doc) || String(doc?.id || "").startsWith("upload_"));
+  };
+  var toUploadDrivenDocs = (docs) => (Array.isArray(docs) ? docs : []).filter((doc) => isUploadDrivenDoc(doc));
   var docRecencyScore = (doc) => {
     const idMatch = String(doc?.id || "").match(/^upload_(\d+)$/);
     if (idMatch) return Number(idMatch[1]);
@@ -22913,12 +22920,12 @@ var FallingWatersPortal = (() => {
   };
   var covenantDocDedupKey = (doc) => {
     const year = normalizedDocYear(doc);
-    if (year && (isDeclarationStyleDoc(doc) || CANONICAL_DECLARATION_YEARS.has(year))) return `declaration-year:${year}`;
+    if (year && isDeclarationStyleDoc(doc)) return `declaration-year:${year}`;
     const titleKey = normalizedDocTitleKey(doc?.title);
     return `${year || "na"}|${titleKey || String(doc?.id || "")}`;
   };
   var consolidateCovenantDocs = (docs) => {
-    const sourceDocs = Array.isArray(docs) ? docs : [];
+    const sourceDocs = toUploadDrivenDocs(docs);
     const buckets = {};
     const order = [];
     sourceDocs.forEach((doc) => {
@@ -22939,13 +22946,12 @@ var FallingWatersPortal = (() => {
         return;
       }
       consolidatedGroups += 1;
-      const canonicalDoc = group.find((doc) => CANONICAL_DOC_IDS.has(String(doc?.id || "")));
       const richestDoc = [...group].sort(
         (a, b) => (Array.isArray(b?.sections) ? b.sections.length : 0) - (Array.isArray(a?.sections) ? a.sections.length : 0)
       )[0];
-      const keepDoc = canonicalDoc || richestDoc || group[0];
+      const keepDoc = richestDoc || group[0];
       const uploadLikeDocs = group.filter(
-        (doc) => doc?.source === "uploaded" || doc?.uploadedBy || doc?.fileDataUrl || doc?.fileAssetKey || doc?.externalUrl
+        (doc) => isUploadDrivenDoc(doc)
       );
       const latestUploadLike = [...uploadLikeDocs].sort((a, b) => docRecencyScore(b) - docRecencyScore(a))[0] || null;
       let mergedDoc = { ...keepDoc };
@@ -22988,13 +22994,10 @@ var FallingWatersPortal = (() => {
     });
   };
   var covenantDisplayRank = (doc) => {
-    const year = normalizedDocYear(doc);
-    if (String(doc?.id || "") === "2008" || year === "2008") return 0;
-    if (String(doc?.id || "") === "2014" || year === "2014") return 1;
-    if (String(doc?.id || "") === "2021" || year === "2021") return 2;
-    return 3;
+    const parsedYear = Number.parseInt(normalizedDocYear(doc), 10);
+    return Number.isFinite(parsedYear) ? parsedYear : 9999;
   };
-  var sortCovenantDocsForDisplay = (docs) => (Array.isArray(docs) ? docs : []).map((doc, idx) => ({ doc, idx })).sort((a, b) => {
+  var sortCovenantDocsForDisplay = (docs) => toUploadDrivenDocs(docs).map((doc, idx) => ({ doc, idx })).sort((a, b) => {
     const rankDiff = covenantDisplayRank(a.doc) - covenantDisplayRank(b.doc);
     if (rankDiff !== 0) return rankDiff;
     const recencyDiff = docRecencyScore(b.doc) - docRecencyScore(a.doc);
@@ -23260,37 +23263,7 @@ var FallingWatersPortal = (() => {
       { icon: "\u{1F43B}", title: "Safety and community character", text: "Short-Term Rental (STR) guests don't always know our community rules \u2014 noise, parking, and fire safety. Wildlife-specific restrictions can be addressed in a future CC&R amendment. A unified CC&R with clear STR rules and guest conduct standards gives the HOA enforceable authority over behavior that puts residents at risk." }
     ].map((item, i) => /* @__PURE__ */ import_react.default.createElement("div", { key: i, style: { background: C.parchment, borderRadius: 6, padding: "14px 16px" } }, /* @__PURE__ */ import_react.default.createElement("div", { style: { fontSize: 20, marginBottom: 6 } }, item.icon), /* @__PURE__ */ import_react.default.createElement("div", { style: { fontWeight: 600, fontSize: 13, marginBottom: 6, color: C.forest } }, item.title), /* @__PURE__ */ import_react.default.createElement("div", { style: { fontSize: 12, color: C.muted, lineHeight: 1.6 } }, item.text))))), /* @__PURE__ */ import_react.default.createElement("div", { style: S.card }, /* @__PURE__ */ import_react.default.createElement("div", { style: { display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, marginBottom: 8, flexWrap: "wrap" } }, /* @__PURE__ */ import_react.default.createElement("div", { style: S.cardTitle }, "Data integrity check (live)"), /* @__PURE__ */ import_react.default.createElement("span", { style: S.badge(integrityPass ? C.success : C.danger, integrityPass ? C.successLight : C.dangerLight) }, integrityPass ? "PASS" : "REVIEW NEEDED")), /* @__PURE__ */ import_react.default.createElement("div", { style: { fontSize: 12, color: C.muted, marginBottom: 10 } }, "Calculated from current vote ledger and lot count in real time."), /* @__PURE__ */ import_react.default.createElement("div", { style: { display: "grid", gap: 8 } }, integrityChecks.map((check, idx) => /* @__PURE__ */ import_react.default.createElement("div", { key: idx, style: { border: `1px solid ${C.border}`, borderRadius: 8, padding: "8px 10px", background: C.white } }, /* @__PURE__ */ import_react.default.createElement("div", { style: { display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, flexWrap: "wrap" } }, /* @__PURE__ */ import_react.default.createElement("div", { style: { fontSize: 12, fontWeight: 600, color: C.forest } }, check.label), /* @__PURE__ */ import_react.default.createElement("span", { style: S.badge(check.pass ? C.success : C.danger, check.pass ? C.successLight : C.dangerLight) }, check.pass ? "OK" : "Mismatch")), /* @__PURE__ */ import_react.default.createElement("div", { style: { fontSize: 12, color: C.muted, marginTop: 6, fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace" } }, check.equation))))));
   }
-  var DEFAULT_COVENANT_DOCS = [
-    { id: "2008", year: 2008, title: "Master Declaration of CC&Rs", preparer: "Legacy Declarant Record \xB7 Counsel of Record", filed: "May 28, 2008", ref: "County record reference \u2014 archival filing", status: "original", statusLabel: "Original", sections: [
-      { heading: "Amendment threshold", text: "Section 14.2(c): 67% of total Class A votes in the Association. By-Laws set a quorum of 10% for meetings. This is the foundational threshold against which all subsequent amendment attempts must be measured." },
-      { heading: "Leasing (Section 10.4)", text: "Lots may be leased for residential purposes only. All leases shall be in writing and for a term of at least one (1) year. No hardship system \u2014 leasing was broadly permitted with a 1-year minimum. This is the original standard the working group proposes to restore." },
-      { heading: "Short-term rentals", text: "Silent on Short-Term Rentals (STRs) by name \u2014 Airbnb/VRBO didn't exist in 2008. However, the 1-year minimum lease requirement in Section 10.4 effectively prohibited rentals shorter than 12 months from day one. Our attorney has confirmed this." },
-      { heading: "Georgia POA Act", text: "Explicitly opted OUT of O.C.G.A. \xA744-3-220. The 2008 document states it was not intended to create a property owners' development within the meaning of that Act. This is a developer protection, not an owner protection." },
-      { heading: "Minimum home size", text: "Not specified in the declaration \u2014 deferred entirely to the Architectural Review Board (ARB) and design guidelines. No square footage minimums are set in the 2008 document itself." },
-      { heading: "Assessment cap", text: "No annual increase cap. Budget may be disapproved by 67% of Class A votes. The Board sets amounts at its discretion." },
-      { heading: "Dispute resolution (Section 14.5)", text: "Strongly encourages mediation and arbitration before litigation. Litigation requires 80% of Class A votes \u2014 a high bar designed to prevent the Association from becoming litigious." },
-      { heading: "Duration", text: "Perpetual. Auto-renews every 20 years. Termination within first 20 years requires 90% owner consent \u2014 very high bar for dissolution." }
-    ] },
-    { id: "2014", year: 2014, title: "Declaration of Covenants, Reservations and Restrictions", preparer: "Legacy Declarant Record \xB7 Counsel of Record", filed: "April 14, 2014", ref: "Deed Book 1860, Pages 188-202 \u2014 County Records", status: "active2014", statusLabel: "Active \u2014 Phase II lots", sections: [
-      { heading: "Amendment threshold", text: "67% of members voting at a duly noticed meeting, with a 50% quorum required. This is meaningfully different from the 2008 document \u2014 with 50% quorum (100 lots present), only 67 votes could pass an amendment. The lower turnout required makes this easier to satisfy." },
-      { heading: "Short-term rentals \u2014 THE CRITICAL GAP", text: "Completely silent. No rental restriction of any kind appears in this document. Our attorney has confirmed that under Georgia law, which disfavors restrictions on land use, a 2014-lot owner whose chain of title does not include the 2008 document has no enforceable Short-Term Rental (STR) restriction. This is the gap the unified CC&R must close." },
-      { heading: "Long-term leasing", text: "Also not addressed. The 2014 document contains no leasing section whatsoever, creating uncertainty for tenants, lenders, and title companies on Phase II lots." },
-      { heading: "Minimum home size", text: "1,400 sf for single-level residences; 1,800 sf for two-level residences; minimum 1,400 sf on first floor. The only document of the three to specify minimums. The working group proposes restoring this standard in the unified CC&R." },
-      { heading: "Assessment cap", text: "Maximum 10% annual increase without a member vote. The only document with a cap. This provision protects owners from unchecked dues increases and was quietly removed in the 2021 document." },
-      { heading: "Georgia POA Act", text: "Not addressed \u2014 neither opts in nor opts out. This creates further ambiguity about which statutory protections apply to Phase II lot owners." },
-      { heading: "Duration", text: "Runs until January 1, 2040, then auto-renews in 10-year increments. A future expiration date \u2014 unlike the 2008 and 2021 documents, which are perpetual." }
-    ] },
-    { id: "2021", year: 2021, title: "Consolidated, Amended and Restated Declaration", preparer: "Association Governance Record \xB7 Counsel of Record", filed: "December 3, 2021", ref: "County record reference \u2014 consolidated filing", status: "disputed", statusLabel: "Disputed \u2014 consent form only", sections: [
-      { heading: "Adoption method \u2014 the legitimacy issue", text: "The 2021 document was adopted through individual owner consent forms, not a community-wide vote meeting the 67% threshold required by the 2008 and 2014 documents. Only lots whose owners signed consent forms are bound by it. Non-signers remain under their prior declaration. This patchwork is the core legal problem." },
-      { heading: "Amendment threshold", text: "2/3 of ALL 200 lot owners (134 votes), regardless of meeting attendance. The most rigorous standard of the three \u2014 and the standard the working group proposes to adopt for the unified CC&R, because it prevents a low-turnout meeting from permanently changing everyone's property rights." },
-      { heading: "Short-term rentals (Section 8.6)", text: "Absolute prohibition. 'Under no circumstances shall a Unit be leased, rented or used for short-term transient or hotel purposes or rented through short-term internet rental services, including, without limitation, VRBO, Airbnb, HomeAway, or such other similar rental services.' However, this ban only binds consent-form signers." },
-      { heading: "Long-term leasing (Section 8.5)", text: "Near-total prohibition \u2014 a hardship permit system requiring board approval for any leasing. Hardship defined narrowly as death, involuntary relocation, or temporary absence. Attorney has flagged this as legally risky given recent Georgia POAA changes protecting leasing rights. The working group proposes replacing this with the 2008 standard." },
-      { heading: "Georgia POA Act", text: "Explicitly submits the community to O.C.G.A. \xA744-3-220. The working group endorses retaining this \u2014 POA Act submission gives the HOA clearer enforcement tools and lender-friendly governance." },
-      { heading: "Minimum home size", text: "Not specified \u2014 deferred to ACC and Community-Wide Standard. Reverts to the ambiguity of the 2008 document, losing the clarity that the 2014 document established." },
-      { heading: "Assessment cap", text: "No cap. Board has full discretion to set annual assessments at any amount. The removal of the 2014 document's 10% cap was not highlighted during the consent form process and is a significant change most owners may not be aware of." },
-      { heading: "Dispute resolution", text: "2/3 vote required to authorize litigation. No mandatory mediation. The working group proposes restoring the 2008 document's mediation-first requirement." }
-    ] }
-  ];
+  var DEFAULT_COVENANT_DOCS = [];
   function DocumentsPage({ docs }) {
     const [open, setOpen] = (0, import_react.useState)(null);
     const [viewerDocId, setViewerDocId] = (0, import_react.useState)(null);
@@ -23334,7 +23307,7 @@ var FallingWatersPortal = (() => {
         if (objectUrl) URL.revokeObjectURL(objectUrl);
       };
     }, [viewerDoc?.id, viewerDoc?.fileAssetKey, viewerDoc?.fileDataUrl]);
-    return /* @__PURE__ */ import_react.default.createElement("div", null, /* @__PURE__ */ import_react.default.createElement("div", { style: S.alert("info") }, /* @__PURE__ */ import_react.default.createElement("strong", null, "These are the covenant records currently in Community HOA."), " Depending on your lot number and whether you signed the 2021 consent form, one of these documents governs your property. Click any document to read key provisions and uploaded comparison notes."), safeDocs.map((doc) => {
+    return /* @__PURE__ */ import_react.default.createElement("div", null, /* @__PURE__ */ import_react.default.createElement("div", { style: S.alert("info") }, /* @__PURE__ */ import_react.default.createElement("strong", null, "Uploaded covenant records."), " This library is upload-driven: only documents added by your HOA admin appear here. Click any document to read key provisions and uploaded comparison notes."), safeDocs.length === 0 && /* @__PURE__ */ import_react.default.createElement("div", { style: S.card }, /* @__PURE__ */ import_react.default.createElement("div", { style: { fontSize: 13, color: C.muted, lineHeight: 1.7 } }, "No covenant uploads are available yet. Ask an HOA admin to upload documents in ", /* @__PURE__ */ import_react.default.createElement("strong", null, "Admin Tools \u2192 Upload covenant document"), ".")), safeDocs.map((doc) => {
       const sc = statusColors[doc.status] || statusColors.uploaded;
       return /* @__PURE__ */ import_react.default.createElement("div", { key: doc.id, style: { ...S.card, borderLeft: `4px solid ${sc.c}` } }, /* @__PURE__ */ import_react.default.createElement("div", { style: { display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 16 } }, /* @__PURE__ */ import_react.default.createElement("div", { style: { flex: 1 } }, /* @__PURE__ */ import_react.default.createElement("div", { style: { display: "flex", alignItems: "center", gap: 10, marginBottom: 4 } }, /* @__PURE__ */ import_react.default.createElement("span", { style: { fontFamily: "Georgia,serif", fontSize: 22, fontWeight: "bold", color: C.forest } }, doc.year), /* @__PURE__ */ import_react.default.createElement("span", { style: S.badge(sc.c, sc.bg) }, doc.statusLabel)), /* @__PURE__ */ import_react.default.createElement("div", { style: { fontFamily: "Georgia,serif", fontSize: 16, fontWeight: "bold", color: C.ink, marginBottom: 4 } }, doc.title), /* @__PURE__ */ import_react.default.createElement("div", { style: { fontSize: 12, color: C.muted, marginBottom: 2 } }, doc.preparer), /* @__PURE__ */ import_react.default.createElement("div", { style: { fontSize: 12, color: C.muted } }, "Filed: ", doc.filed, " \xB7 ", doc.ref), doc.source === "uploaded" && /* @__PURE__ */ import_react.default.createElement("div", { style: { fontSize: 11, color: C.muted, marginTop: 4 } }, "Uploaded by ", doc.uploadedBy || "Admin", " on ", doc.uploadedAt || "Unknown date")), /* @__PURE__ */ import_react.default.createElement("button", { style: S.btn("outline"), onClick: () => setOpen(open === doc.id ? null : doc.id) }, open === doc.id ? "Collapse \u25B2" : "Read details \u25BC")), open === doc.id && /* @__PURE__ */ import_react.default.createElement("div", { style: { marginTop: 16, borderTop: `1px solid ${C.border}`, paddingTop: 16 } }, Array.isArray(doc.sections) && doc.sections.length > 0 && doc.sections.map((s, i) => /* @__PURE__ */ import_react.default.createElement("div", { key: i, style: { marginBottom: 14 } }, /* @__PURE__ */ import_react.default.createElement("div", { style: { fontWeight: 700, fontSize: 13, color: C.forest, marginBottom: 4 } }, s.heading), /* @__PURE__ */ import_react.default.createElement("div", { style: { fontSize: 13, color: C.muted, lineHeight: 1.7 } }, s.text))), doc.notes && /* @__PURE__ */ import_react.default.createElement("div", { style: { marginBottom: 14 } }, /* @__PURE__ */ import_react.default.createElement("div", { style: { fontWeight: 700, fontSize: 13, color: C.forest, marginBottom: 4 } }, "Admin notes"), /* @__PURE__ */ import_react.default.createElement("div", { style: { fontSize: 13, color: C.muted, lineHeight: 1.7 } }, doc.notes)), doc.autoCompareSummary?.length > 0 && /* @__PURE__ */ import_react.default.createElement("div", { style: { marginBottom: 14 } }, /* @__PURE__ */ import_react.default.createElement("div", { style: { fontWeight: 700, fontSize: 13, color: C.forest, marginBottom: 6 } }, "Auto-compare summary"), /* @__PURE__ */ import_react.default.createElement("ul", { style: { margin: "0 0 0 18px", color: C.muted, fontSize: 12, lineHeight: 1.7 } }, doc.autoCompareSummary.map((item, idx) => /* @__PURE__ */ import_react.default.createElement("li", { key: idx }, item)))), doc.attachmentNotice && /* @__PURE__ */ import_react.default.createElement("div", { style: { ...S.alert("warn"), marginBottom: 12 } }, doc.attachmentNotice), (doc.fileDataUrl || doc.fileAssetKey || doc.externalUrl) && /* @__PURE__ */ import_react.default.createElement("div", null, /* @__PURE__ */ import_react.default.createElement("button", { style: S.btn("outline"), onClick: () => setViewerDocId(doc.id) }, "Read-only view covenant"), /* @__PURE__ */ import_react.default.createElement("div", { style: { fontSize: 11, color: C.muted, marginTop: 6 } }, "Resident access is view-only in this portal."))));
     }), viewerDoc && /* @__PURE__ */ import_react.default.createElement(
@@ -25391,7 +25364,8 @@ var FallingWatersPortal = (() => {
     });
     const [covenantDocs, setCovenantDocs] = (0, import_react.useState)(() => {
       const saved = store.get("cp_covenant_docs");
-      return Array.isArray(saved) && saved.length ? saved : DEFAULT_COVENANT_DOCS;
+      const uploadDocs = toUploadDrivenDocs(saved);
+      return uploadDocs.length ? uploadDocs : DEFAULT_COVENANT_DOCS;
     });
     const [covenantAnalysis, setCovenantAnalysis] = (0, import_react.useState)(() => {
       const saved = store.get(COVENANT_ANALYSIS_KEY);
