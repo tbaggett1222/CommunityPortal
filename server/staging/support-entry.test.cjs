@@ -119,3 +119,15 @@ test('startup checks credentials with a fake token and allowlisted diagnostics o
  await checkIntrospectionCredentials(cfg,{logger:v=>logs.push(v),fetchImpl:async()=>new Response(JSON.stringify({active:false}),{headers:{'Content-Type':'application/json'}})})
  assert.deepEqual(logs,['startup_check_introspection_http_400_invalid_client','startup_check_inactive'])
 })
+
+const {checkDatabaseConnections}=require('./support-db-probe.cjs')
+test('DB probe is development-only, checks both independent roles and closes pools',async()=>{
+ const host='ep-broad-glade-blln9o1k.c-17.us-east-1.aws.neon.tech',roles=['communityportal_dev_identity_reader','communityportal_dev_support_runtime'],events=[],logs=[]
+ const cfg={...env,PORTAL_DB_ENV:'development',PORTAL_EXPECTED_DB_HOST:host,PORTAL_SUPPORT_IDENTITY_DATABASE_URL:'synthetic-identity',PORTAL_SUPPORT_DATABASE_URL:'synthetic-support'}
+ const deps={logger:v=>logs.push(v),load:()=>({Pool:class {constructor(opts){this.opts=opts}on(){}async end(){events.push('closed')}},connectionOptions:(env,key)=>({user:key.includes('IDENTITY')?roles[0]:roles[1],host,database:'communityportal_dev',ssl:{rejectUnauthorized:true}}),verifyPool:async(pool,role)=>{assert.equal(pool.opts.user,role);events.push(role)}})}
+ await checkDatabaseConnections({...cfg,PORTAL_EXPECTED_DB_HOST:'wrong'},deps)
+ assert.deepEqual(logs,['configuration_rejected']);assert.equal(events.length,0)
+ await checkDatabaseConnections(cfg,deps)
+ assert.deepEqual(logs.slice(1),['identity_role_verified','support_role_verified','connections_and_permissions_verified'])
+ assert.deepEqual(events,[...roles,'closed','closed'])
+})
