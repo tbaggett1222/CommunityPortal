@@ -1,10 +1,11 @@
-// Isolated one-shot login diagnostic. Never creates a portal session or reads HOA data.
+// Isolated development login and opt-in synthetic session diagnostic. No live HOA data.
 const {randomBytes,createHash,timingSafeEqual}=require('node:crypto')
 const {createIntrospectionVerifier,tokenPattern}=require('../security/token-introspection.cjs')
 const rand=()=>randomBytes(32).toString('base64url')
 const idPattern=/^[A-Za-z0-9_-]{43}$/
 const TTL=5*60*1000, MAX_TRANSACTIONS=32
-const txCookie='__Host-portal-probe', resultCookie='__Host-portal-probe-result'
+const txCookie='__Host-portal-probe', resultCookie='__Host-portal-probe-result', sessionCookie='__Host-portal-dev-session'
+const SESSION_TTL=5*60*1000,MAX_SESSIONS=16
 const cookie=(name,value,age)=>name+'='+value+'; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age='+age
 function readCookie(req,name){
  const values=(req.headers.cookie||'').split(';').map(s=>s.trim()).filter(s=>s.startsWith(name+'=')).map(s=>s.slice(name.length+1))
@@ -18,7 +19,7 @@ function config(env){
  const issuer=httpsOrigin(env.PORTAL_SUPPORT_TOKEN_ISSUER),origin=httpsOrigin(env.PORTAL_SUPPORT_ALLOWED_ORIGIN)
  const project=env.PORTAL_SUPPORT_TOKEN_AUDIENCE,api=env.PORTAL_SUPPORT_INTROSPECTION_CLIENT_ID,client=env.PORTAL_SUPPORT_TOKEN_CLIENT_ID,subject=env.PORTAL_SUPPORT_EXPECTED_TEST_SUBJECT
  if(origin==='https://tbaggett1222.github.io'||![project,api,client,subject].every(v=>typeof v==='string'&&/^[0-9]{1,32}$/.test(v))||new Set([project,api,client,subject]).size!==4||env.PORTAL_SUPPORT_INTROSPECTION_URL!==issuer+'/oauth/v2/introspect'||env.PORTAL_SUPPORT_IDENTITY_PROVIDER!=='zitadel')throw Error('Invalid probe configuration')
- return {issuer,origin,project,api,client,subject,secret:env.PORTAL_SUPPORT_INTROSPECTION_SECRET,scope:'urn:zitadel:iam:org:project:id:'+project+':aud'}
+ return {issuer,origin,project,api,client,subject,sessionTest:env.PORTAL_SUPPORT_SESSION_TEST==='yes'&&env.PORTAL_SUPPORT_MEMBERSHIP_PROBE==='yes',secret:env.PORTAL_SUPPORT_INTROSPECTION_SECRET,scope:'urn:zitadel:iam:org:project:id:'+project+':aud'}
 }
 async function readJSON(response){
  if(!response.ok||!response.body||!/^application\/json(?:;|$)/i.test(response.headers.get('content-type')||''))throw Error('Token response rejected')
@@ -58,9 +59,59 @@ async function checkIntrospectionCredentials(cfg,{fetchImpl=fetch,logger=code=>c
 function createProbe(cfg,{fetchImpl=fetch,now=Date.now,membershipCheck=null,logger=code=>console.info("CommunityPortal auth probe: "+code)}={}){
  // Only fixed stage labels; no request data, IDs, provider messages or tokens.
  const log=code=>{try{logger(code)}catch{}}
- const tx=new Map(),results=new Map()
+ const tx=new Map(),results=new Map(),sessions=new Map()
+ const sessionEnabled=cfg.sessionTest===true&&typeof membershipCheck==='function'
+ const digest=value=>createHash('sha256').update(value).digest('hex')
  const verify=makeVerifier(cfg,fetchImpl,now,log)
  function prune(m){for(const [k,v] of m)if(v.exp<=now())m.delete(k)}
+ async function revoke(token){
+  try{
+   const r=await fetchImpl(cfg.issuer+'/oauth/v2/revoke',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({client_id:cfg.client,token,token_type_hint:'access_token'}).toString(),redirect:'error',signal:AbortSignal.timeout(8000)})
+   return r.ok
+  }catch{return false}
+ }
+ function removeSession(key,record){
+  if(sessions.get(key)!==record)return false
+  sessions.delete(key);clearTimeout(record.timer);return true
+ }
+ async function revokeSession(key,record){
+  if(!removeSession(key,record))return false
+  const ok=await revoke(record.token);log(ok?'session_revocation_accepted':'session_revocation_unconfirmed');return ok
+ }
+ function issueSession(req,res,identity,token){
+  const exp=Math.min(now()+SESSION_TTL,identity.expiresAt),duration=Math.floor((exp-now())/1000)
+  if(duration<1||sessions.size>=MAX_SESSIONS)return false
+  const previous=readCookie(req,sessionCookie)
+  if(previous){const key=digest(previous),record=sessions.get(key);if(record)void revokeSession(key,record)}
+  const sid=rand(),key=digest(sid),record={token,exp,busy:false,timer:null}
+  record.timer=setTimeout(()=>{void revokeSession(key,record)},Math.max(1,exp-now()))
+  record.timer.unref();sessions.set(key,record)
+  log('synthetic_session_issued')
+  res.setHeader('Set-Cookie',[cookie(txCookie,'',0),cookie(resultCookie,'',0),cookie(sessionCookie,sid,duration)])
+  redirect(res,'/session');return true
+ }
+ async function sessionPage(req,res){
+  const sid=readCookie(req,sessionCookie),key=sid&&digest(sid),record=key&&sessions.get(key)
+  const denied=()=>{res.setHeader('Set-Cookie',cookie(sessionCookie,'',0));return page(res,401,'Session not active','<p>Sign in again to verify the test session.</p><a href="/">Return</a>')}
+  if(!record)return denied()
+  if(record.exp<=now()){void revokeSession(key,record);return denied()}
+  if(record.busy)return page(res,429,'Try again','<p>A session check is already in progress.</p>')
+  record.busy=true
+  try{
+   const identity=await verify(record.token)
+   const ok=identity?.subject===cfg.subject&&await membershipCheck(identity)===true
+   if(!ok||record.exp<=now()||sessions.get(key)!==record){void revokeSession(key,record);return denied()}
+   log('synthetic_session_revalidated')
+   return page(res,200,'Development session active','<p>Test identity and active test HOA membership verified. Access to the other test HOA remains denied.</p><p>No real HOA data, administrator functions or AI are available. This short session expires automatically.</p><a href="/session">Recheck session</a> <form method="post" action="/session/logout" style="display:inline"><button>Sign out</button></form>')
+  }catch{void revokeSession(key,record);return denied()}
+  finally{record.busy=false}
+ }
+ async function logout(req,res){
+  const sid=readCookie(req,sessionCookie),key=sid&&digest(sid),record=key&&sessions.get(key)
+  res.setHeader('Set-Cookie',cookie(sessionCookie,'',0))
+  const revoked=record?await revokeSession(key,record):false
+  return page(res,200,'Signed out',revoked?'<p>The local session ended and token revocation was accepted.</p><p>Identity-provider sign-out is separate.</p><a href="/">Return</a>':'<p>No local session remains. Token revocation was not confirmed.</p><a href="/">Return</a>')
+ }
  function fail(res,reason){log(reason);return finish(res,false)}
  function finish(res,ok){
   prune(results)
@@ -75,13 +126,18 @@ function createProbe(cfg,{fetchImpl=fetch,now=Date.now,membershipCheck=null,logg
   const url=new URL(req.url,cfg.origin)
   if(url.origin!==cfg.origin){page(res,400,'Invalid request','');return}
   if(req.method==='GET'&&url.pathname==='/'){
-   return page(res,200,'CommunityPortal Development','<p>Verify secure sign-in with the test account. No HOA records or live AI services are available.</p><form method="post" action="/auth/login"><button>Test ZITADEL sign-in</button></form>',cfg.issuer)
+   return page(res,200,'CommunityPortal Development','<p>Verify secure sign-in with the test account. No HOA records or live AI services are available.</p><form method="post" action="/auth/login"><button>Test ZITADEL sign-in</button></form>'+ (sessionEnabled?'<p>Or test a short server-side session using the same test identity.</p><form method="post" action="/auth/session/login"><button>Test secure session</button></form>':''),cfg.issuer)
   }
-  if(req.method==='POST'&&req.url==='/auth/login'){
+  if(sessionEnabled&&req.method==='GET'&&req.url==='/session')return sessionPage(req,res)
+  if(sessionEnabled&&req.method==='POST'&&req.url==='/session/logout'){
+   if(req.headers.origin!==cfg.origin)return page(res,403,'Invalid origin','')
+   return logout(req,res)
+  }
+  if(req.method==='POST'&&(req.url==='/auth/login'||(sessionEnabled&&req.url==='/auth/session/login'))){
    if(req.headers.origin!==cfg.origin){page(res,403,'Invalid origin','');return}
    prune(tx);if(tx.size>=MAX_TRANSACTIONS){page(res,503,'Try again','<p>Too many tests in progress.</p>');return}
    const key=rand(),state=rand(),verifier=rand()
-   tx.set(key,{state,verifier,exp:now()+TTL})
+   tx.set(key,{state,verifier,session:req.url==='/auth/session/login',exp:now()+TTL})
    const auth=new URL(cfg.issuer+'/oauth/v2/authorize')
    auth.search=new URLSearchParams({client_id:cfg.client,response_type:'code',redirect_uri:cfg.origin+'/auth/callback',scope:'openid '+cfg.scope,state,code_challenge:createHash('sha256').update(verifier).digest('base64url'),code_challenge_method:'S256',prompt:'login'}).toString()
    res.setHeader('Set-Cookie',cookie(txCookie,key,300))
@@ -111,6 +167,9 @@ function createProbe(cfg,{fetchImpl=fetch,now=Date.now,membershipCheck=null,logg
      try{ok=await membershipCheck(identity)===true;log(ok?'membership_verified_and_cross_tenant_denied':'membership_rejected')}
      catch{ok=false;log('membership_check_unavailable')}
     }
+    if(ok&&entry.session&&sessionEnabled&&issueSession(req,res,identity,token.access_token))return
+    // A refused session must not turn into a successful one-shot result.
+    if(entry.session)ok=false
     stage='revocation'
     // Revoke the one-shot token; never expose it to the browser or log it.
     const revoked=await fetchImpl(cfg.issuer+'/oauth/v2/revoke',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({client_id:cfg.client,token:token.access_token,token_type_hint:'access_token'}).toString(),redirect:'error',signal:AbortSignal.timeout(8000)})
