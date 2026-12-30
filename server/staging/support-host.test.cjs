@@ -19,6 +19,25 @@ test('development configuration requires separate roles, database and origin; ge
  assert.throws(()=>parsePolicy(JSON.stringify({tenants:[{id:'../bad',enabled:true,monthlyCapCents:1}],model,quote:null})))
  assert.throws(()=>parsePolicy(JSON.stringify({tenants:[{id:'hoa-a',enabled:true,monthlyCapCents:1},{id:'hoa-a',enabled:false,monthlyCapCents:1}],model,quote:null})))
 })
+test('ZITADEL mode uses project audience scope, separate clients and issuer-bound introspection',async()=>{
+ const z={...env(),PORTAL_SUPPORT_IDENTITY_PROVIDER:'zitadel',PORTAL_SUPPORT_TOKEN_AUDIENCE:'1001',
+  PORTAL_SUPPORT_INTROSPECTION_CLIENT_ID:'1002',PORTAL_SUPPORT_TOKEN_CLIENT_ID:'1003@portal',
+  PORTAL_SUPPORT_INTROSPECTION_URL:issuer+'/oauth/v2/introspect'}
+ const scoped='urn:zitadel:iam:org:project:id:1001:aud'
+ const valid={active:true,iss:issuer,sub:'synthetic-subject',client_id:'1003@portal',aud:['1001'],exp:Math.floor(Date.now()/1000)+60,scope:'openid '+scoped}
+ let payload=valid
+ const c=parseConfig(z,{fetchImpl:async(url,opts)=>{
+  assert.equal(url,issuer+'/oauth/v2/introspect')
+  assert.equal(opts.redirect,'error')
+  assert.equal(new URLSearchParams(opts.body).get('token'),'synthetic-token')
+  return new Response(JSON.stringify(payload),{headers:{'content-type':'application/json'}})
+ }})
+ assert.equal((await c.verifyAccessToken('synthetic-token')).subject,'synthetic-subject')
+ for(const patch of [{scope:'openid'},{scope:'portal.access'},{scope:'urn:zitadel:iam:org:project:id:9999:aud'},{aud:['9999']},{client_id:'1002'},{iss:'https://wrong.example.test'},{active:false},{exp:1}]){
+  payload={...valid,...patch};assert.equal(await c.verifyAccessToken('synthetic-token'),null)
+ }
+ for(const patch of [{PORTAL_SUPPORT_IDENTITY_PROVIDER:'unknown'},{PORTAL_SUPPORT_TOKEN_AUDIENCE:'wrong'},{PORTAL_SUPPORT_TOKEN_CLIENT_ID:'1002'},{PORTAL_SUPPORT_TOKEN_CLIENT_ID:'1001'},{PORTAL_SUPPORT_INTROSPECTION_URL:'https://wrong.example.test/oauth/v2/introspect'},{PORTAL_SUPPORT_TOKEN_ISSUER:issuer+'/path'}])assert.throws(()=>parseConfig({...z,...patch}))
+})
 test('quote requires explicit activation, approved model, bounded request and current price',async()=>{
  const p=policy(),r={provider:'grok',model,billing:'byok',maxOutputTokens:2048,inputCharacters:100}
  assert.equal(await createQuote(p,false)(r),null);assert.equal(await createQuote(p,true)(r),3)
