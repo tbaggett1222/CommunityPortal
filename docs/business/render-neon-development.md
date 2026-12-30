@@ -8,43 +8,46 @@ is exposed. Do not enter its URL in the existing Database & Backup API URL field
 No Render database is created. The existing Render Blueprints, GitHub Pages
 site, Falling Waters, and production Neon database are not modified.
 
-## 1. Initialize the Neon development schema using GitHub Actions
+## 1. Initialize using the native Neon GitHub integration
 
-If the local Cursor execution environment cannot reach npm, use the manually
-triggered GitHub-hosted runner instead. Review and merge this PR first. Only
-run reviewed main-branch code. Never supply production credentials.
+This replaces the manual owner URL and expected-host configuration for the
+GitHub Actions workflow only. The provider-neutral local runbook remains
+available for other PostgreSQL providers.
 
-- In Neon, choose the CommunityPortal project, development branch,
-  communityportal_dev database, neondb_owner role, and disable pooling. Reset
-  previously exposed passwords before copying a new URL. Keep this development
-  branch synthetic-only; if it was cloned from production, verify it contains
-  no sensitive data. PostgreSQL roles can have database-level permissions
-  beyond the two AI tables; this is not a full tenant security certification.
-- In GitHub repository Settings > Environments, create **neon-development**.
-  Set deployment branches to Selected branches and tags, allow main only;
-  add a required reviewer if available and appropriate. Do not put these
-  credentials in repository-wide secrets, files, workflow inputs or chat.
-- In this environment, add an environment **variable** named
-  PORTAL_EXPECTED_DB_HOST containing the direct development hostname only
-  (no scheme, username, password, port, or /database).
-- Add two environment **secrets**: PORTAL_MIGRATION_DATABASE_URL containing
-  the full direct owner URL, and PORTAL_RUNTIME_PASSWORD containing a new
-  distinct 32–128 character URL-safe random password (letters, digits,
-  underscore, hyphen). Save the runtime password privately in your password
-  manager; use a generated password, never a shared example.
+- In Neon, ensure the CommunityPortal project is connected to the
+  tbaggett1222/CommunityPortal GitHub repository under Integrations.
+  The integration creates NEON_API_KEY (repository secret) and NEON_PROJECT_ID
+  (repository variable). Never copy the key into chat or code. The integration
+  key is a management credential, not an app runtime credential. Limit repository
+  write access, review workflow changes, and prefer a project-scoped key if
+  available. Do not give the key to Render.
+- Verify the project contains its production branch and existing development
+  child branch with communityportal_dev, owned by neondb_owner. Keep development
+  synthetic-only. Rotate any previously exposed owner passwords in every
+  affected branch; the workflow retrieves the current owner URI automatically.
+- Keep the existing neon-development GitHub environment restricted to main
+  and retain only its PORTAL_RUNTIME_PASSWORD secret: a distinct 32–128
+  character URL-safe random password (letters, digits, underscore, hyphen).
+  Save it privately for the Render setup. If a previous migration created
+  the runtime role, retain its original password. The migration never resets
+  that role automatically.
+- Remove obsolete PORTAL_MIGRATION_DATABASE_URL environment secret and
+  PORTAL_EXPECTED_DB_HOST repository/environment variable after confirming
+  this updated workflow is merged. They are no longer read by GitHub Actions
+  (the Render service still needs its own expected host and runtime URL).
+  Do not delete NEON_API_KEY or NEON_PROJECT_ID while using this integration.
 - Actions > Initialize Neon development database > Run workflow. Select main
-  and type communityportal_dev in the confirmation field. Wait for the run
-  to finish and verify that the final step says schema v1 initialized and
-  the restricted-role isolation probe passed and rolled back.
-- If a previous run created the runtime role, it does not change the password;
-  use the original runtime password. If initialization fails, inspect the
-  generic failure and do not repeatedly recreate roles. The migration might
-  have committed before the verification failed.
-- After a successful run, remove both environment secrets unless you need
-  them for another explicitly approved migration. Keep passwords securely
-  in a password manager. The owner URL is not needed by Render at any point.
-  If environment secrets are unavailable on your GitHub plan, use the local
-  runbook instead (do not upgrade or weaken secret scope without approval).
+  and enter communityportal_dev. The workflow uses read-only Neon management
+  API calls to check the project name and ID, uniquely identify the development
+  child and its database and direct read-write endpoint, retrieve its owner
+  URI and independently compare the hostname, role and database before
+  calling the existing migration and restricted runtime probe.
+- A successful log reports the verified development hostname (non-secret),
+  schema initialization and isolation probe. No URI, key, or password is
+  logged. The owner URI is used in process memory only, never written to
+  files or passed to Render. If the workflow fails, do not deploy; examine
+  the safe stage-specific diagnostic. Migration may have committed before
+  the verification failed.
 
 ## 2. Deploy the separate Render development web service
 
