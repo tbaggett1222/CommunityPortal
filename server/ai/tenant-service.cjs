@@ -1,5 +1,6 @@
 // Server-only. All injected authorization, secrets, quota and storage functions must be
 // backed by trusted services, not client assertions. No network route is registered here.
+const {buildAdminSupportRequest}=require('./admin-support.cjs')
 const { analyze, TASKS, validateInput } = require('./orchestrator.cjs')
 const { createRegistry } = require('./registry.cjs')
 const { checkModelMetadata, validModelId } = require('./model-availability.cjs')
@@ -69,7 +70,8 @@ function createTenantAiService({ authorize, loadPolicy, repositoryForTenant, res
     },
     async run({ actor, tenantId, request, approvedProviders, expectedSettingsVersion }) {
       const { policy, repo } = await context(actor, tenantId, 'ai.run')
-      const input = validateInput(request)
+      if(request?.task==='administration_support'&&!await authorize({actor,tenantId,action:'support.run'}))throw Error('Not authorized for administration support')
+      const input = validateInput(request?.task==='administration_support'?buildAdminSupportRequest(request):request)
       const current = await repo.getSettings()
       if (!current) throw Error('Tenant AI not configured')
       if(expectedSettingsVersion!==undefined && current.version!==expectedSettingsVersion) throw Error('AI configuration changed; start a new review')

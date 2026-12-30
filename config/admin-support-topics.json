@@ -1,0 +1,62 @@
+{
+  "database": {
+    "title": "Database & backup",
+    "description": "Connection setup, failed initialization and backups",
+    "steps": [
+      "Open Administration → Database & Backup to review the local configuration and available backup options.",
+      "A PostgreSQL connection string belongs only in the secure backend secret store. The browser uses an HTTPS backend API URL, not the database connection string.",
+      "If a development initialization fails, open the GitHub Actions job and use the sanitized preflight error. Verify that the intended development branch and database are selected before retrying.",
+      "Export a protected backup before a migration. Verify restore in an isolated environment; a backup export alone does not prove recoverability."
+    ]
+  },
+  "documents": {
+    "title": "Documents & OCR",
+    "description": "Upload guidance and incomplete text extraction",
+    "steps": [
+      "Open Administration → Document tools. Confirm the correct governing document version and label.",
+      "Private document storage and the OCR worker must be securely connected before automated processing of uploaded HOA files can be used.",
+      "The worker extracts PDF text and uses OCR for pages with little text. Missing text, failed integrity checks and incomplete extraction block automated review.",
+      "Check the original page against extracted text, especially tables, signatures, handwritten notes and ambiguous wording. Never upload confidential HOA documents to public GitHub."
+    ]
+  },
+  "analysis": {
+    "title": "CC&R analysis",
+    "description": "Comparison, risk review and publication",
+    "steps": [
+      "Open Modules & AI to configure approved providers for document extraction, comparison, conflicts and risk review.",
+      "The large-corpus worker discovers evidence in batches and uses source-cited excerpts for synthesis. A successful scan does not prove exhaustive legal coverage.",
+      "Review the document, page and quote for each material finding. Batched drafts cannot be published until an additional evidence-review gate is implemented.",
+      "Administrator approval and appropriate attorney review are required before relying on proposed covenant language."
+    ]
+  },
+  "ai": {
+    "title": "AI provider configuration",
+    "description": "Model selection, hybrid billing and support",
+    "steps": [
+      "In Modules & AI, configure the relevant task with an approved provider, model and payer. Grok is the recommended starting provider for administration support; other approved providers can be selected.",
+      "Catalog choices are candidates, not proof that an API model is available. API access and billing differ from consumer chat subscriptions.",
+      "Keep API keys in the trusted server secret store. Set a positive spending limit only after approving provider access and the workload.",
+      "Local configuration does not activate live AI. The backend must validate the provider route, permissions, credentials and budget before every request."
+    ]
+  },
+  "community": {
+    "title": "Community administration",
+    "description": "Branding, modules, voting and resident tools",
+    "steps": [
+      "Use Branding to customize the community name, logo, labels and colors without modifying the database schema.",
+      "Use Modules & AI to control local feature visibility. Browser settings do not enforce server permissions or change settings for other residents.",
+      "Use Voting roster for authorized roster administration and Document tools for governing documents. Do not share resident lists, ballots or credentials with AI support.",
+      "Escalate configuration and data-access issues to the platform operator; do not change database tables or field names."
+    ]
+  },
+  "security": {
+    "title": "Security & escalation",
+    "description": "Safe troubleshooting and access boundaries",
+    "steps": [
+      "Use only sanitized error categories when requesting help. Never paste passwords, API keys, connection strings, personal records or raw logs.",
+      "If credentials were exposed, rotate the affected credential and update the trusted secret store before using it.",
+      "HOA administrators manage only their authorized community. Platform-wide hosting, GitHub changes, database migrations and cross-HOA operations require separately authorized platform operator access.",
+      "This support assistant is advisory only. It cannot deploy, edit files, access logs, run migrations or change permissions."
+    ]
+  }
+}

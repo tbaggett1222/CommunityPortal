@@ -12,6 +12,7 @@ const TASKS = Object.freeze({
   legal_research: ['openai', 'claude'],
   homeowner_question: ['openai'],
   communications: ['openai'],
+  administration_support: ['grok'],
 })
 const TASK_INSTRUCTIONS = {
   extraction: 'Extract material provisions.',
@@ -23,6 +24,7 @@ const TASK_INSTRUCTIONS = {
   legal_research: 'Compare the supplied governing text and supplied authoritative legal sources only. Do not claim current law or research outside the supplied text.',
   homeowner_question: 'Answer the supplied question using the supplied documents; identify uncertainty and do not give a definitive legal determination.',
   communications: 'Draft a neutral summary for homeowners; separate proposed changes from existing rules.',
+  administration_support: 'Give read-only product guidance grounded in the supplied support guide. No live diagnostic access is available. Do not claim a service is healthy or connected. Never ask for secrets, private records, raw logs, or commands; never instruct changes to permissions, production deployments or database schema. Escalate platform operations to a separately authorized operator.',
 }
 
 function validateInput(input) {
