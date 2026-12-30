@@ -18,25 +18,30 @@ async function boundedJson(response){
   }finally{await reader.cancel().catch(()=>{})}
   return JSON.parse(Buffer.concat(parts).toString('utf8'))
 }
-function createIntrospectionVerifier({endpoint,issuer,audience,clientId,clientSecret,requiredScope='portal.access',expectedTokenClientId,fetchImpl=fetch,now=Date.now}){
+function createIntrospectionVerifier({endpoint,issuer,audience,clientId,clientSecret,requiredScope='portal.access',expectedTokenClientId,fetchImpl=fetch,now=Date.now,onReject=()=>{}}){
   const url=httpsUrl(endpoint);httpsUrl(issuer)
   if(![audience,clientId,clientSecret,requiredScope,expectedTokenClientId].every(v=>isCleanString(v,2048))||/\s/.test(requiredScope)||typeof fetchImpl!=='function'||typeof now!=='function')throw Error('Invalid identity configuration')
   const basic=Buffer.from(encodeForm(clientId)+':'+encodeForm(clientSecret)).toString('base64')
+  const reject=reason=>{try{onReject(reason)}catch{};return null}
   return async function verifyAccessToken(token){
-    if(typeof token!=='string'||!tokenPattern.test(token))return null
+    if(typeof token!=='string'||!tokenPattern.test(token))return reject('invalid_token_format')
     try{
       const r=await fetchImpl(url.href,{method:'POST',headers:{Authorization:'Basic '+basic,'Content-Type':'application/x-www-form-urlencoded',Accept:'application/json'},body:new URLSearchParams({token,token_type_hint:'access_token'}).toString(),redirect:'error',signal:AbortSignal.timeout(5000)})
+      if(!r.ok)return reject(r.status===401?'introspection_http_401':r.status===403?'introspection_http_403':'introspection_http_failure')
       const v=await boundedJson(r)
       const seconds=Math.floor(now()/1000)
       const audiences=typeof v?.aud==='string'?[v.aud]:v?.aud
-      if(v?.active!==true||v.iss!==issuer||!isCleanString(v.sub,255)||v.client_id!==expectedTokenClientId||
-         !Array.isArray(audiences)||!audiences.every(a=>typeof a==='string')||!audiences.includes(audience)||
-         !Number.isSafeInteger(v.exp)||v.exp<=seconds||!Number.isSafeInteger(v.exp*1000)||
-         (v.nbf!==undefined&&(!Number.isSafeInteger(v.nbf)||v.nbf>seconds))||
-         (v.token_type!==undefined&&(typeof v.token_type!=='string'||v.token_type.toLowerCase()!=='bearer'))||
-         typeof v.scope!=='string'||!v.scope.split(/\s+/).includes(requiredScope))return null
+      if(v?.active!==true)return reject('inactive')
+      if(v.iss!==issuer)return reject('issuer_mismatch')
+      if(!isCleanString(v.sub,255))return reject('subject_missing')
+      if(v.client_id!==expectedTokenClientId)return reject('client_mismatch')
+      if(!Array.isArray(audiences)||!audiences.every(a=>typeof a==='string')||!audiences.includes(audience))return reject('audience_mismatch')
+      if(!Number.isSafeInteger(v.exp)||v.exp<=seconds||!Number.isSafeInteger(v.exp*1000))return reject('expiry_invalid')
+      if(v.nbf!==undefined&&(!Number.isSafeInteger(v.nbf)||v.nbf>seconds))return reject('not_yet_valid')
+      if(v.token_type!==undefined&&(typeof v.token_type!=='string'||v.token_type.toLowerCase()!=='bearer'))return reject('token_type_invalid')
+      if(typeof v.scope!=='string'||!v.scope.split(/\s+/).includes(requiredScope))return reject('scope_missing')
       return {issuer,subject:v.sub,expiresAt:v.exp*1000}
-    }catch{return null}
+    }catch{return reject('introspection_network_or_response_failure')}
   }
 }
 module.exports={createIntrospectionVerifier,tokenPattern}
