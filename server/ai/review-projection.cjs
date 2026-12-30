@@ -13,6 +13,7 @@ function safeFindings(stage,topic){
 function projectReview(draft){
   if(!draft||draft.version!==1||!Array.isArray(draft.documents)||!Array.isArray(draft.stages)||!/^([a-f0-9]{64})$/.test(draft.sourceDigest||''))throw Error('Invalid workflow draft')
   const stages=draft.stages
+  const batched=draft.analysisMode==='batched_evidence'
   const risk=stages.find(s=>s.id==='risk_review')
   const risks=Object.entries(domains).map(([id,d])=>{
     const findings=safeFindings(risk,id)
@@ -20,10 +21,10 @@ function projectReview(draft){
     const severitySet=new Set(detailed.map(f=>f.severity))
     // Never turn missing, conflicting, or uncertain assessments into a definitive label.
     const severity=severitySet.size===1&&detailed.length===findings.length&&detailed.length>0&&detailed.every(f=>f.kind!=='uncertainty'&&f.evidence.length>0)?detailed[0].severity:'unknown'
-    return {id,...d,severity,coverage:!findings.length?'not_assessed':detailed.length!==findings.length?'detail_missing':severitySet.size>1?'disagreement':severity==='unknown'?'uncertain':'candidate',findings}
+    return {id,...d,severity:batched?'unknown':severity,coverage:batched&&findings.length?'uncertain':!findings.length?'not_assessed':detailed.length!==findings.length?'detail_missing':severitySet.size>1?'disagreement':severity==='unknown'?'uncertain':'candidate',findings}
   })
-  const documents=draft.documents.map(d=>({id:d.id,title:d.title,pageCount:d.pageCount,findings:safeFindings(stages.find(s=>s.id==='extract:'+d.id))}))
+  const documents=draft.documents.map(d=>({id:d.id,title:d.title,pageCount:d.pageCount,findings:batched?stages.filter(s=>s.task==='extraction'&&s.documentId===d.id).flatMap(s=>safeFindings(s)):safeFindings(stages.find(s=>s.id==='extract:'+d.id))}))
   const comparison=Object.entries(TOPICS).map(([id,title])=>({id,title,findings:['comparison','conflicts','missing_provisions'].flatMap(task=>safeFindings(stages.find(s=>s.id===task),id).map(f=>({...f,task})))}))
-  return {version:1,sourceDigest:draft.sourceDigest,generatedAt:draft.generatedAt,status:draft.status,documents,comparison,risks}
+  return {version:1,sourceDigest:draft.sourceDigest,generatedAt:draft.generatedAt,status:draft.status,...(batched?{analysisMode:draft.analysisMode,batchProgress:draft.batchProgress}:{}),documents,comparison,risks}
 }
 module.exports={projectReview}
