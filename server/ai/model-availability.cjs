@@ -3,7 +3,7 @@ const hosts = Object.freeze({
   openai: 'https://api.openai.com/v1/models/',
   claude: 'https://api.anthropic.com/v1/models/',
   gemini: 'https://generativelanguage.googleapis.com/v1beta/models/',
-  grok: 'https://api.grok.com/v1/models/',
+  grok: 'https://api.x.ai/v1/models/',
 })
 const validModelId = id => typeof id==='string' && /^[A-Za-z0-9][A-Za-z0-9._-]{0,119}$/.test(id) && !/^(sk-|AIza|xai-|Bearer)/i.test(id)
 async function checkModelMetadata({provider,model,apiKey},fetchImpl=fetch) {

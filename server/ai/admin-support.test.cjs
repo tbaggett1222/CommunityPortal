@@ -35,7 +35,7 @@ test('support uses approved provider/payer, separate permission, source disclosu
   repositoryForTenant:async()=>({getSettings:async()=>settings,appendReport:async()=>{saved++;return 'draft'}}),
   resolveSecret:async()=> 'test-secret',reserveBudget:async()=>paid?'reservation':null,recordUsage:async()=>{},
   fetchImpl:async(url,params)=>{
-   calls++;assert.match(url,/grok/)
+   calls++;assert.equal(url,'https://api.x.ai/v1/responses')
    const data=JSON.parse(params.body);assert.match(JSON.stringify(data),/CommunityPortal support guide/)
    assert.doesNotMatch(JSON.stringify(data),/test-secret/)
    const source=buildAdminSupportRequest({task:'administration_support',topic:'database'}).sources[0]

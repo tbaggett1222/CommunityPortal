@@ -59,7 +59,7 @@ async function gemini({ instructions, input, maxOutputTokens }, fetchImpl = fetc
 
 async function grok({ instructions, input, maxOutputTokens }, fetchImpl = fetch, credentials = configured('grok')) {
   const { apiKey, model } = credentials
-  const data = await post('https://api.grok.com/v1/responses', { Authorization: 'Bearer ' + apiKey }, {
+  const data = await post('https://api.x.ai/v1/responses', { Authorization: 'Bearer ' + apiKey }, {
     model, input: [{ role: 'system', content: instructions }, { role: 'user', content: input }],
     max_output_tokens: maxOutputTokens, store: false,
   }, fetchImpl)
