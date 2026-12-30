@@ -55,7 +55,7 @@ async function checkIntrospectionCredentials(cfg,{fetchImpl=fetch,logger=code=>c
  const result=await verify('invalid-probe-'+rand())
  if(result)log('unexpected_active_token')
 }
-function createProbe(cfg,{fetchImpl=fetch,now=Date.now,logger=code=>console.info("CommunityPortal auth probe: "+code)}={}){
+function createProbe(cfg,{fetchImpl=fetch,now=Date.now,membershipCheck=null,logger=code=>console.info("CommunityPortal auth probe: "+code)}={}){
  // Only fixed stage labels; no request data, IDs, provider messages or tokens.
  const log=code=>{try{logger(code)}catch{}}
  const tx=new Map(),results=new Map()
@@ -105,13 +105,17 @@ function createProbe(cfg,{fetchImpl=fetch,now=Date.now,logger=code=>console.info
     // Never trust or persist the ID token. The verified access token alone is used for this diagnostic.
     stage='introspection'
     const identity=await verify(token.access_token)
-    const ok=identity?.subject===cfg.subject
+    let ok=identity?.subject===cfg.subject
     if(identity&&!ok)log('subject_mismatch')
+    if(ok&&membershipCheck){
+     try{ok=await membershipCheck(identity)===true;log(ok?'membership_verified_and_cross_tenant_denied':'membership_rejected')}
+     catch{ok=false;log('membership_check_unavailable')}
+    }
     stage='revocation'
     // Revoke the one-shot token; never expose it to the browser or log it.
     const revoked=await fetchImpl(cfg.issuer+'/oauth/v2/revoke',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({client_id:cfg.client,token:token.access_token,token_type_hint:'access_token'}).toString(),redirect:'error',signal:AbortSignal.timeout(8000)})
     if(!revoked.ok)return fail(res,'revocation_http_failure')
-    if(ok)log('verified_and_revoked')
+    if(ok)log(membershipCheck?'identity_membership_verified_and_revoked':'verified_and_revoked')
     return finish(res,ok)
    }catch{return fail(res,stage+'_network_or_response_failure')}
   }
@@ -121,7 +125,7 @@ function createProbe(cfg,{fetchImpl=fetch,now=Date.now,logger=code=>console.info
    res.setHeader('Set-Cookie',cookie(resultCookie,'',0))
    if(!value||value.exp<=now())log('result_missing_or_expired')
    const ok=value&&value.exp>now()&&value.ok
-   return page(res,ok?200:400,ok?'Login verification passed':'Login verification not completed',ok?'<p>The registered development test identity and project-scoped access token were verified and revocation was accepted. No portal session was issued.</p><a href="/">Return</a>':'<p>The test was declined or could not be verified. No portal session was issued.</p><a href="/">Try again</a>')
+   return page(res,ok?200:400,ok?'Login verification passed':'Login verification not completed',ok?(membershipCheck?'<p>The test identity, active test HOA membership and denial of access to the other test HOA were verified. Token revocation was accepted. No portal session was issued.</p><a href="/">Return</a>':'<p>The registered development test identity and project-scoped access token were verified and revocation was accepted. No portal session was issued.</p><a href="/">Return</a>'):'<p>The test was declined or could not be verified. No portal session was issued.</p><a href="/">Try again</a>')
   }
   page(res,404,'Not available','')
  }
