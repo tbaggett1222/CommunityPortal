@@ -1,13 +1,13 @@
 // Trusted server foundation. No routes, database migration or secrets are introduced.
-const MODULE_IDS = Object.freeze(['core','unity','connect','vote','insights','ai'])
-const MODULE_ACTIONS = Object.freeze({'ai.run':'ai','unity.read':'unity','unity.write':'unity','connect.read':'connect','connect.write':'connect','vote.read':'vote','vote.cast':'vote','insights.read':'insights'})
+const MODULE_IDS = Object.freeze(['core','unity','connect','vote','insights','ai','support'])
+const MODULE_ACTIONS = Object.freeze({'ai.run':'ai','unity.read':'unity','unity.write':'unity','connect.read':'connect','connect.write':'connect','vote.read':'vote','vote.cast':'vote','insights.read':'insights','support.read':'support','support.run':'support'})
 function validateModules(modules, entitled) {
   if (!modules || typeof modules !== 'object' || Array.isArray(modules) ||
-    Object.keys(modules).length !== MODULE_IDS.length ||
-    MODULE_IDS.some(id => !Object.hasOwn(modules,id) || typeof modules[id] !== 'boolean') ||
+    Object.keys(modules).some(id=>!MODULE_IDS.includes(id)) ||
+    MODULE_IDS.some(id => id==='support'&&!Object.hasOwn(modules,id)?false:!Object.hasOwn(modules,id)||typeof modules[id] !== 'boolean') ||
     modules.core !== true || !Array.isArray(entitled) ||
     MODULE_IDS.some(id=>id!=='core' && modules[id] && !entitled.includes(id))) throw Error('Invalid or unentitled module settings')
-  return Object.fromEntries(MODULE_IDS.map(id=>[id,modules[id]]))
+  return Object.fromEntries(MODULE_IDS.map(id=>[id,modules[id]===true]))
 }
 function createTenantModuleService({authorize, loadEntitlements, repositoryForTenant}) {
   if ([authorize,loadEntitlements,repositoryForTenant].some(fn=>typeof fn!=='function')) throw Error('Trusted services required')
@@ -40,7 +40,7 @@ function createTenantModuleService({authorize, loadEntitlements, repositoryForTe
         if (!Array.isArray(entitled)||!entitled.includes(module)) return false
         const repo=await repositoryForTenant(tenantId)
         const current=await repo.getSettings()
-        return current?.settings?.[module]===true
+        return current?.settings?.[module]===true&&(action!=='support.run'||(entitled.includes('ai')&&current?.settings?.ai===true))
       } catch { return false }
     }
   }

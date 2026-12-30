@@ -57,7 +57,7 @@ for(const [label,file] of [['standalone','app.js'],['React source','src/App.tsx'
   })
 }
 const {validateModules,createTenantModuleService}=require('../server/config/module-policy.cjs')
-const defaults={core:true,unity:true,connect:false,vote:false,insights:false,ai:false}
+const defaults={core:true,unity:true,connect:false,vote:false,insights:false,ai:false,support:false}
 test('server rejects core removal, unknown modules and unentitled activation',()=>{
   assert.throws(()=>validateModules({...defaults,core:false},['unity']))
   assert.throws(()=>validateModules({...defaults,extra:true},['unity']))
@@ -77,3 +77,4 @@ test('trusted service checks authorization, entitlement, version and disabled AI
   assert.equal(await service.authorizeAction({actor:'resident',tenantId:'test',action:'ai.run'}),true)
   assert.equal(await service.authorizeAction({actor:'resident',tenantId:'other',action:'ai.run'}),false)
 })
+
