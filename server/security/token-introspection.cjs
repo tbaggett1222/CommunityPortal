@@ -9,8 +9,8 @@ function httpsUrl(v){
   if(u.protocol!=='https:'||u.username||u.password||u.search||u.hash)throw Error('Identity configuration requires an HTTPS URL')
   return u
 }
-async function boundedJson(response){
-  if(!response.ok||!response.body||!/^application\/json(?:;|$)/i.test(response.headers.get('content-type')||''))throw Error('Identity verification unavailable')
+async function boundedJson(response,allowError=false){
+  if((!response.ok&&!allowError)||!response.body||!/^application\/json(?:;|$)/i.test(response.headers.get('content-type')||''))throw Error('Identity verification unavailable')
   const reader=response.body.getReader()
   let bytes=0;const parts=[]
   try{
@@ -27,7 +27,16 @@ function createIntrospectionVerifier({endpoint,issuer,audience,clientId,clientSe
     if(typeof token!=='string'||!tokenPattern.test(token))return reject('invalid_token_format')
     try{
       const r=await fetchImpl(url.href,{method:'POST',headers:{Authorization:'Basic '+basic,'Content-Type':'application/x-www-form-urlencoded',Accept:'application/json'},body:new URLSearchParams({token,token_type_hint:'access_token'}).toString(),redirect:'error',signal:AbortSignal.timeout(5000)})
-      if(!r.ok)return reject(r.status===401?'introspection_http_401':r.status===403?'introspection_http_403':'introspection_http_failure')
+      if(!r.ok){
+        // Only log a numeric HTTP status and a fixed OAuth error category.
+        const status=Number.isInteger(r.status)&&r.status>=400&&r.status<=599?r.status:'other'
+        let category='unknown'
+        try{
+          const error=(await boundedJson(r,true))?.error
+          if(['invalid_client','invalid_request','invalid_grant','unauthorized_client','invalid_token','invalid_scope','server_error','temporarily_unavailable','access_denied'].includes(error))category=error
+        }catch{}
+        return reject('introspection_http_'+status+'_'+category)
+      }
       const v=await boundedJson(r)
       const seconds=Math.floor(now()/1000)
       const audiences=typeof v?.aud==='string'?[v.aud]:v?.aud
