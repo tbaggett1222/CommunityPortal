@@ -80,7 +80,7 @@ test('support button appears in full-admin nav once; opens standard guides and c
  assert.equal(button.textContent,'AI Support')
  f.mutate();assert.equal(f.nav.querySelectorAll('button').filter(x=>x.textContent==='AI Support').length,1)
  button.handlers.click();let dialog=f.document.getElementById('cp-support-dialog')
- assert.equal(dialog.open,true);assert.match(dialog.textContent,/Standard guidance is available now/);assert.match(dialog.textContent,/Live connection: not configured/)
+ assert.equal(dialog.open,true);assert.match(dialog.textContent,/Standard guidance is available now/);assert.match(dialog.textContent,/Live connection: not configured/);assert.match(dialog.textContent,/Live AI support setup/);assert.match(dialog.textContent,/does not accept API keys/);assert.equal(dialog.querySelectorAll('input').length,0);assert.equal(dialog.querySelectorAll('form').length,0)
  f.nav.remove();f.mutate();assert.equal(f.document.getElementById('cp-support-dialog'),null)
  const restricted=fixture(false);start(restricted.win);assert.equal(restricted.document.getElementById('cp-ai-support-button'),null)
 })
