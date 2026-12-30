@@ -80,7 +80,7 @@ test('Gemini and Grok request contract and bounded output with mocked transport'
   },creds)
   assert.equal(g.text,'{}')
   const x=await providers.grok(args,async(url,o)=>{
-    assert.equal(url,'https://api.grok.com/v1/responses')
+    assert.equal(url,'https://api.x.ai/v1/responses')
     assert.equal(JSON.parse(o.body).max_output_tokens,256)
     assert.equal(JSON.parse(o.body).store,false)
     return {ok:true,json:async()=>({status:'completed',output:[{content:[{type:'output_text',text:'{}'}]}]})}
