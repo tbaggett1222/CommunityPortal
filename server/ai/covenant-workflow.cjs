@@ -3,7 +3,7 @@ const crypto=require('node:crypto')
 const {validateInput}=require('./orchestrator.cjs')
 const {TOPICS,RISK_TOPICS,PROFILE_ID}=require('./covenant-profile.cjs')
 const TASKS=['comparison','conflicts','missing_provisions','risk_review']
-function buildPlan(bundle) {
+function readCorpus(bundle) {
   if(!bundle||!Array.isArray(bundle.documents)||bundle.documents.length<2||bundle.documents.length>10) throw Error('Provide 2–10 complete documents')
   const names=new Set(),ids=new Set()
   const groups=bundle.documents.map(doc=>{
@@ -20,11 +20,15 @@ function buildPlan(bundle) {
     return {id:doc.id,title:doc.title,sha256:doc.sha256,pageCount:doc.pageCount,sources}
   })
   const sources=groups.flatMap(g=>g.sources)
-  // Fail closed if the whole corpus will not fit the service input limits.
+  return {groups,sources,documents:groups.map(({sources,...doc})=>doc),sourceDigest:crypto.createHash('sha256').update(JSON.stringify(sources)).digest('hex')}
+}
+function buildPlan(bundle) {
+  const {groups,sources,documents,sourceDigest}=readCorpus(bundle)
+  // Single-pass plan retains its original fail-closed limit.
   validateInput({task:'comparison',profile:PROFILE_ID,sources})
   const stages=groups.map(g=>({id:'extract:'+g.id,request:{task:'extraction',profile:PROFILE_ID,sources:g.sources}}))
   for(const task of TASKS) stages.push({id:task,request:{task,profile:PROFILE_ID,sources}})
-  return {documents:groups.map(({sources,...doc})=>doc),sourceDigest:crypto.createHash('sha256').update(JSON.stringify(sources)).digest('hex'),stages}
+  return {documents,sourceDigest,stages}
 }
 function assessCoverage(stage, report) {
   const required=stage.request.task==='risk_review'?Object.keys(RISK_TOPICS):Object.keys(TOPICS)
@@ -45,7 +49,8 @@ function assessCoverage(stage, report) {
 }
 async function runCovenantWorkflow(bundle,{runTask}) {
   if(typeof runTask!=='function') throw Error('Trusted task runner required')
-  const plan=buildPlan(bundle)
+  const plan=buildReviewPlan(bundle)
+  if(plan.mode==='batched_evidence')return require('./large-corpus-review.cjs').runBatchedReview(plan,{runTask,assessCoverage})
   const stages=[]
   for(const stage of plan.stages) {
     try {
@@ -69,14 +74,21 @@ function createTenantCovenantWorkflow({authorize,loadBundle,tenantAiService,save
   return async ({actor,tenantId,approvedProviders})=>{
     if(!await authorize({actor,tenantId,action:'ai.configure'})||!await authorize({actor,tenantId,action:'ai.run'})||!await authorize({actor,tenantId,action:'unity.write'})) throw Error('Not authorized')
     const bundle=await loadBundle({actor,tenantId})
-    const plan=buildPlan(bundle)
+    const plan=buildReviewPlan(bundle)
     const current=await tenantAiService.getSettings({actor,tenantId})
     if(!Number.isSafeInteger(current?.version)||!Number.isSafeInteger(current?.settings?.monthlyBudgetCents)||current.settings.monthlyBudgetCents<=0)throw Error('AI settings or spending limit unavailable')
-    const routes=plan.stages.map(s=>current.settings.assignments?.[s.request.task])
+    const routes=plan.requiredTasks.map(task=>current.settings.assignments?.[task])
     if(routes.some(r=>!Array.isArray(r)||r.length<1||r.length>2||r.some(v=>!Array.isArray(approvedProviders)||!approvedProviders.includes(v.provider))))throw Error('Every analysis task requires an approved provider route')
     const draft=await runCovenantWorkflow(bundle,{runTask:request=>tenantAiService.run({actor,tenantId,request,approvedProviders,expectedSettingsVersion:current.version})})
     const id=await saveDraft({actor,tenantId,draft})
     return {id,...draft}
   }
 }
-module.exports={buildPlan,assessCoverage,runCovenantWorkflow,createTenantCovenantWorkflow}
+function buildReviewPlan(bundle){
+  const corpus=readCorpus(bundle)
+  if(corpus.sources.length<=1000&&corpus.sources.reduce((n,s)=>n+s.text.length,0)<=300000){
+    const plan=buildPlan(bundle);return {...plan,mode:'full_corpus',requiredTasks:[...new Set(plan.stages.map(s=>s.request.task))]}
+  }
+  return require('./large-corpus-review.cjs').buildBatchedPlan(corpus)
+}
+module.exports={buildPlan,buildReviewPlan,assessCoverage,runCovenantWorkflow,createTenantCovenantWorkflow}

@@ -30,7 +30,7 @@ function createReviewPublication({authorize,repositoryForTenant,getCurrentSource
       if(acknowledged!==true)throw Error('Review approval required')
       const draft=await draftFor(repo,id)
       const view=projectReview(draft)
-      if(draft.status!=='ready_for_review'||view.risks.some(r=>['not_assessed','detail_missing'].includes(r.coverage)))throw Error('Incomplete review cannot be published')
+      if(draft.analysisMode==='batched_evidence'||draft.status!=='ready_for_review'||view.risks.some(r=>['not_assessed','detail_missing'].includes(r.coverage)))throw Error('Incomplete review cannot be published')
       const current=await getCurrentSourceDigest({actor,tenantId})
       if(current!==view.sourceDigest)throw Error('Source documents changed; rerun review')
       // Publication acknowledges review, not legal validity; uncertain and disagreeing topics remain labeled.
