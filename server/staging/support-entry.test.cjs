@@ -107,3 +107,15 @@ test('one-shot PKCE login validates state, exact project/client/subject, then re
   assert.equal((await request('/api/administration-support/config')).status,404)
  }finally{server.closeAllConnections();await new Promise(r=>server.close(r))}
 })
+
+const {checkIntrospectionCredentials}=require('./support-auth-probe.cjs')
+test('startup checks credentials with a fake token and allowlisted diagnostics only',async()=>{
+ const cfg=config(env),logs=[]
+ await checkIntrospectionCredentials(cfg,{logger:v=>logs.push(v),fetchImpl:async(url,opts)=>{
+  assert.equal(url,issuer+'/oauth/v2/introspect')
+  assert.match(new URLSearchParams(opts.body).get('token'),/^invalid-probe-/)
+  return new Response(JSON.stringify({error:'invalid_client',error_description:'DO NOT LOG THIS SECRET'}),{status:400,headers:{'Content-Type':'application/json'}})
+ }})
+ await checkIntrospectionCredentials(cfg,{logger:v=>logs.push(v),fetchImpl:async()=>new Response(JSON.stringify({active:false}),{headers:{'Content-Type':'application/json'}})})
+ assert.deepEqual(logs,['startup_check_introspection_http_400_invalid_client','startup_check_inactive'])
+})
