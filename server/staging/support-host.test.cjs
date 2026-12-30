@@ -89,7 +89,7 @@ test('composed HTTP config requires verified membership and approved tenant; no 
  await withServer(server,async base=>{
   const url=base+'/api/administration-support/config',headers={Origin:origin,Authorization:'Bearer synthetic-token','X-Portal-Tenant':'hoa-a'}
   const res=await fetch(url,{headers});assert.equal(res.status,200)
-  const body=await res.json();assert.equal(body.settings.mode,'standard');assert.deepEqual(body.options,[{provider:'grok',model,billing:['byok']}])
+  const body=await res.json();assert.equal(body.settings.mode,'standard');assert.equal(body.generationEnabled,false);assert.deepEqual(body.options,[{provider:'grok',model,billing:['byok']}])
   assert.equal((await fetch(url,{headers:{...headers,'X-Portal-Tenant':'hoa-b'}})).status,401)
   assert.equal((await fetch(url,{headers:{...headers,Authorization:'Bearer invalid'}})).status,401)
   role='resident';assert.equal((await fetch(url,{headers})).status,429)
@@ -134,6 +134,7 @@ test('composed paid path calls only mocked Grok when explicitly enabled and budg
   assert.equal(metadata,1);assert.equal((await post(base,'/run',run)).status,409);assert.equal(generated,0);assert.equal(held,0)
  })
  await withServer(make(true),async base=>{
+  const cfg=await fetch(base+'/api/administration-support/config',{headers});assert.equal((await cfg.json()).generationEnabled,true)
   const r=await post(base,'/run',run);assert.equal(r.status,200)
   assert.equal((await r.json()).status,'ready_for_review')
   assert.equal(generated,1);assert.equal(finalized,1)
