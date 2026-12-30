@@ -38,7 +38,7 @@ jobs:
         env:
           PORTAL_DB_ENV: development
           PORTAL_CONFIRM_DEVELOPMENT_MIGRATION: communityportal_dev
-          PORTAL_EXPECTED_DB_HOST: ${{ vars.PORTAL_EXPECTED_DB_HOST }}
-          PORTAL_MIGRATION_DATABASE_URL: ${{ secrets.PORTAL_MIGRATION_DATABASE_URL }}
+          NEON_PROJECT_ID: ${{ vars.NEON_PROJECT_ID }}
+          NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
           PORTAL_RUNTIME_PASSWORD: ${{ secrets.PORTAL_RUNTIME_PASSWORD }}
-        run: node server/staging/initialize.cjs
+        run: node server/staging/neon-initialize.cjs
