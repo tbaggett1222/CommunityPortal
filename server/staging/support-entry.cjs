@@ -1,6 +1,6 @@
 // Dedicated development host reservation; no database, identity or AI access.
 const http = require('node:http')
-const {config,createProbe}=require('./support-auth-probe.cjs')
+const {config,createProbe,checkIntrospectionCredentials}=require('./support-auth-probe.cjs')
 function createBootstrapHost(probe=null) {
   return http.createServer({requestTimeout: 10000, headersTimeout: 5000, maxHeaderSize: 8192}, (req, res) => {
     res.setHeader('Content-Type', 'application/json; charset=utf-8')
@@ -24,7 +24,7 @@ if (require.main === module) {
   const port = Number(process.env.PORT || 10000)
   if (!Number.isInteger(port) || port < 1 || port > 65535) throw Error('Invalid port')
   let probe=null
-  try{const cfg=config(process.env);if(cfg)probe=createProbe(cfg)}catch{console.error('Development login probe configuration rejected; locked mode retained.')}
+  try{const cfg=config(process.env);if(cfg){probe=createProbe(cfg);void checkIntrospectionCredentials(cfg).catch(()=>console.info('CommunityPortal auth probe: startup_check_failed'))}}catch{console.error('Development login probe configuration rejected; locked mode retained.')}
   const server = createBootstrapHost(probe)
   server.listen(port, '0.0.0.0')
   process.once('SIGTERM', () => server.close(() => process.exit(0)))
