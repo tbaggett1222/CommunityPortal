@@ -25,6 +25,7 @@ if (require.main === module) {
   if (!Number.isInteger(port) || port < 1 || port > 65535) throw Error('Invalid port')
   let probe=null
   try{const cfg=config(process.env);if(cfg){probe=createProbe(cfg);void checkIntrospectionCredentials(cfg).catch(()=>console.info('CommunityPortal auth probe: startup_check_failed'))}}catch{console.error('Development login probe configuration rejected; locked mode retained.')}
+  if(probe)void require('./support-db-probe.cjs').checkDatabaseConnections(process.env).catch(()=>console.error('CommunityPortal database probe: unexpected_failure'))
   const server = createBootstrapHost(probe)
   server.listen(port, '0.0.0.0')
   process.once('SIGTERM', () => server.close(() => process.exit(0)))
