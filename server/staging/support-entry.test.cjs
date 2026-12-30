@@ -16,3 +16,84 @@ test('bootstrap exposes only status; support, database and auth routes remain un
   assert.equal((await fetch(base+'/health',{method:'POST'})).status,404)
  }finally{server.closeAllConnections();await new Promise(r=>server.close(r))}
 })
+
+const {config,createProbe}=require('./support-auth-probe.cjs')
+const {createHash}=require('node:crypto')
+const origin='https://dev.example.test',issuer='https://id.example.test'
+const env={
+ PORTAL_SUPPORT_DEV_ONLY:'yes',PORTAL_SUPPORT_GENERATION_ENABLED:'no',
+ PORTAL_SUPPORT_IDENTITY_PROVIDER:'zitadel',PORTAL_SUPPORT_TOKEN_ISSUER:issuer,
+ PORTAL_SUPPORT_INTROSPECTION_URL:issuer+'/oauth/v2/introspect',
+ PORTAL_SUPPORT_ALLOWED_ORIGIN:origin,PORTAL_SUPPORT_TOKEN_AUDIENCE:'1001',
+ PORTAL_SUPPORT_INTROSPECTION_CLIENT_ID:'1002',PORTAL_SUPPORT_TOKEN_CLIENT_ID:'1003',
+ PORTAL_SUPPORT_EXPECTED_TEST_SUBJECT:'1004',PORTAL_SUPPORT_INTROSPECTION_SECRET:'synthetic-secret'
+}
+test('probe requires explicit development, disabled generation and all separate identifiers',()=>{
+ assert.equal(config({...env,PORTAL_SUPPORT_INTROSPECTION_SECRET:''}),null)
+ assert.equal(config({...env,PORTAL_SUPPORT_GENERATION_ENABLED:'yes'}),null)
+ for(const patch of [{PORTAL_SUPPORT_TOKEN_CLIENT_ID:'1002'},{PORTAL_SUPPORT_ALLOWED_ORIGIN:'https://tbaggett1222.github.io'},{PORTAL_SUPPORT_INTROSPECTION_URL:'https://evil.example.test/oauth/v2/introspect'}])assert.throws(()=>config({...env,...patch}))
+})
+test('one-shot PKCE login validates state, exact project/client/subject, then revokes the token',async()=>{
+ let challenge,subject='1004',calls=[]
+ const cfg=config(env),json=v=>new Response(JSON.stringify(v),{headers:{'Content-Type':'application/json'}})
+ const server=createBootstrapHost(createProbe(cfg,{fetchImpl:async(url,options)=>{
+  calls.push(url)
+  assert.equal(options.redirect,'error')
+  const form=new URLSearchParams(options.body)
+  if(url.endsWith('/token')){
+   assert.equal(form.get('client_id'),'1003')
+   assert.equal(form.get('redirect_uri'),origin+'/auth/callback')
+   assert.equal(createHash('sha256').update(form.get('code_verifier')).digest('base64url'),challenge)
+   return json({access_token:'synthetic-token',token_type:'Bearer',id_token:'ignored'})
+  }
+  if(url.endsWith('/introspect')){
+   assert.equal(form.get('token'),'synthetic-token')
+   assert.match(options.headers.Authorization,/^Basic /)
+   return json({active:true,iss:issuer,sub:subject,client_id:'1003',aud:['1001'],exp:Math.floor(Date.now()/1000)+120,scope:'openid '+cfg.scope})
+  }
+  if(url.endsWith('/revoke')){assert.equal(form.get('token'),'synthetic-token');return new Response(null,{status:200})}
+  throw Error('unexpected URL')
+ }}))
+ await new Promise(r=>server.listen(0,'127.0.0.1',r))
+ const base='http://127.0.0.1:'+server.address().port
+ const request=(path,opts={})=>new Promise((resolve,reject)=>{
+  const req=require('node:http').request(base+path,{method:opts.method||'GET',headers:{Host:'dev.example.test',...opts.headers}},r=>{
+   const chunks=[];r.on('data',c=>chunks.push(c));r.on('end',()=>{
+    const body=Buffer.concat(chunks).toString()
+    resolve({status:r.statusCode,headers:{get:k=>r.headers[k],getSetCookie:()=>r.headers['set-cookie']||[]},text:async()=>body})
+   })
+  });req.on('error',reject);req.end()
+ })
+ const start=async()=>{
+  const r=await request('/auth/login',{method:'POST',headers:{Origin:origin}})
+  assert.equal(r.status,303,await r.text())
+  const u=new URL(r.headers.get('location'));challenge=u.searchParams.get('code_challenge')
+  assert.equal(u.searchParams.get('code_challenge_method'),'S256')
+  assert.equal(u.searchParams.get('scope'),'openid '+cfg.scope)
+  const set=r.headers.getSetCookie()[0];assert.match(set,/Secure; HttpOnly; SameSite=Lax/)
+  return {state:u.searchParams.get('state'),cookie:set.split(';')[0]}
+ }
+ const callback=async(tx,state=tx.state)=>request('/auth/callback?code=synthetic&state='+state,{headers:{Cookie:tx.cookie}})
+ const result=async(r)=>{
+  assert.equal(r.status,303);assert.equal(r.headers.get('location'),'/auth/result')
+  const c=r.headers.getSetCookie().find(v=>v.startsWith('__Host-portal-probe-result=')).split(';')[0]
+  return request('/auth/result',{headers:{Cookie:c}})
+ }
+ try{
+  assert.equal((await request('/auth/login',{method:'POST',headers:{Origin:'https://bad.example.test'}})).status,403)
+  let tx=await start()
+  assert.equal((await result(await callback(tx,'invalid'))).status,400)
+  assert.equal(calls.length,0)
+  tx=await start()
+  const passed=await result(await callback(tx))
+  assert.equal(passed.status,200)
+  assert.match(await passed.text(),/Login verification passed/)
+  assert.equal(calls.length,3)
+  assert.equal((await result(await callback(tx))).status,400)
+  assert.equal(calls.length,3)
+  subject='1005';tx=await start()
+  assert.equal((await result(await callback(tx))).status,400)
+  assert.equal(calls.length,6)
+  assert.equal((await request('/api/administration-support/config')).status,404)
+ }finally{server.closeAllConnections();await new Promise(r=>server.close(r))}
+})
