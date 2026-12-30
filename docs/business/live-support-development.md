@@ -24,7 +24,9 @@ The existing development diagnostics service and Falling Waters remain unchanged
    just enabled flags. Never connect this service with an owner credential.
 2. Select a compatible OAuth authorization server supporting authenticated RFC
    7662 introspection with the required issuer, audience, subject, client,
-   expiry and portal.access scope. Implement and test real authorization-code
+   expiry and the configured project-specific scope. Generic mode retains the
+   portal.access scope. ZITADEL mode requires its reserved project audience
+   scope and validates the matching audience and distinct web client ID. Implement and test real authorization-code
    + PKCE login, administrator MFA, revocation and verified membership
    onboarding. Create synthetic active tenants and full_admin membership, not
    names copied from the legacy browser roster. Do not send identity secrets to
@@ -50,7 +52,16 @@ The existing development diagnostics service and Falling Waters remain unchanged
    - `PORTAL_SUPPORT_INTROSPECTION_URL`, `PORTAL_SUPPORT_TOKEN_ISSUER`,
      `PORTAL_SUPPORT_TOKEN_AUDIENCE`, `PORTAL_SUPPORT_INTROSPECTION_CLIENT_ID`,
      `PORTAL_SUPPORT_INTROSPECTION_SECRET`, `PORTAL_SUPPORT_TOKEN_CLIENT_ID`
-     from the chosen identity provider.
+     from the chosen identity provider. For ZITADEL, set
+     `PORTAL_SUPPORT_IDENTITY_PROVIDER=zitadel`, use the HTTPS instance origin
+     as issuer, its `/oauth/v2/introspect` endpoint, numeric project ID as
+     audience, the API application's Basic credentials for introspection, and
+     a different User Agent application's client ID for login. Request OIDC
+     `openid` and `urn:zitadel:iam:org:project:id:PROJECT_ID:aud` in the
+     authorization flow. Restrict project login to assigned users, enforce MFA,
+     and verify the real introspection response before enabling any support
+     service. Provider role assignment alone never grants HOA admin membership.
+     See https://zitadel.com/docs/apis/openidoauth/scopes.
    - `PORTAL_SUPPORT_DEV_POLICY`, JSON below with operator-approved real test
      tenant ID, compatible Grok model identifier from xAI, and cap in cents:
      `{"tenants":[{"id":"synthetic-hoa","enabled":true,"monthlyCapCents":100}],"model":"REPLACE-WITH-APPROVED-MODEL","quote":null}`

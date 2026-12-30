@@ -18,7 +18,7 @@ const tables={
   communityportal_support_rate:['SELECT','INSERT','UPDATE']
  }
 }
-function parseConfig(env){
+function parseConfig(env,{fetchImpl=fetch}={}){
  if(env.PORTAL_SUPPORT_DEV_ONLY!=='yes'||env.PORTAL_DB_ENV!=='development'||env.PORTAL_MIGRATION_DATABASE_URL||env.PORTAL_RUNTIME_PASSWORD||env.PORTAL_CONFIRM_DEVELOPMENT_MIGRATION||env.XAI_API_KEY)throw Error('Development-only support configuration required')
  const identityOptions=connectionOptions(env,'PORTAL_SUPPORT_IDENTITY_DATABASE_URL')
  const supportOptions=connectionOptions(env,'PORTAL_SUPPORT_DATABASE_URL')
@@ -34,10 +34,26 @@ function parseConfig(env){
  const allowGeneration=env.PORTAL_SUPPORT_GENERATION_ENABLED==='yes'
  if(env.PORTAL_SUPPORT_GENERATION_ENABLED!==undefined&&!['yes','no'].includes(env.PORTAL_SUPPORT_GENERATION_ENABLED))throw Error('Invalid generation flag')
  if(allowGeneration&&(!policy.quote||policy.quote.expiresAt<=Date.now()))throw Error('Unexpired reviewed quote required')
+ // Preserve the original provider contract unless ZITADEL is explicitly selected.
+ const provider=env.PORTAL_SUPPORT_IDENTITY_PROVIDER??'generic'
+ let requiredScope='portal.access'
+ if(provider==='zitadel'){
+  const issuer=env.PORTAL_SUPPORT_TOKEN_ISSUER
+  const audience=env.PORTAL_SUPPORT_TOKEN_AUDIENCE
+  const apiClient=env.PORTAL_SUPPORT_INTROSPECTION_CLIENT_ID
+  const webClient=env.PORTAL_SUPPORT_TOKEN_CLIENT_ID
+  const u=new URL(issuer)
+  if(u.origin!==issuer||u.protocol!=='https:'||
+     env.PORTAL_SUPPORT_INTROSPECTION_URL!==issuer+'/oauth/v2/introspect'||
+     typeof audience!=='string'||!/^[0-9]{1,32}$/.test(audience)||
+     ![apiClient,webClient].every(v=>typeof v==='string'&&/^[A-Za-z0-9._@-]{1,255}$/.test(v))||
+     new Set([audience,apiClient,webClient]).size!==3)throw Error('Invalid ZITADEL project or client configuration')
+  requiredScope='urn:zitadel:iam:org:project:id:'+audience+':aud'
+ }else if(provider!=='generic')throw Error('Unsupported identity provider')
  const verifyAccessToken=createIntrospectionVerifier({
   endpoint:env.PORTAL_SUPPORT_INTROSPECTION_URL,issuer:env.PORTAL_SUPPORT_TOKEN_ISSUER,audience:env.PORTAL_SUPPORT_TOKEN_AUDIENCE,
   clientId:env.PORTAL_SUPPORT_INTROSPECTION_CLIENT_ID,clientSecret:env.PORTAL_SUPPORT_INTROSPECTION_SECRET,
-  expectedTokenClientId:env.PORTAL_SUPPORT_TOKEN_CLIENT_ID,requiredScope:'portal.access'
+  expectedTokenClientId:env.PORTAL_SUPPORT_TOKEN_CLIENT_ID,requiredScope,fetchImpl
  })
  const port=Number(env.PORT||10000)
  if(!Number.isInteger(port)||port<1||port>65535)throw Error('Invalid service port')
