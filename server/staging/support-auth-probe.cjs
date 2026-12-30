@@ -44,11 +44,22 @@ function page(res,status,title,body,loginIssuer=null){
  res.end('<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>'+title+'</title><style>body{margin:0;background:#f5f2eb;color:#173528;font:16px system-ui}main{max-width:580px;margin:12vh auto;padding:32px;background:#fff;border:1px solid #d5d9d5;border-radius:14px}h1{font:700 30px Georgia,serif}button,a{color:#fff;background:#173528;padding:12px 18px;border:0;border-radius:8px;display:inline-block;text-decoration:none;font:inherit;cursor:pointer}p{line-height:1.5}</style><main><h1>'+title+'</h1>'+body+'</main></html>')
 }
 function redirect(res,target){headers(res);res.writeHead(303,{Location:target});res.end()}
+function makeVerifier(cfg,fetchImpl,now,log){
+ return createIntrospectionVerifier({endpoint:cfg.issuer+'/oauth/v2/introspect',issuer:cfg.issuer,audience:cfg.project,clientId:cfg.api,clientSecret:cfg.secret,expectedTokenClientId:cfg.client,requiredScope:cfg.scope,fetchImpl,now,onReject:log})
+}
+// One startup check per process, using an intentionally invalid random token.
+// A valid credential pair should be able to query the introspection endpoint.
+async function checkIntrospectionCredentials(cfg,{fetchImpl=fetch,logger=code=>console.info("CommunityPortal auth probe: "+code)}={}){
+ const log=code=>{try{logger('startup_check_'+code)}catch{}}
+ const verify=makeVerifier(cfg,fetchImpl,Date.now,log)
+ const result=await verify('invalid-probe-'+rand())
+ if(result)log('unexpected_active_token')
+}
 function createProbe(cfg,{fetchImpl=fetch,now=Date.now,logger=code=>console.info("CommunityPortal auth probe: "+code)}={}){
  // Only fixed stage labels; no request data, IDs, provider messages or tokens.
  const log=code=>{try{logger(code)}catch{}}
  const tx=new Map(),results=new Map()
- const verify=createIntrospectionVerifier({endpoint:cfg.issuer+'/oauth/v2/introspect',issuer:cfg.issuer,audience:cfg.project,clientId:cfg.api,clientSecret:cfg.secret,expectedTokenClientId:cfg.client,requiredScope:cfg.scope,fetchImpl,now,onReject:log})
+ const verify=makeVerifier(cfg,fetchImpl,now,log)
  function prune(m){for(const [k,v] of m)if(v.exp<=now())m.delete(k)}
  function fail(res,reason){log(reason);return finish(res,false)}
  function finish(res,ok){
@@ -115,4 +126,4 @@ function createProbe(cfg,{fetchImpl=fetch,now=Date.now,logger=code=>console.info
   page(res,404,'Not available','')
  }
 }
-module.exports={config,createProbe}
+module.exports={config,createProbe,checkIntrospectionCredentials}
