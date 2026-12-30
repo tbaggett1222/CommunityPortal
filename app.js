@@ -21819,26 +21819,46 @@ THEME_PRESETS["indigo-gold"] = {id:"indigo-gold",label:"Indigo & warm gold",colo
     acc[scope.key] = true;
     return acc;
   }, {});
+  // Vote/session namespace: the retired unscoped keys can belong to another
+  // GitHub Pages portal on the same origin. Never read or delete those votes.
+  var RESET_STORAGE_PREFIX = "communityportal:votes-v1:";
+  var isResetStorageKey = (key) => key.startsWith("vote_") || [
+    "cp_votes", "cp_vote_ledger", "cp_user", "cp_owner_activity",
+    "cp_db_api_base_url", "cp_last_db_sync_at", "cp_last_shared_refresh_cursor",
+  ].includes(key);
+  var physicalStorageKey = (key) => isResetStorageKey(key) ? RESET_STORAGE_PREFIX + key : key;
   var store = {
-    get: (k) => {
+    raw: (key) => {
       try {
-        return JSON.parse(localStorage.getItem(k));
-      } catch {
-        return null;
-      }
+        const value = localStorage.getItem(physicalStorageKey(key));
+        if (value !== null || key !== "cp_owner_activity") return value;
+        const old = JSON.parse(localStorage.getItem(key));
+        if (!old || typeof old !== "object" || Array.isArray(old)) return null;
+        return JSON.stringify(Object.fromEntries(Object.entries(old).map(([lot, entry]) => {
+          if (!entry || typeof entry !== "object" || Array.isArray(entry)) return [lot, entry];
+          const { voteChoice, votedAt, ...remaining } = entry;
+          return [lot, remaining];
+        })));
+      } catch { return null; }
     },
-    set: (k, v) => {
+    get: (key) => { try { return JSON.parse(store.raw(key)); } catch { return null; } },
+    setRaw: (key, value) => { try { localStorage.setItem(physicalStorageKey(key), value); } catch {} },
+    set: (key, value) => { try { store.setRaw(key, JSON.stringify(value)); } catch {} },
+    del: (key) => { try { localStorage.removeItem(physicalStorageKey(key)); } catch {} },
+    keys: () => {
       try {
-        localStorage.setItem(k, JSON.stringify(v));
-      } catch {
-      }
+        const keys = [];
+        for (let i = 0; i < localStorage.length; i += 1) {
+          const key = localStorage.key(i);
+          if (!key) continue;
+          if (key.startsWith(RESET_STORAGE_PREFIX)) {
+            const logical = key.slice(RESET_STORAGE_PREFIX.length);
+            if (isResetStorageKey(logical)) keys.push(logical);
+          } else if (!isResetStorageKey(key)) keys.push(key);
+        }
+        return keys;
+      } catch { return []; }
     },
-    del: (k) => {
-      try {
-        localStorage.removeItem(k);
-      } catch {
-      }
-    }
   };
   var todayLabel = () => (/* @__PURE__ */ new Date()).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
   var isLegacySampleComment = (comment) => LEGACY_SAMPLE_COMMENT_KEYS.has(`${comment?.lot || ""}|${comment?.name || ""}|${comment?.ts || ""}`);
@@ -22285,22 +22305,21 @@ THEME_PRESETS["indigo-gold"] = {id:"indigo-gold",label:"Indigo & warm gold",colo
   var migrateLegacyVoteStorageLots = () => {
     if (typeof localStorage === "undefined") return false;
     const moves = [];
-    for (let idx = 0; idx < localStorage.length; idx += 1) {
-      const key = localStorage.key(idx);
+    for (const key of store.keys()) {
       if (!key || !key.startsWith("vote_")) continue;
       const lotLabel = key.slice(5);
       const normalizedLot = normalizeLotLabel(lotLabel);
       if (!normalizedLot || normalizedLot === "ADMIN" || normalizedLot === lotLabel) continue;
-      const rawValue = localStorage.getItem(key);
+      const rawValue = store.raw(key);
       if (rawValue === null) continue;
       moves.push({ fromKey: key, toKey: `vote_${normalizedLot}`, rawValue });
     }
     if (moves.length === 0) return false;
     moves.forEach(({ toKey, rawValue }) => {
-      if (localStorage.getItem(toKey) === null) localStorage.setItem(toKey, rawValue);
+      if (store.raw(toKey) === null) store.setRaw(toKey, rawValue);
     });
     moves.forEach(({ fromKey }) => {
-      localStorage.removeItem(fromKey);
+      store.del(fromKey);
     });
     return true;
   };
@@ -22585,8 +22604,7 @@ THEME_PRESETS["indigo-gold"] = {id:"indigo-gold",label:"Indigo & warm gold",colo
   var collectLegacyVoteEntries = () => {
     const entries = {};
     if (typeof localStorage === "undefined") return entries;
-    for (let idx = 0; idx < localStorage.length; idx += 1) {
-      const key = localStorage.key(idx);
+    for (const key of store.keys()) {
       if (!key || !key.startsWith("vote_")) continue;
       const choice = store.get(key);
       if (VALID_VOTE_CHOICES.has(choice)) {
@@ -22598,8 +22616,7 @@ THEME_PRESETS["indigo-gold"] = {id:"indigo-gold",label:"Indigo & warm gold",colo
   var clearLegacyVoteEntries = () => {
     if (typeof localStorage === "undefined") return;
     const keys = [];
-    for (let idx = 0; idx < localStorage.length; idx += 1) {
-      const key = localStorage.key(idx);
+    for (const key of store.keys()) {
       if (key && key.startsWith("vote_")) keys.push(key);
     }
     keys.forEach((key) => store.del(key));
@@ -23315,7 +23332,7 @@ THEME_PRESETS["indigo-gold"] = {id:"indigo-gold",label:"Indigo & warm gold",colo
       }
       setErr("");
     };
-    return /* @__PURE__ */ import_react.default.createElement("div", { style: { minHeight: "100vh", background: C.forest, display: "flex", alignItems: "center", justifyContent: "center", padding: 24 } }, /* @__PURE__ */ import_react.default.createElement("div", { style: { background: C.white, borderRadius: 12, padding: 40, width: "100%", maxWidth: 460, boxShadow: "0 20px 60px rgba(0,0,0,0.3)" } }, /* @__PURE__ */ import_react.default.createElement("div", { style: { textAlign: "center", marginBottom: 28 } }, portalLogoUrl && /* @__PURE__ */ import_react.default.createElement("img", { src: portalLogoUrl, alt: "Community logo", style: { maxWidth: 92, maxHeight: 92, width: "auto", height: "auto", objectFit: "contain", marginBottom: 10 } }), /* @__PURE__ */ import_react.default.createElement("div", { style: { display: "flex", justifyContent: "center", marginBottom: 8 } }, /* @__PURE__ */ import_react.default.createElement(Icon.mountain, null)), /* @__PURE__ */ import_react.default.createElement("div", { style: { fontFamily: "Georgia,serif", fontSize: 22, fontWeight: "bold", color: C.forest, lineHeight: 1.2 } }, portalTitle), /* @__PURE__ */ import_react.default.createElement("div", { style: { fontSize: 13, color: C.muted, marginTop: 4 } }, portalSubtitle)), /* @__PURE__ */ import_react.default.createElement("div", { style: S.alert("info") }, "Enter your lot number(s), name, and password to access the portal. Primary voter logins lock voting rights by lot to the registered primary voter identity. Admin users need a stronger password; authenticator sign-in is disabled for now."), recognizedAdmin && /* @__PURE__ */ import_react.default.createElement("div", { style: S.alert("info") }, "Admin account recognized. Sign in with your admin password."), err && /* @__PURE__ */ import_react.default.createElement("div", { style: S.alert("danger") }, err), /* @__PURE__ */ import_react.default.createElement("form", { onSubmit: handle }, /* @__PURE__ */ import_react.default.createElement("div", { style: { marginBottom: 14 } }, /* @__PURE__ */ import_react.default.createElement("label", { style: S.label }, "Lot number(s)"), /* @__PURE__ */ import_react.default.createElement(
+    return /* @__PURE__ */ import_react.default.createElement("div", { style: { minHeight: "100vh", background: C.forest, display: "flex", alignItems: "center", justifyContent: "center", padding: 24 } }, /* @__PURE__ */ import_react.default.createElement("div", { style: { background: C.white, borderRadius: 12, padding: 40, width: "100%", maxWidth: 460, boxShadow: "0 20px 60px rgba(0,0,0,0.3)" } }, /* @__PURE__ */ import_react.default.createElement("div", { style: { textAlign: "center", marginBottom: 28 } }, portalLogoUrl && /* @__PURE__ */ import_react.default.createElement("img", { src: portalLogoUrl, alt: "Community logo", style: { maxWidth: 92, maxHeight: 92, width: "auto", height: "auto", objectFit: "contain", marginBottom: 10 } }), /* @__PURE__ */ import_react.default.createElement("div", { style: { display: "flex", justifyContent: "center", marginBottom: 8 } }, /* @__PURE__ */ import_react.default.createElement(Icon.mountain, null)), /* @__PURE__ */ import_react.default.createElement("div", { style: { fontFamily: "Georgia,serif", fontSize: 22, fontWeight: "bold", color: C.forest, lineHeight: 1.2 } }, portalTitle), /* @__PURE__ */ import_react.default.createElement("div", { style: { fontSize: 13, color: C.muted, marginTop: 4 } }, portalSubtitle)), /* @__PURE__ */ import_react.default.createElement("div", { style: S.alert("info") }, "Enter your lot number(s), name, and password to access the portal. Primary voter logins lock voting rights by lot to the registered primary voter identity. Admin users need a stronger password; authenticator sign-in is disabled for now."), recognizedAdmin && /* @__PURE__ */ import_react.default.createElement("div", { style: S.alert("info") }, "Admin account recognized. Sign in with your admin password."), err && /* @__PURE__ */ import_react.default.createElement("div", { style: S.alert("danger") }, err), /* @__PURE__ */ import_react.default.createElement("form", { onSubmit: handle, autoComplete: "off" }, /* @__PURE__ */ import_react.default.createElement("div", { style: { marginBottom: 14 } }, /* @__PURE__ */ import_react.default.createElement("label", { style: S.label }, "Lot number(s)"), /* @__PURE__ */ import_react.default.createElement(
       "input",
       {
         style: S.input,
@@ -23332,6 +23349,8 @@ THEME_PRESETS["indigo-gold"] = {id:"indigo-gold",label:"Indigo & warm gold",colo
       {
         style: S.input,
         placeholder: "First and last name",
+        name: "communityportal-login-name",
+        autoComplete: "off",
         value: name,
         onChange: (e) => setName(e.target.value),
         disabled: busy,
@@ -24542,8 +24561,7 @@ function AdminVotingPage({
         const covenantDocCount = Array.isArray(storedCovenantDocs) ? storedCovenantDocs.length : 0;
         const storageKeys = [];
         if (typeof localStorage !== "undefined") {
-          for (let idx = 0; idx < localStorage.length; idx += 1) {
-            const key = localStorage.key(idx);
+          for (const key of store.keys()) {
             if (key && (key.startsWith("cp_") || key.startsWith("vote_"))) {
               storageKeys.push(key);
             }
@@ -24674,7 +24692,7 @@ function AdminVotingPage({
           });
         });
         storageKeys.forEach((key) => {
-          const rawValue = typeof localStorage !== "undefined" ? String(localStorage.getItem(key) ?? "") : "";
+          const rawValue = typeof localStorage !== "undefined" ? String(store.raw(key) ?? "") : "";
           let parsedValue = "";
           try {
             parsedValue = JSON.stringify(JSON.parse(rawValue));
@@ -25864,26 +25882,8 @@ function AdminModulesPage({settings,onSave,onReset}) {
       const savedTotalLots = Number(store.get("cp_total_lots"));
       const effectiveTotalLots = Number.isInteger(savedTotalLots) && savedTotalLots >= MIN_TOTAL_LOTS && savedTotalLots <= MAX_TOTAL_LOTS ? savedTotalLots : DEFAULT_TOTAL_LOTS;
       const initialLotLabels = buildLotLabels(effectiveTotalLots);
-      const savedLedgerRaw = store.get("cp_vote_ledger");
-      const savedLedger = normalizeVoteLedgerState(savedLedgerRaw).value;
-      if (savedLedgerRaw && typeof savedLedgerRaw === "object") {
-        return computeVoteTotalsFromLedger(savedLedger, initialLotLabels);
-      }
-      const savedVotes = store.get("cp_votes");
-      if (savedVotes && typeof savedVotes === "object") {
-        const eliminate = Math.max(0, Number(savedVotes.eliminate) || 0);
-        const permit = Math.max(0, Number(savedVotes.permit) || 0);
-        return {
-          eliminate,
-          permit,
-          undecided: Math.max(0, initialLotLabels.length - eliminate - permit)
-        };
-      }
-      return {
-        eliminate: 0,
-        permit: 0,
-        undecided: initialLotLabels.length
-      };
+      const savedLedger = normalizeVoteLedgerState(store.get("cp_vote_ledger")).value;
+      return computeVoteTotalsFromLedger(savedLedger, initialLotLabels);
     });
     const [comments, setComments] = (0, import_react.useState)(() => {
       const savedComments = store.get("cp_comments");

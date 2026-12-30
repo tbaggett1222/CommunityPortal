@@ -374,10 +374,46 @@ const defaultBackupRestoreScopes = () =>
   }, {});
 
 // ── STORAGE HELPERS ──────────────────────────────────────────────────────────
+// Vote/session namespace: the retired unscoped keys can belong to another
+// GitHub Pages portal on the same origin. Never read or delete those votes.
+const RESET_STORAGE_PREFIX = "communityportal:votes-v1:";
+const isResetStorageKey = (key) => key.startsWith("vote_") || [
+  "cp_votes", "cp_vote_ledger", "cp_user", "cp_owner_activity",
+  "cp_db_api_base_url", "cp_last_db_sync_at", "cp_last_shared_refresh_cursor",
+].includes(key);
+const physicalStorageKey = (key) => isResetStorageKey(key) ? RESET_STORAGE_PREFIX + key : key;
 const store = {
-  get: (k) => { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } },
-  set: (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} },
-  del: (k) => { try { localStorage.removeItem(k); } catch {} },
+  raw: (key) => {
+    try {
+      const value = localStorage.getItem(physicalStorageKey(key));
+      if (value !== null || key !== "cp_owner_activity") return value;
+      const old = JSON.parse(localStorage.getItem(key));
+      if (!old || typeof old !== "object" || Array.isArray(old)) return null;
+      return JSON.stringify(Object.fromEntries(Object.entries(old).map(([lot, entry]) => {
+        if (!entry || typeof entry !== "object" || Array.isArray(entry)) return [lot, entry];
+        const { voteChoice, votedAt, ...remaining } = entry;
+        return [lot, remaining];
+      })));
+    } catch { return null; }
+  },
+  get: (key) => { try { return JSON.parse(store.raw(key)); } catch { return null; } },
+  setRaw: (key, value) => { try { localStorage.setItem(physicalStorageKey(key), value); } catch {} },
+  set: (key, value) => { try { store.setRaw(key, JSON.stringify(value)); } catch {} },
+  del: (key) => { try { localStorage.removeItem(physicalStorageKey(key)); } catch {} },
+  keys: () => {
+    try {
+      const keys = [];
+      for (let i = 0; i < localStorage.length; i += 1) {
+        const key = localStorage.key(i);
+        if (!key) continue;
+        if (key.startsWith(RESET_STORAGE_PREFIX)) {
+          const logical = key.slice(RESET_STORAGE_PREFIX.length);
+          if (isResetStorageKey(logical)) keys.push(logical);
+        } else if (!isResetStorageKey(key)) keys.push(key);
+      }
+      return keys;
+    } catch { return []; }
+  },
 };
 
 const todayLabel = () =>
@@ -751,22 +787,21 @@ const dedupeUserDirectory = (directory) => {
 const migrateLegacyVoteStorageLots = () => {
   if (typeof localStorage === "undefined") return false;
   const moves = [];
-  for (let idx = 0; idx < localStorage.length; idx += 1) {
-    const key = localStorage.key(idx);
+  for (const key of store.keys()) {
     if (!key || !key.startsWith("vote_")) continue;
     const lotLabel = key.slice(5);
     const normalizedLot = normalizeLotLabel(lotLabel);
     if (!normalizedLot || normalizedLot === "ADMIN" || normalizedLot === lotLabel) continue;
-    const rawValue = localStorage.getItem(key);
+    const rawValue = store.raw(key);
     if (rawValue === null) continue;
     moves.push({ fromKey: key, toKey: `vote_${normalizedLot}`, rawValue });
   }
   if (moves.length === 0) return false;
   moves.forEach(({ toKey, rawValue }) => {
-    if (localStorage.getItem(toKey) === null) localStorage.setItem(toKey, rawValue);
+    if (store.raw(toKey) === null) store.setRaw(toKey, rawValue);
   });
   moves.forEach(({ fromKey }) => {
-    localStorage.removeItem(fromKey);
+    store.del(fromKey);
   });
   return true;
 };
@@ -1504,8 +1539,7 @@ const replaceCovenantAssetRecords = async (records) => {
 const collectLegacyVoteEntries = () => {
   const entries = {};
   if (typeof localStorage === "undefined") return entries;
-  for (let idx = 0; idx < localStorage.length; idx += 1) {
-    const key = localStorage.key(idx);
+  for (const key of store.keys()) {
     if (!key || !key.startsWith("vote_")) continue;
     const choice = store.get(key);
     if (VALID_VOTE_CHOICES.has(choice)) {
@@ -1518,8 +1552,7 @@ const collectLegacyVoteEntries = () => {
 const clearLegacyVoteEntries = () => {
   if (typeof localStorage === "undefined") return;
   const keys = [];
-  for (let idx = 0; idx < localStorage.length; idx += 1) {
-    const key = localStorage.key(idx);
+  for (const key of store.keys()) {
     if (key && key.startsWith("vote_")) keys.push(key);
   }
   keys.forEach((key) => store.del(key));
@@ -2209,7 +2242,7 @@ function LoginScreen({ onLogin, adminAccessEntries, onRequestReset, brandingSett
           Approved admin names receive admin access automatically (default bootstrap names: HOA Admin or Admin).
         </div>
         {err && <div style={S.alert("danger")}>{err}</div>}
-        <form onSubmit={handle}>
+        <form onSubmit={handle} autoComplete="off">
           <div style={{ marginBottom:14 }}>
             <label style={S.label}>Lot number(s)</label>
             <input
@@ -2228,6 +2261,8 @@ function LoginScreen({ onLogin, adminAccessEntries, onRequestReset, brandingSett
             <input
               style={S.input}
               placeholder="First and last name"
+              name="communityportal-login-name"
+              autoComplete="off"
               value={name}
               onChange={e=>setName(e.target.value)}
               disabled={busy}
@@ -4461,8 +4496,7 @@ function AdminVotingPage({
 
       const storageKeys = [];
       if (typeof localStorage !== "undefined") {
-        for (let idx = 0; idx < localStorage.length; idx += 1) {
-          const key = localStorage.key(idx);
+        for (const key of store.keys()) {
           if (key && (key.startsWith("cp_") || key.startsWith("vote_"))) {
             storageKeys.push(key);
           }
@@ -4602,7 +4636,7 @@ function AdminVotingPage({
       });
 
       storageKeys.forEach((key) => {
-        const rawValue = typeof localStorage !== "undefined" ? String(localStorage.getItem(key) ?? "") : "";
+        const rawValue = typeof localStorage !== "undefined" ? String(store.raw(key) ?? "") : "";
         let parsedValue = "";
         try {
           parsedValue = JSON.stringify(JSON.parse(rawValue));
@@ -6434,26 +6468,8 @@ export default function App() {
         ? savedTotalLots
         : DEFAULT_TOTAL_LOTS;
     const initialLotLabels = buildLotLabels(effectiveTotalLots);
-    const savedLedgerRaw = store.get("cp_vote_ledger");
-    const savedLedger = normalizeVoteLedgerState(savedLedgerRaw).value;
-    if (savedLedgerRaw && typeof savedLedgerRaw === "object") {
-      return computeVoteTotalsFromLedger(savedLedger, initialLotLabels);
-    }
-    const savedVotes = store.get("cp_votes");
-    if (savedVotes && typeof savedVotes === "object") {
-      const eliminate = Math.max(0, Number(savedVotes.eliminate) || 0);
-      const permit = Math.max(0, Number(savedVotes.permit) || 0);
-      return {
-        eliminate,
-        permit,
-        undecided: Math.max(0, initialLotLabels.length - eliminate - permit),
-      };
-    }
-    return {
-      eliminate: 0,
-      permit: 0,
-      undecided: initialLotLabels.length,
-    };
+    const savedLedger = normalizeVoteLedgerState(store.get("cp_vote_ledger")).value;
+    return computeVoteTotalsFromLedger(savedLedger, initialLotLabels);
   });
   const [comments, setComments] = useState(() => {
     const savedComments = store.get("cp_comments");
