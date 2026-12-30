@@ -97,7 +97,13 @@ function createSupportHost({identityPool,supportPool,policy,allowedOrigin,master
  })
  // The existing support mutation adapter checks CSRF marker and request identity.
  // All actions also require the operator-approved development tenant.
- const handler=createSupportHttpHandler({allowedOrigin,service,
+ const exposedService={...service, getConfig:async ctx=>{
+  const config=await service.getConfig(ctx)
+  const generationEnabled=policy.tenants.get(ctx.tenantId)?.enabled===true &&
+    !!await quoteMaxCents({provider:'grok',model:policy.model,billing:'byok',maxOutputTokens:2048,inputCharacters:MAX_INPUT_CHARS})
+  return {...config,generationEnabled}
+ }}
+ const handler=createSupportHttpHandler({allowedOrigin,service:exposedService,
   authenticate:async req=>policy.tenants.has(req.headers['x-portal-tenant'])?access.authenticate(req):null,
   verifyMutation:access.verifyMutation,
   rateLimit:async ctx=>await modulePolicy.authorizeAction({...ctx,action:'support.configure'})&&await limiter(ctx.tenantId)
