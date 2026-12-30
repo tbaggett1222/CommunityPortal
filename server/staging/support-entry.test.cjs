@@ -34,9 +34,9 @@ test('probe requires explicit development, disabled generation and all separate 
  for(const patch of [{PORTAL_SUPPORT_TOKEN_CLIENT_ID:'1002'},{PORTAL_SUPPORT_ALLOWED_ORIGIN:'https://tbaggett1222.github.io'},{PORTAL_SUPPORT_INTROSPECTION_URL:'https://evil.example.test/oauth/v2/introspect'}])assert.throws(()=>config({...env,...patch}))
 })
 test('one-shot PKCE login validates state, exact project/client/subject, then revokes the token',async()=>{
- let challenge,subject='1004',calls=[]
+ let challenge,subject='1004',calls=[],logs=[],scopeOverride=null
  const cfg=config(env),json=v=>new Response(JSON.stringify(v),{headers:{'Content-Type':'application/json'}})
- const server=createBootstrapHost(createProbe(cfg,{fetchImpl:async(url,options)=>{
+ const server=createBootstrapHost(createProbe(cfg,{logger:code=>logs.push(code),fetchImpl:async(url,options)=>{
   calls.push(url)
   assert.equal(options.redirect,'error')
   const form=new URLSearchParams(options.body)
@@ -49,7 +49,7 @@ test('one-shot PKCE login validates state, exact project/client/subject, then re
   if(url.endsWith('/introspect')){
    assert.equal(form.get('token'),'synthetic-token')
    assert.match(options.headers.Authorization,/^Basic /)
-   return json({active:true,iss:issuer,sub:subject,client_id:'1003',aud:['1001'],exp:Math.floor(Date.now()/1000)+120,scope:'openid '+cfg.scope})
+   return json({active:true,iss:issuer,sub:subject,client_id:'1003',aud:['1001'],exp:Math.floor(Date.now()/1000)+120,scope:scopeOverride??('openid '+cfg.scope)})
   }
   if(url.endsWith('/revoke')){assert.equal(form.get('token'),'synthetic-token');return new Response(null,{status:200})}
   throw Error('unexpected URL')
@@ -99,6 +99,11 @@ test('one-shot PKCE login validates state, exact project/client/subject, then re
   subject='1005';tx=await start()
   assert.equal((await result(await callback(tx))).status,400)
   assert.equal(calls.length,6)
+  subject='1004';scopeOverride='openid';tx=await start()
+  assert.equal((await result(await callback(tx))).status,400)
+  assert.equal(calls.length,9)
+  assert.deepEqual(logs,['state_mismatch','verified_and_revoked','transaction_missing_or_expired','subject_mismatch','scope_missing'])
+  assert.ok(!JSON.stringify(logs).includes('synthetic'))
   assert.equal((await request('/api/administration-support/config')).status,404)
  }finally{server.closeAllConnections();await new Promise(r=>server.close(r))}
 })
