@@ -1,6 +1,6 @@
 // Trusted server foundation. No routes, database migration or secrets are introduced.
 const MODULE_IDS = Object.freeze(['core','unity','connect','vote','insights','ai','support'])
-const MODULE_ACTIONS = Object.freeze({'ai.run':'ai','unity.read':'unity','unity.write':'unity','connect.read':'connect','connect.write':'connect','vote.read':'vote','vote.cast':'vote','insights.read':'insights','support.read':'support','support.run':'support'})
+const MODULE_ACTIONS = Object.freeze({'ai.run':'ai','unity.read':'unity','unity.write':'unity','connect.read':'connect','connect.write':'connect','vote.read':'vote','vote.cast':'vote','insights.read':'insights','support.read':'support','support.run':'support','support.live':'support'})
 function validateModules(modules, entitled) {
   if (!modules || typeof modules !== 'object' || Array.isArray(modules) ||
     Object.keys(modules).some(id=>!MODULE_IDS.includes(id)) ||
@@ -33,6 +33,9 @@ function createTenantModuleService({authorize, loadEntitlements, repositoryForTe
     // resident feature actions through this wrapper; do not use UI flags as access control.
     async authorizeAction({actor,tenantId,action}) {
       if (!await authorize({actor,tenantId,action})) return false
+      if (action==='support.configure') {
+        try {const entitled=await loadEntitlements(tenantId);return Array.isArray(entitled)&&entitled.includes('support')}catch{return false}
+      }
       if (!Object.hasOwn(MODULE_ACTIONS,action)) return true
       const module=MODULE_ACTIONS[action]
       try {
