@@ -34,9 +34,9 @@ test('probe requires explicit development, disabled generation and all separate 
  for(const patch of [{PORTAL_SUPPORT_TOKEN_CLIENT_ID:'1002'},{PORTAL_SUPPORT_ALLOWED_ORIGIN:'https://tbaggett1222.github.io'},{PORTAL_SUPPORT_INTROSPECTION_URL:'https://evil.example.test/oauth/v2/introspect'}])assert.throws(()=>config({...env,...patch}))
 })
 test('one-shot PKCE login validates state, exact project/client/subject, then revokes the token',async()=>{
- let challenge,subject='1004',calls=[],logs=[],scopeOverride=null
+ let challenge,subject='1004',calls=[],logs=[],scopeOverride=null,membershipAllowed=true,membershipThrows=false,membershipCalls=0
  const cfg=config(env),json=v=>new Response(JSON.stringify(v),{headers:{'Content-Type':'application/json'}})
- const server=createBootstrapHost(createProbe(cfg,{logger:code=>logs.push(code),fetchImpl:async(url,options)=>{
+ const server=createBootstrapHost(createProbe(cfg,{logger:code=>logs.push(code),membershipCheck:async identity=>{membershipCalls++;assert.equal(identity.subject,'1004');if(membershipThrows)throw Error('synthetic private error');return membershipAllowed},fetchImpl:async(url,options)=>{
   calls.push(url)
   assert.equal(options.redirect,'error')
   const form=new URLSearchParams(options.body)
@@ -102,7 +102,15 @@ test('one-shot PKCE login validates state, exact project/client/subject, then re
   subject='1004';scopeOverride='openid';tx=await start()
   assert.equal((await result(await callback(tx))).status,400)
   assert.equal(calls.length,9)
-  assert.deepEqual(logs,['state_mismatch','verified_and_revoked','transaction_missing_or_expired','subject_mismatch','scope_missing'])
+  assert.equal(membershipCalls,1)
+  scopeOverride=null;membershipAllowed=false;tx=await start()
+  assert.equal((await result(await callback(tx))).status,400)
+  assert.equal(calls.length,12)
+  membershipThrows=true;tx=await start()
+  assert.equal((await result(await callback(tx))).status,400)
+  assert.equal(calls.length,15)
+  assert.equal(membershipCalls,3)
+  assert.deepEqual(logs,['state_mismatch','membership_verified_and_cross_tenant_denied','identity_membership_verified_and_revoked','transaction_missing_or_expired','subject_mismatch','scope_missing','membership_rejected','membership_check_unavailable'])
   assert.ok(!JSON.stringify(logs).includes('synthetic'))
   assert.equal((await request('/api/administration-support/config')).status,404)
  }finally{server.closeAllConnections();await new Promise(r=>server.close(r))}
@@ -130,4 +138,17 @@ test('DB probe is development-only, checks both independent roles and closes poo
  await checkDatabaseConnections(cfg,deps)
  assert.deepEqual(logs.slice(1),['identity_role_verified','support_role_verified','connections_and_permissions_verified'])
  assert.deepEqual(events,[...roles,'closed','closed'])
+})
+
+const {createMembershipCheck}=require('./support-membership-probe.cjs')
+test('membership probe checks exactly the expected identity and denies unrelated test membership',async()=>{
+ const host='ep-broad-glade-blln9o1k.c-17.us-east-1.aws.neon.tech',cfg={...env,PORTAL_SUPPORT_MEMBERSHIP_PROBE:'yes',PORTAL_DB_ENV:'development',PORTAL_EXPECTED_DB_HOST:host},queries=[],closed=[]
+ let otherResult=null
+ const deps={load:()=>({Pool:class{on(){}async end(){closed.push(true)}},connectionOptions:()=>({user:'communityportal_dev_identity_reader',host,database:'communityportal_dev',ssl:{rejectUnauthorized:true}}),createMembershipRepository:()=>async q=>{queries.push(q);return q.tenantId==='communityportal-dev-test'&&q.subject==='1004'?{tenantId:q.tenantId,active:true,tenantActive:true,role:'full_admin',actorId:'00000000-0000-4000-8000-000000000001'}:q.tenantId==='communityportal-dev-denied'?otherResult:null}})}
+ assert.equal(createMembershipCheck({...cfg,PORTAL_SUPPORT_MEMBERSHIP_PROBE:'no'},deps),null)
+ assert.throws(()=>createMembershipCheck({...cfg,PORTAL_SUPPORT_GENERATION_ENABLED:'yes'},deps))
+ const check=createMembershipCheck(cfg,deps),identity={issuer,subject:'1004',expiresAt:Date.now()+120000}
+ assert.equal(await check({...identity,subject:'wrong'}),false);assert.equal(queries.length,0)
+ assert.equal(await check(identity),true);assert.equal(queries.length,3);assert.equal(closed.length,1)
+ otherResult={tenantId:'communityportal-dev-denied'};assert.equal(await check(identity),false);assert.equal(closed.length,2)
 })
