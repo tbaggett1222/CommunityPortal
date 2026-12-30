@@ -44,10 +44,13 @@ function page(res,status,title,body,loginIssuer=null){
  res.end('<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>'+title+'</title><style>body{margin:0;background:#f5f2eb;color:#173528;font:16px system-ui}main{max-width:580px;margin:12vh auto;padding:32px;background:#fff;border:1px solid #d5d9d5;border-radius:14px}h1{font:700 30px Georgia,serif}button,a{color:#fff;background:#173528;padding:12px 18px;border:0;border-radius:8px;display:inline-block;text-decoration:none;font:inherit;cursor:pointer}p{line-height:1.5}</style><main><h1>'+title+'</h1>'+body+'</main></html>')
 }
 function redirect(res,target){headers(res);res.writeHead(303,{Location:target});res.end()}
-function createProbe(cfg,{fetchImpl=fetch,now=Date.now}={}){
+function createProbe(cfg,{fetchImpl=fetch,now=Date.now,logger=code=>console.info("CommunityPortal auth probe: "+code)}={}){
+ // Only fixed stage labels; no request data, IDs, provider messages or tokens.
+ const log=code=>{try{logger(code)}catch{}}
  const tx=new Map(),results=new Map()
- const verify=createIntrospectionVerifier({endpoint:cfg.issuer+'/oauth/v2/introspect',issuer:cfg.issuer,audience:cfg.project,clientId:cfg.api,clientSecret:cfg.secret,expectedTokenClientId:cfg.client,requiredScope:cfg.scope,fetchImpl,now})
+ const verify=createIntrospectionVerifier({endpoint:cfg.issuer+'/oauth/v2/introspect',issuer:cfg.issuer,audience:cfg.project,clientId:cfg.api,clientSecret:cfg.secret,expectedTokenClientId:cfg.client,requiredScope:cfg.scope,fetchImpl,now,onReject:log})
  function prune(m){for(const [k,v] of m)if(v.exp<=now())m.delete(k)}
+ function fail(res,reason){log(reason);return finish(res,false)}
  function finish(res,ok){
   prune(results)
   if(results.size>=MAX_TRANSACTIONS){page(res,503,'Try again','<p>Too many tests in progress.</p>');return}
@@ -76,26 +79,36 @@ function createProbe(cfg,{fetchImpl=fetch,now=Date.now}={}){
   if(req.method==='GET'&&url.pathname==='/auth/callback'){
    const key=readCookie(req,txCookie),entry=key&&tx.get(key)
    // Never exchange a code without a matching single-use transaction.
-   if(!entry||entry.exp<=now()||url.searchParams.getAll('state').length!==1||!equal(entry.state,url.searchParams.get('state')))return finish(res,false)
+   if(!entry||entry.exp<=now())return fail(res,'transaction_missing_or_expired')
+   if(url.searchParams.getAll('state').length!==1||!equal(entry.state,url.searchParams.get('state')))return fail(res,'state_mismatch')
    tx.delete(key)
    const code=url.searchParams.get('code')
-   if(url.searchParams.has('error')||url.searchParams.getAll('code').length!==1||!code||code.length>8192)return finish(res,false)
+   if(url.searchParams.has('error'))return fail(res,'provider_denied')
+   if(url.searchParams.getAll('code').length!==1||!code||code.length>8192)return fail(res,'code_invalid')
+   let stage='token_exchange'
    try{
     const response=await fetchImpl(cfg.issuer+'/oauth/v2/token',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded',Accept:'application/json'},body:new URLSearchParams({grant_type:'authorization_code',client_id:cfg.client,redirect_uri:cfg.origin+'/auth/callback',code,code_verifier:entry.verifier}).toString(),redirect:'error',signal:AbortSignal.timeout(8000)})
+    if(!response.ok)return fail(res,'token_http_failure')
     const token=await readJSON(response)
-    if(typeof token.access_token!=='string'||!tokenPattern.test(token.access_token)||typeof token.token_type!=='string'||token.token_type.toLowerCase()!=='bearer')return finish(res,false)
+    if(typeof token.access_token!=='string'||!tokenPattern.test(token.access_token)||typeof token.token_type!=='string'||token.token_type.toLowerCase()!=='bearer')return fail(res,'token_response_invalid')
     // Never trust or persist the ID token. The verified access token alone is used for this diagnostic.
+    stage='introspection'
     const identity=await verify(token.access_token)
     const ok=identity?.subject===cfg.subject
+    if(identity&&!ok)log('subject_mismatch')
+    stage='revocation'
     // Revoke the one-shot token; never expose it to the browser or log it.
     const revoked=await fetchImpl(cfg.issuer+'/oauth/v2/revoke',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({client_id:cfg.client,token:token.access_token,token_type_hint:'access_token'}).toString(),redirect:'error',signal:AbortSignal.timeout(8000)})
-    return finish(res,ok&&revoked.ok)
-   }catch{return finish(res,false)}
+    if(!revoked.ok)return fail(res,'revocation_http_failure')
+    if(ok)log('verified_and_revoked')
+    return finish(res,ok)
+   }catch{return fail(res,stage+'_network_or_response_failure')}
   }
   if(req.method==='GET'&&req.url==='/auth/result'){
    const key=readCookie(req,resultCookie),value=key&&results.get(key)
    if(key)results.delete(key)
    res.setHeader('Set-Cookie',cookie(resultCookie,'',0))
+   if(!value||value.exp<=now())log('result_missing_or_expired')
    const ok=value&&value.exp>now()&&value.ok
    return page(res,ok?200:400,ok?'Login verification passed':'Login verification not completed',ok?'<p>The registered development test identity and project-scoped access token were verified and revocation was accepted. No portal session was issued.</p><a href="/">Return</a>':'<p>The test was declined or could not be verified. No portal session was issued.</p><a href="/">Try again</a>')
   }
