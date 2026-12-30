@@ -34,8 +34,13 @@ function headers(res){
  res.setHeader('X-Frame-Options','DENY')
  res.setHeader('Content-Security-Policy',"default-src 'none'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'; style-src 'unsafe-inline'")
 }
-function page(res,status,title,body){
- headers(res);res.writeHead(status)
+function page(res,status,title,body,loginIssuer=null){
+ headers(res)
+ if(loginIssuer){
+  res.setHeader('Referrer-Policy','same-origin')
+  res.setHeader('Content-Security-Policy',"default-src 'none'; form-action 'self' "+loginIssuer+"; base-uri 'none'; frame-ancestors 'none'; style-src 'unsafe-inline'")
+ }
+ res.writeHead(status)
  res.end('<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>'+title+'</title><style>body{margin:0;background:#f5f2eb;color:#173528;font:16px system-ui}main{max-width:580px;margin:12vh auto;padding:32px;background:#fff;border:1px solid #d5d9d5;border-radius:14px}h1{font:700 30px Georgia,serif}button,a{color:#fff;background:#173528;padding:12px 18px;border:0;border-radius:8px;display:inline-block;text-decoration:none;font:inherit;cursor:pointer}p{line-height:1.5}</style><main><h1>'+title+'</h1>'+body+'</main></html>')
 }
 function redirect(res,target){headers(res);res.writeHead(303,{Location:target});res.end()}
@@ -55,8 +60,8 @@ function createProbe(cfg,{fetchImpl=fetch,now=Date.now}={}){
   if(req.headers.host!==new URL(cfg.origin).host){page(res,403,'Invalid host','<p>Use the registered development URL.</p>');return}
   const url=new URL(req.url,cfg.origin)
   if(url.origin!==cfg.origin){page(res,400,'Invalid request','');return}
-  if(req.method==='GET'&&req.url==='/'){
-   return page(res,200,'CommunityPortal Development','<p>Verify secure sign-in with the test account. No HOA records or live AI services are available.</p><form method="post" action="/auth/login"><button>Test ZITADEL sign-in</button></form>')
+  if(req.method==='GET'&&url.pathname==='/'){
+   return page(res,200,'CommunityPortal Development','<p>Verify secure sign-in with the test account. No HOA records or live AI services are available.</p><form method="post" action="/auth/login"><button>Test ZITADEL sign-in</button></form>',cfg.issuer)
   }
   if(req.method==='POST'&&req.url==='/auth/login'){
    if(req.headers.origin!==cfg.origin){page(res,403,'Invalid origin','');return}
