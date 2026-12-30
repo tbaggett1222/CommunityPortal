@@ -152,3 +152,94 @@ test('membership probe checks exactly the expected identity and denies unrelated
  assert.equal(await check(identity),true);assert.equal(queries.length,3);assert.equal(closed.length,1)
  otherResult={tenantId:'communityportal-dev-denied'};assert.equal(await check(identity),false);assert.equal(closed.length,2)
 })
+
+test('opt-in synthetic sessions require live membership and token checks, expire and sign out',async()=>{
+ let time=Date.now(),active=true,allowed=true,subject='1004',challenge,tokenCount=0,issuedToken,revoked=[],logs=[],checks=0
+ const sessionEnv={...env,PORTAL_SUPPORT_SESSION_TEST:'yes',PORTAL_SUPPORT_MEMBERSHIP_PROBE:'yes'}
+ assert.equal(config(env).sessionTest,false)
+ assert.equal(config({...sessionEnv,PORTAL_SUPPORT_MEMBERSHIP_PROBE:'no'}).sessionTest,false)
+ const cfg=config(sessionEnv)
+ assert.equal(cfg.sessionTest,true)
+ const json=v=>new Response(JSON.stringify(v),{headers:{'Content-Type':'application/json'}})
+ const server=createBootstrapHost(createProbe(cfg,{now:()=>time,logger:v=>logs.push(v),
+  membershipCheck:async identity=>{checks++;assert.equal(identity.subject,'1004');return allowed},
+  fetchImpl:async(url,opts)=>{
+   const form=new URLSearchParams(opts.body)
+   if(url.endsWith('/token')){
+    assert.equal(createHash('sha256').update(form.get('code_verifier')).digest('base64url'),challenge)
+    issuedToken='synthetic-session-token-'+(++tokenCount)
+    return json({access_token:issuedToken,token_type:'Bearer'})
+   }
+   if(url.endsWith('/introspect'))return json({active,iss:issuer,sub:subject,client_id:cfg.client,aud:[cfg.project],exp:Math.floor(time/1000)+600,scope:'openid '+cfg.scope})
+   if(url.endsWith('/revoke')){revoked.push(form.get('token'));return new Response(null,{status:200})}
+   throw Error('unexpected upstream')
+  }}))
+ await new Promise(r=>server.listen(0,'127.0.0.1',r))
+ const base='http://127.0.0.1:'+server.address().port
+ const request=(path,method='GET',cookies='',originHeader=origin)=>new Promise((resolve,reject)=>{
+  const req=require('node:http').request(base+path,{method,headers:{Host:'dev.example.test',Origin:originHeader,Cookie:cookies}},r=>{
+   const chunks=[];r.on('data',c=>chunks.push(c));r.on('end',()=>resolve({status:r.statusCode,headers:r.headers,body:Buffer.concat(chunks).toString()}))
+  });req.on('error',reject);req.end()
+ })
+ const start=async()=>{
+  const r=await request('/auth/session/login','POST')
+  assert.equal(r.status,303)
+  const u=new URL(r.headers.location);challenge=u.searchParams.get('code_challenge')
+  return {state:u.searchParams.get('state'),cookie:r.headers['set-cookie'][0].split(';')[0]}
+ }
+ const callback=tx=>request('/auth/callback?code=synthetic&state='+tx.state,'GET',tx.cookie)
+ const login=async()=>{
+  const tx=await start(),r=await callback(tx)
+  assert.equal(r.status,303);assert.equal(r.headers.location,'/session')
+  const set=r.headers['set-cookie'].find(x=>x.startsWith('__Host-portal-dev-session='))
+  assert.match(set,/Path=\/; Secure; HttpOnly; SameSite=Lax; Max-Age=300/)
+  assert.ok(!JSON.stringify(r).includes(issuedToken))
+  return set.split(';')[0]
+ }
+ try{
+  assert.match((await request('/')).body,/Test secure session/)
+  assert.equal((await request('/session')).status,401)
+  assert.equal((await request('/auth/session/login','POST','','https://evil.example.test')).status,403)
+  let cookie=await login()
+  assert.equal(revoked.length,0)
+  const check=await request('/session','GET',cookie)
+  assert.equal(check.status,200);assert.match(check.body,/Development session active/)
+  assert.ok(!JSON.stringify(check).includes(issuedToken))
+  assert.equal(checks,2)
+  assert.equal((await request('/session/logout','POST',cookie,'https://evil.example.test')).status,403)
+  const logout=await request('/session/logout','POST',cookie)
+  assert.equal(logout.status,200);assert.match(logout.body,/revocation was accepted/)
+  assert.equal(revoked.length,1)
+  assert.equal((await request('/session','GET',cookie)).status,401)
+  cookie=await login();allowed=false
+  assert.equal((await request('/session','GET',cookie)).status,401)
+  allowed=true
+  assert.equal((await request('/session','GET',cookie)).status,401)
+  cookie=await login();active=false
+  assert.equal((await request('/session','GET',cookie)).status,401)
+  active=true;cookie=await login();time+=301000
+  assert.equal((await request('/session','GET',cookie)).status,401)
+  const bad=await start();subject='1005'
+  const rejected=await callback(bad)
+  assert.equal(rejected.headers.location,'/auth/result')
+  assert.ok(!rejected.headers['set-cookie'].some(x=>x.startsWith('__Host-portal-dev-session=')))
+  assert.equal((await callback(bad)).headers.location,'/auth/result')
+  assert.equal((await request('/api/administration-support/config')).status,404)
+  assert.equal((await request('/api/db/shared/changes')).status,404)
+  assert.ok(!JSON.stringify(logs).includes('synthetic-session-token'))
+ }finally{server.closeAllConnections();await new Promise(r=>server.close(r))}
+})
+
+test('session feature fails closed without membership verification',async()=>{
+ const cfg=config({...env,PORTAL_SUPPORT_SESSION_TEST:'yes',PORTAL_SUPPORT_MEMBERSHIP_PROBE:'yes'})
+ const server=createBootstrapHost(createProbe(cfg,{logger:()=>{},fetchImpl:async()=>{throw Error('no upstream expected')}}))
+ await new Promise(r=>server.listen(0,'127.0.0.1',r))
+ try{
+  const base='http://127.0.0.1:'+server.address().port
+  const response=await new Promise((resolve,reject)=>{
+   const req=require('node:http').request(base+'/session',{headers:{Host:'dev.example.test'}},resolve)
+   req.on('error',reject);req.end()
+  })
+  assert.equal(response.statusCode,404);response.resume()
+ }finally{server.closeAllConnections();await new Promise(r=>server.close(r))}
+})
