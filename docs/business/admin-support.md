@@ -2,11 +2,11 @@
 
 ## What is included in this change
 
-Six built-in support guides and a tested, responsive UI template are included: database & backup, documents & OCR, CC&R analysis, provider configuration, community administration and security & escalation. The guides are static, selectable, read-only and make no network or provider requests. The template labels local guidance as non-AI and does not accept free-text questions, credentials or logs.
+The locally prepared and tested frontend candidate includes the full-administrator AI Support tab. The source and browser bundles are not modified in this PR. The local preparation utility produces the candidate without any network or Git operations. Administration Support is off by default and can be enabled in the local Modules & AI configuration. Seven selectable, static guides cover database & backup, documents & OCR, CC&R analysis, provider configuration, community administration, security and platform architecture. The guide makes no network calls, accepts no credentials or free text, and labels the built-in guidance as non-AI.
 
-**Frontend integration is not included in this PR.** The existing checked-in frontend source and browser bundle contain potentially sensitive resident/lot records; do not re-upload those files or activate new frontend wiring until the platform owner has reviewed and sanitized the embedded data. The template is intentionally not mounted. The sync script only updates existing explicit support-component markers and fails if they are absent. No live UI change is claimed.
+Grok is the recommended default when configuring the Administration support task, with existing provider/model and hybrid payer options. Catalog choices are candidates, not confirmation of API access. The local switch is not a trusted security boundary or activation for other HOA users. Backend execution is not deployed.
 
-After sanitization, wire a full-admin-only AI Support tab to this template, add the default-off support module to Modules & AI, and add the Administration support task with Grok as recommended starting provider. Reuse the existing provider/model catalog and hybrid payer selection. Catalog choices remain draft candidates until approved and tested server-side. Browser visibility and local preferences are not security boundaries.
+The local preparation utility removes embedded legacy comment identifiers and fixed historical lot-map values; no existing private saved data is deleted. See release-readiness-review.md for migration/verification cautions.
 
 ## Server foundation (not deployed)
 

@@ -3,7 +3,7 @@
     "title": "Database & backup",
     "description": "Connection setup, failed initialization and backups",
     "steps": [
-      "Open Administration → Database & Backup to review the local configuration and available backup options.",
+      "Open Administration \u2192 Database & Backup to review the local configuration and available backup options.",
       "A PostgreSQL connection string belongs only in the secure backend secret store. The browser uses an HTTPS backend API URL, not the database connection string.",
       "If a development initialization fails, open the GitHub Actions job and use the sanitized preflight error. Verify that the intended development branch and database are selected before retrying.",
       "Export a protected backup before a migration. Verify restore in an isolated environment; a backup export alone does not prove recoverability."
@@ -13,7 +13,7 @@
     "title": "Documents & OCR",
     "description": "Upload guidance and incomplete text extraction",
     "steps": [
-      "Open Administration → Document tools. Confirm the correct governing document version and label.",
+      "Open Administration \u2192 Document tools. Confirm the correct governing document version and label.",
       "Private document storage and the OCR worker must be securely connected before automated processing of uploaded HOA files can be used.",
       "The worker extracts PDF text and uses OCR for pages with little text. Missing text, failed integrity checks and incomplete extraction block automated review.",
       "Check the original page against extracted text, especially tables, signatures, handwritten notes and ambiguous wording. Never upload confidential HOA documents to public GitHub."
@@ -57,6 +57,17 @@
       "If credentials were exposed, rotate the affected credential and update the trusted secret store before using it.",
       "HOA administrators manage only their authorized community. Platform-wide hosting, GitHub changes, database migrations and cross-HOA operations require separately authorized platform operator access.",
       "This support assistant is advisory only. It cannot deploy, edit files, access logs, run migrations or change permissions."
+    ]
+  },
+  "architecture": {
+    "title": "Platform architecture",
+    "description": "How the frontend, database, document worker and AI services fit together",
+    "steps": [
+      "CommunityPortal currently has a React-based browser portal and a checked-in browser bundle. Local JSON and browser state are not secure tenant identity or data storage.",
+      "The isolated staging backend exposes only health and readiness diagnostics. A real authenticated tenant API, document upload service and worker queue must be connected before production usage.",
+      "PostgreSQL is the provider-neutral structured data store; private object storage holds PDF versions. The document worker validates source integrity and scan status before page extraction and OCR.",
+      "The hybrid AI service uses approved provider/model routes, platform or HOA billing, per-call budget reservation and source-cited drafts. Large corpora are batched and selected-evidence results remain draft-only until additional review gates are implemented.",
+      "The support service receives only approved, server-owned documentation topics. Platform operations require distinct operator authorization. Do not infer live health or permissions from this knowledge base."
     ]
   }
 }
