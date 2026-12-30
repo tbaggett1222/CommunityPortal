@@ -80,6 +80,11 @@ test('one-shot PKCE login validates state, exact project/client/subject, then re
   return request('/auth/result',{headers:{Cookie:c}})
  }
  try{
+  const tracked=await request('/?utm_source=chatgpt.com')
+  assert.equal(tracked.status,200)
+  assert.match(await tracked.text(),/Test ZITADEL sign-in/)
+  assert.match(tracked.headers.get('content-security-policy'),/form-action 'self' https:\/\/id.example.test/)
+  assert.equal(tracked.headers.get('referrer-policy'),'same-origin')
   assert.equal((await request('/auth/login',{method:'POST',headers:{Origin:'https://bad.example.test'}})).status,403)
   let tx=await start()
   assert.equal((await result(await callback(tx,'invalid'))).status,400)
