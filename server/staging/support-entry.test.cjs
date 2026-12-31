@@ -154,7 +154,7 @@ test('membership probe checks exactly the expected identity and denies unrelated
 })
 
 test('opt-in synthetic sessions require live membership and token checks, expire and sign out',async()=>{
- let time=Date.now(),active=true,allowed=true,subject='1004',challenge,tokenCount=0,issuedToken,revoked=[],logs=[],checks=0,operationsCalls=0,summary={totalLots:3,contactedLots:1,notContactedLots:2,registry:{approvedRegistrations:2,pendingRegistrations:1,revokedRegistrations:1,primaryAssignedLots:2,secondaryAssignments:1}},operationsFail=false
+ let time=Date.now(),active=true,allowed=true,subject='1004',challenge,tokenCount=0,issuedToken,revoked=[],logs=[],checks=0,operationsCalls=0,summary={totalLots:3,contactedLots:1,notContactedLots:2,registry:{approvedRegistrations:2,pendingRegistrations:1,revokedRegistrations:1,primaryAssignedLots:2,secondaryAssignments:1}},operationsFail=false,registryWrites=0,registryReads=0
  const sessionEnv={...env,PORTAL_SUPPORT_SESSION_TEST:'yes',PORTAL_SUPPORT_MEMBERSHIP_PROBE:'yes'}
  assert.equal(config(env).sessionTest,false)
  assert.equal(config({...sessionEnv,PORTAL_SUPPORT_MEMBERSHIP_PROBE:'no'}).sessionTest,false)
@@ -163,6 +163,7 @@ test('opt-in synthetic sessions require live membership and token checks, expire
  const json=v=>new Response(JSON.stringify(v),{headers:{'Content-Type':'application/json'}})
  const server=createBootstrapHost(createProbe(cfg,{now:()=>time,logger:v=>logs.push(v),
   membershipCheck:async identity=>{checks++;assert.equal(identity.subject,'1004');return allowed},
+  registryCheck:async(identity,command)=>{assert.equal(identity.subject,'1004');if(command){registryWrites++;assert.deepEqual(command,{action:'approve',actor:'00000000-0000-4000-8000-000000000013',lot:null,access:null});return {updated:true}}registryReads++;return {residents:[{actor:'00000000-0000-4000-8000-000000000013',status:'pending'}],lots:['synthetic-01'],assignments:[],audit:[]}},
   operationsCheck:async identity=>{operationsCalls++;assert.equal(identity.subject,'1004');if(operationsFail)throw Error('sensitive internal error');return summary},
   fetchImpl:async(url,opts)=>{
    const form=new URLSearchParams(opts.body)
@@ -177,10 +178,10 @@ test('opt-in synthetic sessions require live membership and token checks, expire
   }}))
  await new Promise(r=>server.listen(0,'127.0.0.1',r))
  const base='http://127.0.0.1:'+server.address().port
- const request=(path,method='GET',cookies='',originHeader=origin)=>new Promise((resolve,reject)=>{
-  const req=require('node:http').request(base+path,{method,headers:{Host:'dev.example.test',Origin:originHeader,Cookie:cookies}},r=>{
+ const request=(path,method='GET',cookies='',originHeader=origin,body='')=>new Promise((resolve,reject)=>{
+  const req=require('node:http').request(base+path,{method,headers:{Host:'dev.example.test',Origin:originHeader,Cookie:cookies,...(body?{'Content-Type':'application/x-www-form-urlencoded','Content-Length':Buffer.byteLength(body)}:{})}},r=>{
    const chunks=[];r.on('data',c=>chunks.push(c));r.on('end',()=>resolve({status:r.statusCode,headers:r.headers,body:Buffer.concat(chunks).toString()}))
-  });req.on('error',reject);req.end()
+  });req.on('error',reject);req.end(body)
  })
  const start=async()=>{
   const r=await request('/auth/session/login','POST')
@@ -208,7 +209,7 @@ test('opt-in synthetic sessions require live membership and token checks, expire
   assert.equal(check.status,200);assert.match(check.body,/Development session active/)
   assert.ok(!JSON.stringify(check).includes(issuedToken))
   assert.equal(checks,2)
-  assert.match(check.body,/Open development dashboard/)
+  assert.match(check.body,/Open development dashboard/);assert.match(check.body,/Manage test residents and lots/)
   const operations=await request('/session/operations','GET',cookie);assert.equal(operations.status,200);assert.match(operations.body,/Total active lots: 3/);assert.equal(operationsCalls,1)
   assert.equal((await request('/session/operations?tenant=communityportal-dev-denied','GET',cookie)).status,404);assert.equal(operationsCalls,1)
   const dashboard=await request('/dashboard','GET',cookie)
@@ -231,11 +232,22 @@ test('opt-in synthetic sessions require live membership and token checks, expire
   const failed=await request('/dashboard','GET',cookie);assert.equal(failed.status,503);assert.doesNotMatch(failed.body,/sensitive internal error|Community dashboard/)
   assert.equal(operationsCalls,6);operationsFail=false;summary={totalLots:3,contactedLots:1,notContactedLots:2}
 
+  assert.equal((await request('/admin/registry')).status,401);assert.equal(registryReads,0)
+  const registry=await request('/admin/registry','GET',cookie);assert.equal(registry.status,200);assert.match(registry.body,/Resident and lot administration/);assert.equal(registryReads,1)
+  const csrf=registry.body.match(/name="csrf" value="([A-Za-z0-9_-]{43})"/)[1]
+  const body=new URLSearchParams({csrf,action:'approve',actor:'00000000-0000-4000-8000-000000000013'}).toString()
+  assert.equal((await request('/admin/registry','POST',cookie,'https://evil.example.test',body)).status,403)
+  assert.equal((await request('/admin/registry','POST',cookie,origin,body+'&tenant=communityportal-dev-denied')).status,403)
+  assert.equal((await request('/admin/registry','POST',cookie,origin,body.replace(csrf,'x'.repeat(43)))).status,403)
+  assert.equal(registryWrites,0)
+  const saved=await request('/admin/registry','POST',cookie,origin,body);assert.equal(saved.status,303);assert.equal(saved.headers.location,'/admin/registry');assert.equal(registryWrites,1)
+  assert.equal((await request('/admin/registry','POST',cookie,origin,body)).status,403);assert.equal(registryWrites,1)
   assert.equal((await request('/session/logout','POST',cookie,'https://evil.example.test')).status,403)
   const logout=await request('/session/logout','POST',cookie)
   assert.equal(logout.status,200);assert.match(logout.body,/revocation was accepted/)
   assert.equal(revoked.length,1)
   assert.equal((await request('/session','GET',cookie)).status,401)
+  assert.equal((await request('/admin/registry','GET',cookie)).status,401)
   assert.equal((await request('/session/operations','GET',cookie)).status,401);assert.equal((await request('/dashboard','GET',cookie)).status,401);assert.equal(operationsCalls,6)
   cookie=await login();allowed=false
   assert.equal((await request('/dashboard','GET',cookie)).status,401);assert.equal(operationsCalls,6)
