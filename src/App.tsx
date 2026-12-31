@@ -6454,6 +6454,85 @@ function AdminBrandingPage({ brandingSettings, onSaveBranding, onResetBranding }
 }
 
 /* MANAGEMENT_HOME_START */
+const PORTAL_LAYOUT_OPTIONS = [
+  {id:"executive",label:"Executive Dashboard"},
+  {id:"horizontal",label:"Horizontal Navigation"},
+  {id:"workspace",label:"Integrated Workspace"}
+];
+const PORTAL_LAYOUT_KEY="cp_layout_settings_v1";
+function validPortalLayout(value){return PORTAL_LAYOUT_OPTIONS.some(option=>option.id===value);}
+function normalizePortalLayouts(value){
+  return {admin:validPortalLayout(value?.admin)?value.admin:"workspace",resident:validPortalLayout(value?.resident)?value.resident:"horizontal",allowPersonal:typeof value?.allowPersonal==="boolean"?value.allowPersonal:true};
+}
+function resolvePortalLayout(settings,isAdmin,personal){
+  const normalized=normalizePortalLayouts(settings);
+  return normalized.allowPersonal&&validPortalLayout(personal)?personal:normalized[isAdmin?"admin":"resident"];
+}
+function portalLayoutPreferenceKey(user){
+  return user?.userId?"cp_personal_layout_v1:"+encodeURIComponent(String(user.userId))+":"+(user.isAdmin?"admin":"resident"):null;
+}
+function readPortalLayoutSetting(key){
+  try{return key?JSON.parse(localStorage.getItem(key)):null;}catch{return null;}
+}
+function writePortalLayoutSetting(key,value){
+  if(!key)return false;
+  try{if(value===null)localStorage.removeItem(key);else localStorage.setItem(key,JSON.stringify(value));return true;}catch{return false;}
+}
+function LayoutPreference({settings,user,onChange,personal,error}){
+  const h=React.createElement;
+  if(!settings.allowPersonal||!portalLayoutPreferenceKey(user))return null;
+  return h("div",{style:{display:"flex",alignItems:"center",flexWrap:"wrap",gap:6}},
+    h("label",{htmlFor:"personal-layout",style:{color:C.muted,fontSize:12}},"View"),
+    h("select",{id:"personal-layout",value:validPortalLayout(personal)?personal:"",onChange:e=>onChange(e.target.value),style:{...S.select,width:"auto",maxWidth:"100%",minHeight:44,fontSize:13}},
+      h("option",{value:""},"Community default"),...PORTAL_LAYOUT_OPTIONS.map(o=>h("option",{key:o.id,value:o.id},o.label))),
+    error&&h("span",{role:"alert",style:{color:C.danger,fontSize:12}},error));
+}
+function LayoutAdminSettings({settings,onSave}){
+  const h=React.createElement;
+  const [draft,setDraft]=React.useState(()=>normalizePortalLayouts(settings));
+  const [message,setMessage]=React.useState("");
+  const [failed,setFailed]=React.useState(false);
+  React.useEffect(()=>setDraft(normalizePortalLayouts(settings)),[settings]);
+  const field=(key,label)=>h("div",{key,style:{minWidth:0}},h("label",{htmlFor:"layout-default-"+key,style:S.label},label),h("select",{id:"layout-default-"+key,style:{...S.select,minHeight:44},value:draft[key],onChange:e=>{setDraft(prev=>({...prev,[key]:e.target.value}));setMessage("");}},...PORTAL_LAYOUT_OPTIONS.map(o=>h("option",{key:o.id,value:o.id},o.label))));
+  return h("form",{style:S.card,onSubmit:e=>{e.preventDefault();const result=onSave(draft);setFailed(!!result.error);setMessage(result.error||result.message);}},
+    h("h2",{style:S.cardTitle},"Layout & Appearance"),
+    h("p",{style:{color:C.muted,fontSize:13,lineHeight:1.5}},"Choose the default view for each role. This development preview stores preferences in this browser only; shared HOA and cross-device settings are not connected."),
+    h("div",{style:{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(min(100%,240px),1fr))",gap:12}},field("admin","Administrator default"),field("resident","Resident default")),
+    h("label",{style:{display:"flex",alignItems:"center",gap:8,margin:"14px 0",minHeight:44}},h("input",{type:"checkbox",checked:draft.allowPersonal,onChange:e=>{setDraft(prev=>({...prev,allowPersonal:e.target.checked}));setMessage("");}}),"Allow individual users to choose their view"),
+    h("button",{type:"submit",style:{...S.btn("primary"),minHeight:44}},"Save layout settings"),
+    message&&h("p",{role:failed?"alert":"status",style:{color:failed?C.danger:C.forest,fontSize:13}},message));
+}
+function portalNavigationGroups(items,layout){
+  if(layout!=="workspace")return [{label:"",items}];
+  const groups=[{label:"Community",ids:["hub","home","dashboard","profile","comments"]},{label:"Governance",ids:["documents","comparison","proposed","risks","str"]},{label:"Management",ids:["admin-votes"]}];
+  const result=groups.map(g=>({label:g.label,items:g.ids.flatMap(id=>items.filter(item=>item.id===id))})).filter(g=>g.items.length);
+  const remaining=items.filter(item=>!groups.some(g=>g.ids.includes(item.id)));
+  if(remaining.length)result.push({label:"More",items:remaining});
+  return result;
+}
+function PortalLayoutNav({layout,horizontal,sidebarStyle,brandingSettings,user,navItems,page,activeAdminSection,navigateToPage,onLogout}){
+  const h=React.createElement;
+  const groups=portalNavigationGroups(navItems,layout);
+  const navButton=item=>{
+    const active=page===item.id||(item.id==="admin-votes"&&activeAdminSection);
+    return h("button",{key:item.id,type:"button","aria-current":active?"page":undefined,onClick:()=>navigateToPage(item.id),style:{...S.navItem(active),border:"none",borderLeft:horizontal?"none":S.navItem(active).borderLeft,borderRadius:horizontal?6:0,textAlign:"left",width:horizontal?"auto":"100%",minHeight:44,whiteSpace:"normal",flexShrink:0,maxWidth:"100%",overflowWrap:"anywhere",padding:horizontal?"8px 12px":"10px 16px"}},item.icon,item.label);
+  };
+  const brand=h("div",{style:{...S.sidebarTop,borderBottom:horizontal?"none":S.sidebarTop.borderBottom,padding:horizontal?"14px 20px 8px":S.sidebarTop.padding,display:"flex",alignItems:"center",gap:10,minWidth:0}},
+    brandingSettings.logoUrl&&h("img",{src:brandingSettings.logoUrl,alt:"Community logo",style:{width:42,height:42,objectFit:"contain",background:C.white,padding:4,borderRadius:6}}),
+    h("div",{style:{minWidth:0,overflowWrap:"anywhere"}},h("div",{style:S.sidebarLogo},brandingSettings.portalTitle),h("div",{style:S.sidebarSub},brandingSettings.portalSubtitle),brandingSettings.platformName!=="CommunityPortal"&&h("div",{style:{fontSize:11,color:C.stone}},brandingSettings.platformName)));
+  const account=h("div",{style:{...S.sidebarUser,borderBottom:horizontal?"none":S.sidebarUser.borderBottom,padding:horizontal?"8px 20px":S.sidebarUser.padding,overflowWrap:"anywhere"}},
+    h("div",{style:{display:"flex",alignItems:"center",gap:6}},h(Icon.user),user.name),
+    h("div",{style:{marginTop:4}},getUserLotDisplay(user),user.isAdmin?" · Admin":" · "+accessRoleLabel(user.accessRole)));
+  const signOut=h("button",{type:"button",onClick:onLogout,style:{...S.navItem(false),minHeight:44,border:"none",padding:"7px 10px",color:C.white}},h(Icon.logout),"Sign out");
+  const nav=h("nav",{key:"navigation","aria-label":"Community navigation",style:{...S.sidebarNav,display:horizontal?"flex":"block",flexWrap:"wrap",gap:4,padding:horizontal?"6px 16px 12px":S.sidebarNav.padding,overflowY:horizontal?"visible":"auto",minWidth:0}},
+    ...groups.map(g=>h("div",{key:g.label||"all",style:horizontal?{display:"flex",flexWrap:"wrap",gap:4,minWidth:0}:{}},
+      g.label&&!horizontal&&h("div",{style:{fontSize:10,textTransform:"uppercase",letterSpacing:1,color:C.stone,padding:"12px 16px 4px"}},g.label),...g.items.map(navButton))));
+  const footer=brandingSettings.footerText&&h("div",{key:"footer-text",style:{fontSize:11,color:C.stone,padding:"0 16px 10px",overflowWrap:"anywhere"}},brandingSettings.footerText);
+  return h("aside",{"data-portal-layout":layout,style:sidebarStyle},horizontal?
+    [h("div",{key:"header",style:{display:"flex",alignItems:"center",flexWrap:"wrap",justifyContent:"space-between",gap:8}},brand,h("div",{style:{display:"flex",alignItems:"center",flexWrap:"wrap",gap:8,paddingRight:12}},account,signOut)),h("div",{key:"nav"},nav),footer]:
+    [h("div",{key:"brand"},brand,account),nav,h("div",{key:"footer",style:S.sidebarBottom},signOut,footer)]);
+}
+
 function managementHomeTiles(navItems, adminSections, isAdmin) {
   const available = new Map([...navItems, ...adminSections].map(item => [item.id,item.label]));
   const links = ids => ids.filter(id => available.has(id)).map(id => ({id,label:available.get(id)}));
@@ -6475,18 +6554,26 @@ function managementHomeTiles(navItems, adminSections, isAdmin) {
     return [{...tile,actions,unavailable:actions.length===0}];
   });
 }
-function ManagementHome({brandingSettings,navItems,adminSections,isAdmin,navigateToPage}) {
+function ManagementHome({brandingSettings,navItems,adminSections,isAdmin,navigateToPage,layout,totalLots,stats,sharedDataErr}) {
   const h=React.createElement;
   const tiles=managementHomeTiles(navItems,adminSections,isAdmin);
+  const executive=layout==="executive", horizontal=layout==="horizontal", workspace=layout==="workspace";
+  const showMetrics=executive&&navItems.some(item=>item.id==="dashboard")&&stats&&Number.isFinite(totalLots);
+  const activeTiles=layout?tiles.filter(tile=>!tile.unavailable):tiles;
+  const plannedTiles=layout?tiles.filter(tile=>tile.unavailable):[];
   return h("section",{"aria-labelledby":"management-home-heading",style:{display:"flex",flexDirection:"column",gap:18,minWidth:0}},
-    h("header",{style:{background:C.white,border:"1px solid "+C.border,borderRadius:12,padding:"22px 24px",display:"flex",flexWrap:"wrap",alignItems:"center",justifyContent:"space-between",gap:14}},
+    h("header",{style:{background:horizontal?C.parchmentDark:C.white,border:"1px solid "+C.border,borderRadius:12,padding:horizontal?"30px 24px":"22px 24px",display:"flex",flexWrap:"wrap",alignItems:"center",justifyContent:"space-between",gap:14}},
       h("div",{style:{minWidth:0,flex:"1 1 240px"}},
         h("div",{style:{fontSize:13,color:C.muted,marginBottom:5}},brandingSettings.platformName),
         h("h1",{id:"management-home-heading",style:{fontFamily:"Georgia,serif",fontSize:28,lineHeight:1.2,color:C.forest,margin:"0 0 8px",overflowWrap:"anywhere"}},brandingSettings.portalTitle),
-        h("p",{style:{fontSize:14,margin:0,color:C.muted}}, "Choose a community workspace.")),
+        h("p",{style:{fontSize:14,margin:0,color:C.muted}}, horizontal?"Welcome to your community.":executive?"Community overview":workspace?"Community workspace":"Choose a community workspace.")),
       h("span",{style:{...S.badge(C.forest,C.parchmentDark),minHeight:24}},isAdmin?"Administrator":"Resident")),
-    h("div",{"aria-label":"Community modules",style:{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(min(100%,300px),1fr))",gap:14,alignItems:"stretch"}},
-      ...tiles.map(tile=>h("article",{key:tile.id,"aria-labelledby":"module-"+tile.id,style:{background:C.white,border:"1px solid "+C.border,borderRadius:12,padding:18,minWidth:0,display:"flex",flexDirection:"column",gap:10}},
+    showMetrics&&h("div",{"aria-label":"Community overview metrics",style:{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(min(100%,145px),1fr))",gap:10}},
+      ...[["Total lots",totalLots],["Registered users",stats.registeredUsers],["Engaged users",stats.engagedUsers],["Votes recorded",stats.totalVotesCast]].map(([label,value])=>h("div",{key:label,style:{...S.card,padding:16,margin:0,borderTop:"3px solid "+C.forest}},h("div",{style:{fontSize:26,fontWeight:700,color:C.forest}},Number.isFinite(value)?value:"—"),h("div",{style:{color:C.muted,fontSize:12}},label))),
+      h("p",{style:{gridColumn:"1 / -1",margin:0,fontSize:12,color:C.muted}},sharedDataErr?"Browser records only; shared sync unavailable.":"Counts from the existing portal records; shared sync status is shown above.")),
+    layout&&h("h2",{style:{fontFamily:"Georgia,serif",fontSize:19,margin:0,color:C.forest}},horizontal?"Community services":workspace?"Your workspaces":"Management & community"),
+    h("div",{"aria-label":"Community modules",style:{display:"grid",gridTemplateColumns:workspace?"repeat(auto-fit,minmax(min(100%,240px),1fr))":"repeat(auto-fit,minmax(min(100%,300px),1fr))",gap:14,alignItems:"stretch"}},
+      ...activeTiles.map(tile=>h("article",{key:tile.id,"aria-labelledby":"module-"+tile.id,style:{background:C.white,border:"1px solid "+C.border,borderRadius:12,padding:18,minWidth:0,display:"flex",flexDirection:"column",gap:10}},
         h("div",{style:{display:"flex",alignItems:"flex-start",gap:12}},
           h("span",{"aria-hidden":true,style:{width:38,height:38,flexShrink:0,display:"grid",placeItems:"center",borderRadius:9,background:C.parchmentDark,color:C.forest}},h(Icon[tile.icon])),
           h("div",{style:{flex:1,minWidth:0}},
@@ -6496,6 +6583,9 @@ function ManagementHome({brandingSettings,navItems,adminSections,isAdmin,navigat
           h("div",{style:{display:"flex",flexDirection:"column",gap:7,marginTop:"auto",paddingTop:7}},
             tile.limited&&h("p",{style:{margin:0,color:C.muted,fontSize:12,lineHeight:1.4}},tile.limited),
             h("div",{style:{display:"flex",flexWrap:"wrap",gap:7}},...tile.actions.map(action=>h("button",{key:action.id,type:"button",style:{...S.btn("outline"),fontSize:12,minHeight:44,padding:"8px 12px",maxWidth:"100%",textAlign:"left",whiteSpace:"normal",overflowWrap:"anywhere"},onClick:()=>navigateToPage(action.id)},action.label))))))),
+    plannedTiles.length>0&&h("section",{"aria-label":"Planned modules",style:{...S.card,padding:16,margin:0}},
+      h("h2",{style:{fontSize:16,margin:"0 0 8px",color:C.forest}},"Planned modules"),
+      h("div",{style:{display:"flex",flexWrap:"wrap",gap:8}},...plannedTiles.map(tile=>h("article",{key:tile.id,"aria-labelledby":"module-"+tile.id,style:{border:"1px solid "+C.border,borderRadius:8,padding:"10px 14px",flex:"1 1 210px"}},h("h3",{id:"module-"+tile.id,style:{margin:0,fontSize:14,color:C.forest}},tile.title),h("p",{style:{margin:"4px 0",fontSize:12,color:C.muted}},tile.description),h("span",{style:S.badge(C.muted,C.parchmentDark)},"Planned — not available"))))),
     isAdmin&&h("aside",{style:{background:C.parchmentDark,border:"1px solid "+C.border,borderRadius:10,padding:"14px 18px",display:"flex",alignItems:"flex-start",gap:12}},
       h("span",{"aria-hidden":true,style:{color:C.forest,paddingTop:3}},h(Icon.database)),
       h("div",{style:{minWidth:0}},h("strong",{style:{color:C.forest,fontSize:14}},"Shared HOA document repository"),
@@ -6526,6 +6616,17 @@ export default function App() {
     };
   });
   const [page, setPage] = useState("hub");
+  const [layoutSettings,setLayoutSettings]=useState(()=>normalizePortalLayouts(readPortalLayoutSetting(PORTAL_LAYOUT_KEY)));
+  const [,setLayoutRevision]=useState(0);
+  const [layoutError,setLayoutError]=useState("");
+  const personalLayout=readPortalLayoutSetting(portalLayoutPreferenceKey(user));
+  const selectedLayout=resolvePortalLayout(layoutSettings,!!user?.isAdmin,personalLayout);
+  const changePersonalLayout=(value)=>{
+    if(!layoutSettings.allowPersonal||!user||!(value===""||validPortalLayout(value)))return;
+    setLayoutError(writePortalLayoutSetting(portalLayoutPreferenceKey(user),value||null)?"":"Unable to save view in this browser.");
+    setLayoutRevision(n=>n+1);
+  };
+  
   const publishedReview=usePublishedCovenantReview(user,page);
   const [moduleSettings,setModuleSettings] = useState(loadModulePreview);
   const [viewportWidth, setViewportWidth] = useState(() =>
@@ -8504,11 +8605,21 @@ const handleSaveModuleSettings = draft => {
     "admin-docs":"Admin document upload",
   };
   const isMobile = viewportWidth <= MOBILE_BREAKPOINT_PX;
+  const horizontalLayout=selectedLayout==="horizontal"&&!isMobile;
+  const saveLayoutSettings=(value)=>{
+    if(!canEditBranding(user,adminAccessGrades,adminAccessEntries))return {error:"Full admin access required."};
+    const normalized=normalizePortalLayouts(value);
+    if(!writePortalLayoutSetting(PORTAL_LAYOUT_KEY,normalized))return {error:"Unable to save settings in this browser."};
+    setLayoutSettings(normalized);
+    setLayoutError("");
+    return {message:"Layout settings saved in this browser."};
+  };
+  
   const appStyle = {
     ...S.app,
-    flexDirection: isMobile ? "column" : "row",
+    flexDirection: isMobile||horizontalLayout ? "column" : "row",
   };
-  const sidebarStyle = isMobile
+  const sidebarStyle = horizontalLayout ? {...S.sidebar,width:"100%",height:"auto",position:"relative",top:"auto",minWidth:0} : isMobile
     ? {
         ...S.sidebar,
         position: "fixed",
@@ -8525,8 +8636,8 @@ const handleSaveModuleSettings = draft => {
   const topbarStyle = {
     ...S.topbar,
     padding: isMobile ? "12px 14px" : S.topbar.padding,
-    flexWrap: isMobile ? "wrap" : "nowrap",
-    rowGap: isMobile ? 8 : 0,
+    flexWrap: "wrap",
+    rowGap: 8,
   };
   const topbarMetaStyle = {
     display: "flex",
@@ -8564,49 +8675,7 @@ const handleSaveModuleSettings = draft => {
           }}
         />
       )}
-      <div style={sidebarStyle}>
-        <div style={S.sidebarTop}>
-          {brandingSettings.logoUrl && <img src={brandingSettings.logoUrl} alt="Community logo" style={{width:42,height:42,objectFit:"contain",background:C.white,padding:4,borderRadius:6,marginBottom:8}}/>}
-          <div style={S.sidebarLogo}>{brandingSettings.portalTitle}</div>
-          <div style={S.sidebarSub}>{brandingSettings.portalSubtitle}</div>
-          {brandingSettings.platformName !== "CommunityPortal" && <div style={{fontSize:11,color:C.stone,marginTop:8}}>{brandingSettings.platformName}</div>}
-        </div>
-        <div style={S.sidebarUser}>
-          <div style={{ display:"flex", alignItems:"center", gap:6 }}><Icon.user/><span>{user.name}</span></div>
-          <div style={{ marginTop:2, opacity:.7 }}>{getUserLotDisplay(user)}{user.isAdmin ? " · Admin" : ""}</div>
-          {!user.isAdmin && <div style={{ marginTop:2, opacity:.7 }}>{accessRoleLabel(user.accessRole)}</div>}
-          <div style={{ marginTop: 8 }}>
-            <span
-              style={S.badge(
-                user.isAdmin ? C.amber : C.forest,
-                user.isAdmin ? C.amberLight : C.parchmentDark
-              )}
-            >
-              {user.isAdmin ? "Admin control mode" : "Resident portal mode"}
-            </span>
-          </div>
-        </div>
-        <nav style={S.sidebarNav}>
-          {navItems.map(item => (
-            <div key={item.id} style={S.navItem(page===item.id || (item.id === "admin-votes" && activeAdminSection))} onClick={() => navigateToPage(item.id)}>
-              {item.icon}{item.label}
-            </div>
-          ))}
-        </nav>
-        <div style={S.sidebarBottom}>
-          <div
-            style={{ cursor:"pointer", display:"flex", alignItems:"center", gap:8, fontSize:13, color:"rgba(255,255,255,0.5)" }}
-            onClick={() => {
-              closeMobileNav();
-              handleLogout();
-            }}
-          >
-            <Icon.logout/> Sign out
-          </div>
-          {brandingSettings.footerText && <div style={{fontSize:11,color:C.stone,marginTop:12,overflowWrap:"anywhere"}}>{brandingSettings.footerText}</div>}
-        </div>
-      </div>
-
+      {React.createElement(PortalLayoutNav,{layout:selectedLayout,horizontal:horizontalLayout,sidebarStyle,brandingSettings,user,navItems,page,activeAdminSection,navigateToPage,onLogout:()=>{closeMobileNav();handleLogout();}})}
       <div style={S.main}>
         <div style={topbarStyle}>
           <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
@@ -8623,6 +8692,7 @@ const handleSaveModuleSettings = draft => {
             <div style={{ ...S.topbarTitle, fontSize: isMobile ? 18 : S.topbarTitle.fontSize }}>{pageTitles[page]}</div>
           </div>
           <div style={topbarMetaStyle}>
+            {React.createElement(LayoutPreference,{settings:layoutSettings,user,personal:personalLayout,onChange:changePersonalLayout,error:layoutError})}
             <span style={S.badge(C.forest, C.parchmentDark)}>
               Build {PORTAL_BUILD_VERSION}
             </span>
@@ -8664,10 +8734,11 @@ const handleSaveModuleSettings = draft => {
               </nav>
             </div>
           )}
-          {page === "hub" && <ManagementHome brandingSettings={brandingSettings} navItems={navItems} adminSections={adminSections} isAdmin={user.isAdmin} navigateToPage={navigateToPage}/>}
+          {page === "hub" && <ManagementHome brandingSettings={brandingSettings} navItems={navItems} adminSections={adminSections} isAdmin={user.isAdmin} navigateToPage={navigateToPage} layout={selectedLayout} totalLots={totalLots} stats={stats} sharedDataErr={sharedDataErr}/>}
           {page === "home" && brandingSettings.overviewDescription && <div style={S.alert("info")}>{brandingSettings.overviewDescription}</div>}
           {page === "home" && <HomePage votes={votes} stats={stats} totalLots={totalLots} votesNeeded={votesNeeded} homeContent={brandingSettings}/>}
           {page === "admin-modules" && canEditBranding(user,adminAccessGrades,adminAccessEntries) && <><AdminCovenantReviewPanel/><AdminModulesPage settings={moduleSettings} onSave={handleSaveModuleSettings} onReset={handleResetModuleSettings}/></>}
+          {page === "admin-branding" && canEditBranding(user,adminAccessGrades,adminAccessEntries) && React.createElement(LayoutAdminSettings,{settings:layoutSettings,onSave:saveLayoutSettings})}
           {page === "admin-branding" && canEditBranding(user,adminAccessGrades,adminAccessEntries) && <AdminBrandingPage brandingSettings={brandingSettings} onSaveBranding={handleSaveBranding} onResetBranding={handleResetBranding}/>}
           {page === "documents" && modulePageEnabled("documents",moduleSettings.modules) && <><ReviewPublishedSection kind="documents" record={publishedReview}/><DocumentsPage docs={covenantDocs} publishedReview={publishedReview}/></>}
           {page === "comparison" && modulePageEnabled("comparison",moduleSettings.modules) && <ComparisonPage docs={covenantDocs} publishedReview={publishedReview}/>}
