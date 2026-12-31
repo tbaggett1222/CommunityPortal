@@ -25869,6 +25869,56 @@ function AdminModulesPage({settings,onSave,onReset}) {
       }
     ), draft.logoUrl && !previewLogoUrl && /* @__PURE__ */ import_react.default.createElement("div", { style: { marginTop: 6, fontSize: 11, color: C.danger } }, "Logo must be HTTPS, a same-site path, or PNG/JPEG/GIF/WebP image data under 350 KB.")), import_react.default.createElement("div", {style:{display:"grid",gridTemplateColumns:"repeat(auto-fit, minmax(min(100%, 240px), 1fr))",gap:12,marginTop:16}}, [["platformName","Platform display name",80],["footerText","Footer / copyright (optional)",180],["documentsLabel","Documents label",60],["comparisonLabel","Comparison label",60],["proposedLabel","Proposed covenant label",60],["risksLabel","Risks label",60],["commentsLabel","Comments label",60],["dashboardLabel","Dashboard label",60],["homeWhyCardTitle","Why this matters card title",140]].map(([field,label,max])=>import_react.default.createElement("div",{key:field},import_react.default.createElement("label",{htmlFor:"branding-"+field,style:S.label},label),import_react.default.createElement("input",{id:"branding-"+field,style:S.input,maxLength:max,value:draft[field]||"",onChange:event=>updateField(field,event.target.value)})))), /* @__PURE__ */ import_react.default.createElement("div", { style: { display: "flex", gap: 8, flexWrap: "wrap", marginTop: 14 } }, /* @__PURE__ */ import_react.default.createElement("button", { type: "submit", style: S.btn("primary") }, "Save branding"), /* @__PURE__ */ import_react.default.createElement("button", { type: "button", style: S.btn("outline"), onClick: resetDefaults }, "Reset defaults"))), /* @__PURE__ */ import_react.default.createElement("div", { style: S.card }, /* @__PURE__ */ import_react.default.createElement("div", { style: S.cardTitle }, "Brand preview"), /* @__PURE__ */ import_react.default.createElement("div", { style: { border: `1px solid ${previewTheme.border}`, borderRadius: 10, overflow: "hidden", background: previewTheme.parchment } }, /* @__PURE__ */ import_react.default.createElement("div", { style: { background: `linear-gradient(135deg, ${previewTheme.forest} 0%, ${previewTheme.forestLight} 100%)`, color: previewTheme.white, padding: "14px 16px", display: "flex", alignItems: "center", gap: 10 } }, previewLogoUrl && /* @__PURE__ */ import_react.default.createElement("img", { src: previewLogoUrl, alt: "Logo preview", style: { width: 38, height: 38, objectFit: "contain", background: previewTheme.white, borderRadius: 6, padding: 4 } }), /* @__PURE__ */ import_react.default.createElement("div", null, /* @__PURE__ */ import_react.default.createElement("div", { style: { fontFamily: "Georgia,serif", fontSize: 19, fontWeight: 700 } }, draft.portalTitle), /* @__PURE__ */ import_react.default.createElement("div", { style: { fontSize: 12, opacity: 0.88 } }, draft.portalSubtitle))), /* @__PURE__ */ import_react.default.createElement("div", { style: { padding: 14 } }, /* @__PURE__ */ import_react.default.createElement("div", { style: { fontWeight: 700, color: previewTheme.forest, marginBottom: 6 } }, draft.overviewTitle), /* @__PURE__ */ import_react.default.createElement("div", { style: { fontSize: 13, color: previewTheme.muted, lineHeight: 1.6 } }, draft.overviewDescription)))));
   }
+/* MANAGEMENT_HOME_START */
+function managementHomeTiles(navItems, adminSections, isAdmin) {
+  const available = new Map([...navItems, ...adminSections].map(item => [item.id,item.label]));
+  const links = ids => ids.filter(id => available.has(id)).map(id => ({id,label:available.get(id)}));
+  const tiles = [
+    {id:"dashboard",title:"Community Dashboard",icon:"dash",description:"Community participation, outreach and campaign reporting.",ids:["dashboard"]},
+    {id:"governance",title:"Governance & CC&Rs",icon:"doc",description:"Governing documents, comparison, risk review and voting.",ids:["home","documents","comparison","proposed","risks","str"],requiresAny:["documents","comparison","proposed","risks","str"]},
+    {id:"architecture",title:"Architectural Review",icon:"home",description:"ACC guidelines, building requirements, applications and approvals.",ids:[],planned:true},
+    {id:"records",title:"Records Management",icon:"database",description:"Document library and version history.",ids:["admin-docs"],planned:true,limited:"Covenant upload tools only; general repository not yet connected."},
+    {id:"finance",title:"Finance & Billing",icon:"doc",description:"Invoices, dues, expenses, budgets and taxes.",ids:[],planned:true},
+    {id:"operations",title:"Maintenance & Operations",icon:"warn",description:"Work orders, contractors, inspections and maintenance records.",ids:[],planned:true},
+    {id:"residents",title:"Residents & Lots",icon:"user",description:"Resident profile and voting roster.",ids:isAdmin?["admin-votes"]:["profile"]},
+    {id:"communications",title:"Communications",icon:"chat",description:"Community comments and feedback.",ids:["comments"]},
+    {id:"administration",title:"Administration Center",icon:"lock",description:"Administrator tools, modules, branding and database configuration.",ids:["admin-votes","admin-branding","admin-modules","admin-database"]}
+  ];
+  return tiles.flatMap(tile => {
+    if (tile.requiresAny && !tile.requiresAny.some(id=>available.has(id))) return [];
+    const actions=links(tile.ids);
+    if (!actions.length && !(tile.planned && isAdmin)) return [];
+    return [{...tile,actions,unavailable:actions.length===0}];
+  });
+}
+function ManagementHome({brandingSettings,navItems,adminSections,isAdmin,navigateToPage}) {
+  const h=import_react.default.createElement;
+  const tiles=managementHomeTiles(navItems,adminSections,isAdmin);
+  return h("section",{"aria-labelledby":"management-home-heading",style:{display:"flex",flexDirection:"column",gap:18,minWidth:0}},
+    h("header",{style:{background:C.white,border:"1px solid "+C.border,borderRadius:12,padding:"22px 24px",display:"flex",flexWrap:"wrap",alignItems:"center",justifyContent:"space-between",gap:14}},
+      h("div",{style:{minWidth:0,flex:"1 1 240px"}},
+        h("div",{style:{fontSize:13,color:C.muted,marginBottom:5}},brandingSettings.platformName),
+        h("h1",{id:"management-home-heading",style:{fontFamily:"Georgia,serif",fontSize:28,lineHeight:1.2,color:C.forest,margin:"0 0 8px",overflowWrap:"anywhere"}},brandingSettings.portalTitle),
+        h("p",{style:{fontSize:14,margin:0,color:C.muted}}, "Choose a community workspace.")),
+      h("span",{style:{...S.badge(C.forest,C.parchmentDark),minHeight:24}},isAdmin?"Administrator":"Resident")),
+    h("div",{"aria-label":"Community modules",style:{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(min(100%,300px),1fr))",gap:14,alignItems:"stretch"}},
+      ...tiles.map(tile=>h("article",{key:tile.id,"aria-labelledby":"module-"+tile.id,style:{background:C.white,border:"1px solid "+C.border,borderRadius:12,padding:18,minWidth:0,display:"flex",flexDirection:"column",gap:10}},
+        h("div",{style:{display:"flex",alignItems:"flex-start",gap:12}},
+          h("span",{"aria-hidden":true,style:{width:38,height:38,flexShrink:0,display:"grid",placeItems:"center",borderRadius:9,background:C.parchmentDark,color:C.forest}},h(Icon[tile.icon])),
+          h("div",{style:{flex:1,minWidth:0}},
+            h("h2",{id:"module-"+tile.id,style:{margin:"0 0 6px",fontSize:17,fontWeight:700,color:C.forest,lineHeight:1.3}},tile.title),
+            h("p",{style:{margin:0,color:C.muted,fontSize:13,lineHeight:1.55}},tile.description))),
+        tile.unavailable?h("div",{style:{marginTop:"auto",paddingTop:7,borderTop:"1px solid "+C.border}},h("span",{style:S.badge(C.muted,C.parchmentDark)},"Planned — not available")):
+          h("div",{style:{display:"flex",flexDirection:"column",gap:7,marginTop:"auto",paddingTop:7}},
+            tile.limited&&h("p",{style:{margin:0,color:C.muted,fontSize:12,lineHeight:1.4}},tile.limited),
+            h("div",{style:{display:"flex",flexWrap:"wrap",gap:7}},...tile.actions.map(action=>h("button",{key:action.id,type:"button",style:{...S.btn("outline"),fontSize:12,minHeight:44,padding:"8px 12px",maxWidth:"100%",textAlign:"left",whiteSpace:"normal",overflowWrap:"anywhere"},onClick:()=>navigateToPage(action.id)},action.label))))))),
+    isAdmin&&h("aside",{style:{background:C.parchmentDark,border:"1px solid "+C.border,borderRadius:10,padding:"14px 18px",display:"flex",alignItems:"flex-start",gap:12}},
+      h("span",{"aria-hidden":true,style:{color:C.forest,paddingTop:3}},h(Icon.database)),
+      h("div",{style:{minWidth:0}},h("strong",{style:{color:C.forest,fontSize:14}},"Shared HOA document repository"),
+       h("p",{style:{margin:"4px 0 0",fontSize:13,color:C.muted,lineHeight:1.5}},"Private storage and version catalog are under development. Existing document tools and shared-data connection status are unchanged.")))
+  );
+}
+/* MANAGEMENT_HOME_END */
   function App() {
     const initialAdminAccessEntries = getInitialAdminAccessEntries();
     const [adminAccessEntries, setAdminAccessEntries] = (0, import_react.useState)(initialAdminAccessEntries);
@@ -25891,7 +25941,7 @@ function AdminModulesPage({settings,onSave,onReset}) {
         lot: isAdmin ? "ADMIN" : effectiveLots.length === 1 ? effectiveLots[0] : effectiveLots.join(", ")
       };
     });
-    const [page, setPage] = (0, import_react.useState)("home");
+    const [page, setPage] = (0, import_react.useState)("hub");
     const publishedReview=usePublishedCovenantReview(user,page);
     const [moduleSettings,setModuleSettings] = (0, import_react.useState)(loadModulePreview);
     const [viewportWidth, setViewportWidth] = (0, import_react.useState)(
@@ -26099,7 +26149,7 @@ function AdminModulesPage({settings,onSave,onReset}) {
       if (user?.isAdmin && !isAdminUserAllowed(user.name, adminAccessEntries)) {
         store.set("cp_user", null);
         setUser(null);
-        setPage("home");
+        setPage("hub");
       }
     }, [adminAccessEntries, user]);
     const trackOwner = (lot, patch = {}, options = {}) => {
@@ -26459,7 +26509,7 @@ function AdminModulesPage({settings,onSave,onReset}) {
       delete persistedUser.loginSecret;
       store.set("cp_user", persistedUser);
       setUser(persistedUser);
-      setPage(isAdmin ? "admin-votes" : "home");
+      setPage("hub");
       trackUserAccess(persistedUser);
       if (!isAdmin) {
         lots.forEach((lot) => trackOwner(lot, { name: persistedUser.name }, { markLogin: true }));
@@ -26473,14 +26523,14 @@ function AdminModulesPage({settings,onSave,onReset}) {
     const handleLogout = () => {
       store.set("cp_user", null);
       setUser(null);
-      setPage("home");
+      setPage("hub");
     };
 const handleSaveModuleSettings = draft => {
     if (!canEditBranding(user,adminAccessGrades,adminAccessEntries)) return {error:"Full admin access required."};
     try {
       const saved=writeModulePreview(draft);
       setModuleSettings(saved);
-      if(!modulePageEnabled(page,saved.modules)) setPage("home");
+      if(!modulePageEnabled(page,saved.modules)) setPage("hub");
       return {message:"Saved in this browser only. No AI requests or shared records changed."};
     } catch (error) {return {error:error?.message || "Could not save configuration."};}
   };
@@ -27052,7 +27102,7 @@ const handleSaveModuleSettings = draft => {
       if (scopeFlags.sessionUser) {
         store.set("cp_user", restoredUser);
         setUser(restoredUser);
-        setPage(restoredUser?.isAdmin ? "admin-votes" : "home");
+        setPage("hub");
         if (candidate.cp_last_backup_export_at && !Number.isNaN(Date.parse(String(candidate.cp_last_backup_export_at)))) {
           setLastBackupExportAt(new Date(String(candidate.cp_last_backup_export_at)).toISOString());
         }
@@ -27499,6 +27549,7 @@ const handleSaveModuleSettings = draft => {
     ];
     const activeAdminSection = adminSections.some(item => item.id === page);
     const navItems = [
+    { id:"hub", label:"Community Home", icon:import_react.default.createElement(Icon.dash,null) },
       { id: "home", label: brandingSettings.overviewTitle || "Overview", icon: /* @__PURE__ */ import_react.default.createElement(Icon.home, null) },
       { id: "documents", label: brandingSettings.documentsLabel, icon: /* @__PURE__ */ import_react.default.createElement(Icon.doc, null) },
       { id: "comparison", label: brandingSettings.comparisonLabel, icon: /* @__PURE__ */ import_react.default.createElement(Icon.compare, null) },
@@ -27511,6 +27562,7 @@ const handleSaveModuleSettings = draft => {
       ...user.isAdmin ? [{ id: "admin-votes", label: "Administration", icon: /* @__PURE__ */ import_react.default.createElement(Icon.lock, null) }] : [],
     ].filter(item=>modulePageEnabled(item.id,moduleSettings.modules));
     const pageTitles = {
+    hub:"Community Home",
       home: brandingSettings.overviewTitle || "Overview",
       documents: brandingSettings.documentsLabel !== DEFAULT_BRANDING_SETTINGS.documentsLabel ? brandingSettings.documentsLabel : "CC&R Documents",
       comparison: brandingSettings.comparisonLabel !== DEFAULT_BRANDING_SETTINGS.comparisonLabel ? brandingSettings.comparisonLabel : "Side-by-side comparison",
@@ -27617,7 +27669,7 @@ const handleSaveModuleSettings = draft => {
         "aria-label": mobileNavOpen ? "Close navigation menu" : "Open navigation menu"
       },
       mobileNavOpen ? /* @__PURE__ */ import_react.default.createElement(Icon.close, null) : /* @__PURE__ */ import_react.default.createElement(Icon.menu, null)
-    ), /* @__PURE__ */ import_react.default.createElement("div", { style: { ...S.topbarTitle, fontSize: isMobile ? 18 : S.topbarTitle.fontSize } }, pageTitles[page])), /* @__PURE__ */ import_react.default.createElement("div", { style: topbarMetaStyle }, /* @__PURE__ */ import_react.default.createElement("span", { style: { fontSize: 12, color: C.muted } }, "Need ", votesNeeded, " votes \xB7"), /* @__PURE__ */ import_react.default.createElement("span", { style: { fontSize: 12, fontWeight: 700, color: C.danger } }, votes.eliminate, " votes to eliminate STRs so far"), /* @__PURE__ */ import_react.default.createElement(
+    ), /* @__PURE__ */ import_react.default.createElement("div", { style: { ...S.topbarTitle, fontSize: isMobile ? 18 : S.topbarTitle.fontSize } }, pageTitles[page])), /* @__PURE__ */ import_react.default.createElement("div", { style: topbarMetaStyle }, page !== "hub" && /* @__PURE__ */ import_react.default.createElement("span", { style: { fontSize: 12, color: C.muted } }, "Need ", votesNeeded, " votes \xB7"), page !== "hub" && /* @__PURE__ */ import_react.default.createElement("span", { style: { fontSize: 12, fontWeight: 700, color: C.danger } }, votes.eliminate, " votes to eliminate STRs so far"), /* @__PURE__ */ import_react.default.createElement(
       "button",
       {
         style: { ...S.btn("outline"), padding: "7px 10px" },
@@ -27625,7 +27677,7 @@ const handleSaveModuleSettings = draft => {
         disabled: sharedDataBusy
       },
       sharedDataBusy ? "Refreshing\u2026" : "Refresh shared data"
-    ), moduleSettings.modules.vote && page !== "str" && /* @__PURE__ */ import_react.default.createElement("button", { style: S.btn("stone"), onClick: () => navigateToPage("str") }, "Short-Term Rental (STR) & Unified CC&R vote \u2192"))), /* @__PURE__ */ import_react.default.createElement("div", { style: contentStyle }, sharedDataErr && /* @__PURE__ */ import_react.default.createElement("div", { style: S.alert("danger") }, /* @__PURE__ */ import_react.default.createElement("strong", null, "Shared data sync issue:"), " ", sharedDataErr), sharedDataMsg && /* @__PURE__ */ import_react.default.createElement("div", { style: S.alert("success") }, sharedDataMsg, lastSharedRefreshAt ? ` Last refresh: ${formatIsoDateTime(lastSharedRefreshAt)}.` : ""), activeAdminSection && import_react.default.createElement("div",{style:S.card},import_react.default.createElement("div",{style:S.cardTitle},"Administration Center"),import_react.default.createElement("nav",{"aria-label":"Administration sections",style:{display:"flex",flexWrap:"wrap",gap:8}},adminSections.map(section=>import_react.default.createElement("button",{key:section.id,type:"button","aria-current":page===section.id?"page":undefined,style:{...S.btn(page===section.id?"primary":"outline"),minHeight:44},onClick:()=>navigateToPage(section.id)},section.label)))), page === "home" && overviewDescription && /* @__PURE__ */ import_react.default.createElement("div", { style: S.alert("info") }, overviewDescription), page === "home" && /* @__PURE__ */ import_react.default.createElement(HomePage, { votes, stats, totalLots, votesNeeded, homeContent: brandingSettings }), page === "documents" && modulePageEnabled("documents",moduleSettings.modules) && /* @__PURE__ */ import_react.default.createElement(import_react.default.Fragment,null,import_react.default.createElement(ReviewPublishedSection,{kind:"documents",record:publishedReview}),import_react.default.createElement(DocumentsPage,{docs:covenantDocs,publishedReview})), page === "comparison" && modulePageEnabled("comparison",moduleSettings.modules) && /* @__PURE__ */ import_react.default.createElement(import_react.default.Fragment,null,publishedReview?.state==="published"?import_react.default.createElement(ReviewPublishedSection,{kind:"comparison",record:publishedReview}):import_react.default.createElement(ComparisonPage,{covenantAnalysis})), page === "proposed" && modulePageEnabled("proposed",moduleSettings.modules) && /* @__PURE__ */ import_react.default.createElement(ProposedCovenantPage, null), page === "risks" && modulePageEnabled("risks",moduleSettings.modules) && /* @__PURE__ */ import_react.default.createElement(import_react.default.Fragment,null,import_react.default.createElement(ReviewPublishedSection,{kind:"risks",record:publishedReview}),publishedReview?.state!=="published"&&import_react.default.createElement(RisksPage,{covenantAnalysis})), page === "str" && modulePageEnabled("str",moduleSettings.modules) && /* @__PURE__ */ import_react.default.createElement(STRPage, { user, votes, voteLedger, onVote: handleVote, totalLots, votesNeeded }), page === "profile" && !user.isAdmin && /* @__PURE__ */ import_react.default.createElement(ProfilePage, { user, voteLedger, onUpdateProfile: handleUpdateProfile }), page === "comments" && modulePageEnabled("comments",moduleSettings.modules) && /* @__PURE__ */ import_react.default.createElement(CommentsPage, { user, comments, onAdd: handleAddComment, onUpdate: handleUpdateComment, onDelete: handleDeleteComment }), page === "dashboard" && modulePageEnabled("dashboard",moduleSettings.modules) && /* @__PURE__ */ import_react.default.createElement(
+    ), moduleSettings.modules.vote && page !== "str" && page !== "hub" && /* @__PURE__ */ import_react.default.createElement("button", { style: S.btn("stone"), onClick: () => navigateToPage("str") }, "Short-Term Rental (STR) & Unified CC&R vote \u2192"))), /* @__PURE__ */ import_react.default.createElement("div", { style: contentStyle }, sharedDataErr && /* @__PURE__ */ import_react.default.createElement("div", { style: S.alert("danger") }, /* @__PURE__ */ import_react.default.createElement("strong", null, "Shared data sync issue:"), " ", sharedDataErr), sharedDataMsg && /* @__PURE__ */ import_react.default.createElement("div", { style: S.alert("success") }, sharedDataMsg, lastSharedRefreshAt ? ` Last refresh: ${formatIsoDateTime(lastSharedRefreshAt)}.` : ""), activeAdminSection && import_react.default.createElement("div",{style:S.card},import_react.default.createElement("div",{style:S.cardTitle},"Administration Center"),import_react.default.createElement("nav",{"aria-label":"Administration sections",style:{display:"flex",flexWrap:"wrap",gap:8}},adminSections.map(section=>import_react.default.createElement("button",{key:section.id,type:"button","aria-current":page===section.id?"page":undefined,style:{...S.btn(page===section.id?"primary":"outline"),minHeight:44},onClick:()=>navigateToPage(section.id)},section.label)))), page === "hub" && import_react.default.createElement(ManagementHome,{brandingSettings,navItems,adminSections,isAdmin:user.isAdmin,navigateToPage}), page === "home" && overviewDescription && /* @__PURE__ */ import_react.default.createElement("div", { style: S.alert("info") }, overviewDescription), page === "home" && /* @__PURE__ */ import_react.default.createElement(HomePage, { votes, stats, totalLots, votesNeeded, homeContent: brandingSettings }), page === "documents" && modulePageEnabled("documents",moduleSettings.modules) && /* @__PURE__ */ import_react.default.createElement(import_react.default.Fragment,null,import_react.default.createElement(ReviewPublishedSection,{kind:"documents",record:publishedReview}),import_react.default.createElement(DocumentsPage,{docs:covenantDocs,publishedReview})), page === "comparison" && modulePageEnabled("comparison",moduleSettings.modules) && /* @__PURE__ */ import_react.default.createElement(import_react.default.Fragment,null,publishedReview?.state==="published"?import_react.default.createElement(ReviewPublishedSection,{kind:"comparison",record:publishedReview}):import_react.default.createElement(ComparisonPage,{covenantAnalysis})), page === "proposed" && modulePageEnabled("proposed",moduleSettings.modules) && /* @__PURE__ */ import_react.default.createElement(ProposedCovenantPage, null), page === "risks" && modulePageEnabled("risks",moduleSettings.modules) && /* @__PURE__ */ import_react.default.createElement(import_react.default.Fragment,null,import_react.default.createElement(ReviewPublishedSection,{kind:"risks",record:publishedReview}),publishedReview?.state!=="published"&&import_react.default.createElement(RisksPage,{covenantAnalysis})), page === "str" && modulePageEnabled("str",moduleSettings.modules) && /* @__PURE__ */ import_react.default.createElement(STRPage, { user, votes, voteLedger, onVote: handleVote, totalLots, votesNeeded }), page === "profile" && !user.isAdmin && /* @__PURE__ */ import_react.default.createElement(ProfilePage, { user, voteLedger, onUpdateProfile: handleUpdateProfile }), page === "comments" && modulePageEnabled("comments",moduleSettings.modules) && /* @__PURE__ */ import_react.default.createElement(CommentsPage, { user, comments, onAdd: handleAddComment, onUpdate: handleUpdateComment, onDelete: handleDeleteComment }), page === "dashboard" && modulePageEnabled("dashboard",moduleSettings.modules) && /* @__PURE__ */ import_react.default.createElement(
       DashboardPage,
       {
         votes,
