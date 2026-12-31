@@ -15,7 +15,7 @@ function objectKey(tenantId,documentId,versionId){
   return 'tenants/'+tenantId+'/documents/'+documentId+'/'+versionId+'.pdf'
 }
 function validateRecord(row,tenantId){
-  if(!row||row.tenantId!==tenantId||row.mediaType!=='application/pdf'||row.scanStatus!=='clean'||
+  if(!row||row.tenantId!==tenantId||(row.category!==undefined&&row.category!=='ccr')||row.mediaType!=='application/pdf'||row.scanStatus!=='clean'||
      typeof row.title!=='string'||!row.title.trim()||row.title.length>300||
      !Number.isSafeInteger(row.sizeBytes)||row.sizeBytes<5||row.sizeBytes>MAX_PDF_BYTES||
      typeof row.sha256!=='string'||!/^[a-f0-9]{64}$/.test(row.sha256))throw Error('Document metadata is invalid or scan pending')
@@ -42,14 +42,15 @@ async function downloadVerified({row,openObject,file}){
 // Compatible with createTenantCovenantWorkflow({ loadBundle, ... }).
 // Catalog must return one current immutable version of each selected document,
 // with verified SHA-256, length and malware scan status, under the authorized tenant.
-function createStoredCovenantLoader({authorize,listSelectedDocuments,openObject,extract=extractDocument}){
+function createStoredCovenantLoader({authorize,listSelectedDocuments,openObject,extract=extractDocument,mode="cross_document"}){
+  if(!['single_document','cross_document'].includes(mode))throw Error('Invalid review mode')
   if([authorize,listSelectedDocuments,openObject,extract].some(f=>typeof f!=='function'))throw Error('Trusted document services required')
-  return async ({actor,tenantId})=>{
+  return async ({actor,tenantId,documentId})=>{
     if(typeof tenantId!=='string'||!id.test(tenantId)||!actor||
        !await authorize({actor,tenantId,action:'unity.write'})||
        !await authorize({actor,tenantId,action:'ai.run'}))throw Error('Not authorized')
-    const records=await listSelectedDocuments({actor,tenantId})
-    if(!Array.isArray(records)||records.length<2||records.length>10)throw Error('Select 2–10 governing documents')
+    const records=await listSelectedDocuments({actor,tenantId,...(mode==="single_document"?{documentId}:{})})
+    if(!Array.isArray(records)||(mode==='single_document'?records.length!==1||!documentId||records[0]?.id!==documentId||records[0]?.category!=='ccr':records.length<2||records.length>10))throw Error(mode==='single_document'?'Select exactly one governing document':'Select 2–10 governing documents')
     const rows=records.map(r=>validateRecord(r,tenantId))
     if(new Set(rows.map(r=>r.id)).size!==rows.length||new Set(rows.map(r=>r.title)).size!==rows.length||
        rows.reduce((n,r)=>n+r.sizeBytes,0)>MAX_BUNDLE_BYTES)throw Error('Duplicate document or bundle byte limit exceeded')
@@ -66,7 +67,7 @@ function createStoredCovenantLoader({authorize,listSelectedDocuments,openObject,
              doc.extractionStatus!=='complete')throw Error('Document extraction incomplete or changed; review OCR')
           totalChars+=doc.pages.reduce((n,p)=>n+p.text.length,0)
           if(totalChars>MAX_EXTRACTED_CHARS)throw Error('Extracted text exceeds bundle limit')
-          documents.push(doc)
+          documents.push(mode==='single_document'?{...doc,category:'ccr'}:doc)
         }finally{await fs.rm(file,{force:true})}
       }
       return {documents}
