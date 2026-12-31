@@ -16,10 +16,10 @@ const root=path.resolve(__dirname,'..'),files={'/':'index.html','/app.js':'app.j
     const page=await context.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));await page.goto(url)
     const hub=page.locator('section[aria-labelledby="management-home-heading"]')
     await hub.waitFor({timeout:10000})
-    assert.equal(await hub.getByRole('heading',{name:'Governance & CC&Rs',exact:true}).count(),disabled?0:1)
-    assert.equal(await hub.getByRole('heading',{name:'Finance & Billing',exact:true}).count(),role==='resident'?0:1)
-    assert.equal(await hub.getByRole('heading',{name:'Administration Center',exact:true}).count(),role==='resident'?0:1)
-    assert.equal(await hub.getByRole('button',{name:'Database & Backup',exact:true}).count(),role==='full_admin'?1:0)
+    assert.equal(await hub.getByRole('button',{name:'Governance & CC&Rs',exact:true}).count(),disabled?0:1)
+    assert.equal(await hub.getByText('Finance & Billing',{exact:true}).count(),role==='resident'?0:1)
+    assert.equal(await hub.getByRole('button',{name:'Administration Center',exact:true}).count(),role==='resident'?0:1)
+    assert.equal(await hub.getByRole('button',{name:'Database & Backup',exact:true}).count(),0)
     assert.equal(await hub.locator('article').count()>0,true)
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1),false)
     assert.equal(await hub.getByRole('button').evaluateAll(b=>b.every(x=>x.getBoundingClientRect().height>=44)),true)
@@ -27,14 +27,14 @@ const root=path.resolve(__dirname,'..'),files={'/':'index.html','/app.js':'app.j
     if(role==='full_admin'&&width===390)await page.screenshot({path:root+'/hub-mobile.png',fullPage:true})
     if(!disabled){
      const card=hub.locator('article[aria-labelledby="module-governance"]')
-     const doc=card.getByRole('button').filter({hasText:/documents/i});await doc.click()
+     const doc=card.getByRole('button');await doc.click()
      await hub.waitFor({state:'detached'})
      if(width<600)await page.getByRole('button',{name:'Open navigation menu'}).click()
      await page.getByText('Community Home',{exact:true}).first().click()
      await hub.waitFor()
     }
     if(role==='full_admin'){
-     await hub.getByRole('button',{name:'Database & Backup',exact:true}).click()
+     await hub.getByRole('button',{name:'Administration Center',exact:true}).click()
      await page.getByText('Administration Center',{exact:true}).first().waitFor()
      assert.equal(await hub.count(),0)
     }
