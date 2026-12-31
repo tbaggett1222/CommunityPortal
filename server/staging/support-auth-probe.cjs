@@ -56,7 +56,7 @@ async function checkIntrospectionCredentials(cfg,{fetchImpl=fetch,logger=code=>c
  const result=await verify('invalid-probe-'+rand())
  if(result)log('unexpected_active_token')
 }
-function createProbe(cfg,{fetchImpl=fetch,now=Date.now,membershipCheck=null,logger=code=>console.info("CommunityPortal auth probe: "+code)}={}){
+function createProbe(cfg,{fetchImpl=fetch,now=Date.now,membershipCheck=null,operationsCheck=null,logger=code=>console.info("CommunityPortal auth probe: "+code)}={}){
  // Only fixed stage labels; no request data, IDs, provider messages or tokens.
  const log=code=>{try{logger(code)}catch{}}
  const tx=new Map(),results=new Map(),sessions=new Map()
@@ -90,7 +90,7 @@ function createProbe(cfg,{fetchImpl=fetch,now=Date.now,membershipCheck=null,logg
   res.setHeader('Set-Cookie',[cookie(txCookie,'',0),cookie(resultCookie,'',0),cookie(sessionCookie,sid,duration)])
   redirect(res,'/session');return true
  }
- async function sessionPage(req,res){
+ async function sessionPage(req,res,showOperations=false){
   const sid=readCookie(req,sessionCookie),key=sid&&digest(sid),record=key&&sessions.get(key)
   const denied=()=>{res.setHeader('Set-Cookie',cookie(sessionCookie,'',0));return page(res,401,'Session not active','<p>Sign in again to verify the test session.</p><a href="/">Return</a>')}
   if(!record)return denied()
@@ -102,7 +102,15 @@ function createProbe(cfg,{fetchImpl=fetch,now=Date.now,membershipCheck=null,logg
    const ok=identity?.subject===cfg.subject&&await membershipCheck(identity)===true
    if(!ok||record.exp<=now()||sessions.get(key)!==record){void revokeSession(key,record);return denied()}
    log('synthetic_session_revalidated')
-   return page(res,200,'Development session active','<p>Test identity and active test HOA membership verified. Access to the other test HOA remains denied.</p><p>No real HOA data, administrator functions or AI are available. This short session expires automatically.</p><a href="/session">Recheck session</a> <form method="post" action="/session/logout" style="display:inline"><button>Sign out</button></form>')
+   if(showOperations){
+    let summary
+    try{summary=await operationsCheck(identity)}catch{log('operations_unavailable');return page(res,503,'Development data unavailable','<p>No operational data was returned.</p><a href="/session">Return</a>')}
+    if(record.exp<=now()||sessions.get(key)!==record){void revokeSession(key,record);return denied()}
+    if(!summary||!['totalLots','contactedLots','notContactedLots'].every(k=>Number.isSafeInteger(summary[k])&&summary[k]>=0)||summary.contactedLots+summary.notContactedLots!==summary.totalLots){log('operations_denied');return page(res,403,'Development data denied','<p>No operational data was returned.</p><a href="/session">Return</a>')}
+    log('synthetic_operations_read_verified')
+    return page(res,200,'Test HOA operational summary','<p>Synthetic development records only.</p><p>Total active lots: '+summary.totalLots+'</p><p>Contacted lots: '+summary.contactedLots+'</p><p>Not contacted: '+summary.notContactedLots+'</p><a href="/session">Return to session</a>')
+   }
+   return page(res,200,'Development session active','<p>Test identity and active test HOA membership verified. Access to the other test HOA remains denied.</p><p>No real HOA data, administrator functions or AI are available. This short session expires automatically.</p><a href="/session">Recheck session</a> '+(operationsCheck?'<a href="/session/operations">View test HOA summary</a> ':'')+'<form method="post" action="/session/logout" style="display:inline"><button>Sign out</button></form>')
   }catch{void revokeSession(key,record);return denied()}
   finally{record.busy=false}
  }
@@ -129,6 +137,7 @@ function createProbe(cfg,{fetchImpl=fetch,now=Date.now,membershipCheck=null,logg
    return page(res,200,'CommunityPortal Development','<p>Verify secure sign-in with the test account. No HOA records or live AI services are available.</p><form method="post" action="/auth/login"><button>Test ZITADEL sign-in</button></form>'+ (sessionEnabled?'<p>Or test a short server-side session using the same test identity.</p><form method="post" action="/auth/session/login"><button>Test secure session</button></form>':''),cfg.issuer)
   }
   if(sessionEnabled&&req.method==='GET'&&req.url==='/session')return sessionPage(req,res)
+  if(sessionEnabled&&typeof operationsCheck==='function'&&req.method==='GET'&&req.url==='/session/operations')return sessionPage(req,res,true)
   if(sessionEnabled&&req.method==='POST'&&req.url==='/session/logout'){
    if(req.headers.origin!==cfg.origin)return page(res,403,'Invalid origin','')
    return logout(req,res)
