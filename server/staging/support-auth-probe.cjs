@@ -2,6 +2,7 @@
 const {randomBytes,createHash,timingSafeEqual}=require('node:crypto')
 const {validSummary,renderDashboard}=require('./support-dashboard.cjs')
 const {validCommand,renderRegistry}=require('./support-registry.cjs')
+const {renderAdministrationCenter,renderDatabaseInfo}=require('./support-database-info.cjs')
 const {createIntrospectionVerifier,tokenPattern}=require('../security/token-introspection.cjs')
 const rand=()=>randomBytes(32).toString('base64url')
 const idPattern=/^[A-Za-z0-9_-]{43}$/
@@ -58,7 +59,7 @@ async function checkIntrospectionCredentials(cfg,{fetchImpl=fetch,logger=code=>c
  const result=await verify('invalid-probe-'+rand())
  if(result)log('unexpected_active_token')
 }
-function createProbe(cfg,{fetchImpl=fetch,now=Date.now,membershipCheck=null,operationsCheck=null,registryCheck=null,logger=code=>console.info("CommunityPortal auth probe: "+code)}={}){
+function createProbe(cfg,{fetchImpl=fetch,now=Date.now,membershipCheck=null,operationsCheck=null,registryCheck=null,databaseInfo=null,logger=code=>console.info("CommunityPortal auth probe: "+code)}={}){
  // Only fixed stage labels; no request data, IDs, provider messages or tokens.
  const log=code=>{try{logger(code)}catch{}}
  const tx=new Map(),results=new Map(),sessions=new Map()
@@ -104,6 +105,15 @@ function createProbe(cfg,{fetchImpl=fetch,now=Date.now,membershipCheck=null,oper
    const ok=identity?.subject===cfg.subject&&await membershipCheck(identity)===true
    if(!ok||record.exp<=now()||sessions.get(key)!==record){void revokeSession(key,record);return denied()}
    log('synthetic_session_revalidated')
+   if(view==='admin')return page(res,200,'Administration Center',renderAdministrationCenter({registryEnabled:!!registryCheck,databaseEnabled:!!databaseInfo}))
+   if(view==='database'){
+    const [ops,registry]=await Promise.allSettled([Promise.resolve().then(()=>operationsCheck(identity)),typeof registryCheck==='function'?Promise.resolve().then(()=>registryCheck(identity)):Promise.resolve(null)])
+    if(record.exp<=now()||sessions.get(key)!==record){void revokeSession(key,record);return denied()}
+    const summary=ops.status==='fulfilled'&&validSummary(ops.value)?ops.value:null
+    const registryStatus=typeof registryCheck!=='function'?'disabled':registry.status==='fulfilled'&&Array.isArray(registry.value?.residents)&&Array.isArray(registry.value?.assignments)?'verified':'failed'
+    log(summary?'synthetic_database_information_verified':'synthetic_database_information_unavailable')
+    return page(res,summary&&registryStatus!=='failed'?200:503,'Database &amp; Integrations',renderDatabaseInfo(databaseInfo,{summary,registryStatus,checkedAt:new Date(now()).toISOString()}))
+   }
    if(view==='registry'||view==='registry-write'){
     if(record.exp<=now()+15000)return page(res,401,'Session expiring','<p>Sign in again before making a registry change.</p><a href="/">Return</a>')
     if(view==='registry-write'){
@@ -119,7 +129,7 @@ function createProbe(cfg,{fetchImpl=fetch,now=Date.now,membershipCheck=null,oper
      try{const result=await registryCheck(identity,command);if(result?.updated!==true)return page(res,403,'Registry change denied','<a href="/admin/registry">Reload registry</a>');log('synthetic_registry_change_verified');return redirect(res,'/admin/registry')}
      catch{log('synthetic_registry_change_rejected');return page(res,409,'Registry change not accepted','<p>Check registration status, existing primary designation, or active lot. Refresh before retrying.</p><a href="/admin/registry">Reload registry</a>')}
     }
-    try{const data=await registryCheck(identity);if(!data||record.exp<=now()||sessions.get(key)!==record)return denied();record.csrf=rand();return page(res,200,'Resident and lot administration',renderRegistry(data,record.csrf))}
+    try{const data=await registryCheck(identity);if(!data||record.exp<=now()||sessions.get(key)!==record)return denied();record.csrf=rand();return page(res,200,'Resident and lot administration',renderRegistry(data,record.csrf,!!databaseInfo))}
     catch{return page(res,503,'Registry unavailable','<a href="/session">Return</a>')}
    }
    if(view==='operations'||view==='dashboard'){
@@ -129,11 +139,11 @@ function createProbe(cfg,{fetchImpl=fetch,now=Date.now,membershipCheck=null,oper
     if(!validSummary(summary)){log('operations_denied');return page(res,403,'Development data denied','<p>No operational data was returned.</p><a href="/session">Return</a>')}
     log('synthetic_operations_read_verified')
     if(view==='dashboard'){
-     headers(res);res.writeHead(200);return res.end(renderDashboard(summary))
+     headers(res);res.writeHead(200);return res.end(renderDashboard(summary,{adminEnabled:!!databaseInfo}))
     }
     return page(res,200,'Test HOA operational summary','<p>Synthetic development records only.</p><p>Total active lots: '+summary.totalLots+'</p><p>Contacted lots: '+summary.contactedLots+'</p><p>Not contacted: '+summary.notContactedLots+'</p><a href="/session">Return to session</a>')
    }
-   return page(res,200,'Development session active','<p>Test identity and active test HOA membership verified. Access to the other test HOA remains denied.</p><p>No real HOA data or AI are available. This short session expires automatically.</p><a href="/session">Recheck session</a> '+(operationsCheck?'<a href="/dashboard">Open development dashboard</a> <a href="/session/operations">View test HOA summary</a> ':'')+(registryCheck?'<a href="/admin/registry">Manage test residents and lots</a> ':'')+'<form method="post" action="/session/logout" style="display:inline"><button>Sign out</button></form>')
+   return page(res,200,'Development session active','<p>Test identity and active test HOA membership verified. Access to the other test HOA remains denied.</p><p>No real HOA data or AI are available. This short session expires automatically.</p><a href="/session">Recheck session</a> '+(operationsCheck?'<a href="/dashboard">Open development dashboard</a> <a href="/session/operations">View test HOA summary</a> ':'')+(databaseInfo?'<a href="/admin">Administration Center</a> ':'')+(registryCheck?'<a href="/admin/registry">Manage test residents and lots</a> ':'')+'<form method="post" action="/session/logout" style="display:inline"><button>Sign out</button></form>')
   }catch{void revokeSession(key,record);return denied()}
   finally{record.busy=false}
  }
@@ -163,6 +173,8 @@ function createProbe(cfg,{fetchImpl=fetch,now=Date.now,membershipCheck=null,oper
   if(sessionEnabled&&req.method==='GET'&&req.url==='/session')return sessionPage(req,res)
   if(sessionEnabled&&typeof operationsCheck==='function'&&req.method==='GET'&&req.url==='/session/operations')return sessionPage(req,res,'operations')
   if(sessionEnabled&&typeof operationsCheck==='function'&&req.method==='GET'&&req.url==='/dashboard')return sessionPage(req,res,'dashboard')
+  if(sessionEnabled&&databaseInfo&&req.method==='GET'&&req.url==='/admin')return sessionPage(req,res,'admin')
+  if(sessionEnabled&&databaseInfo&&typeof operationsCheck==='function'&&req.method==='GET'&&req.url==='/admin/database')return sessionPage(req,res,'database')
   if(sessionEnabled&&typeof registryCheck==='function'&&req.url==='/admin/registry'&&req.method==='GET')return sessionPage(req,res,'registry')
   if(sessionEnabled&&typeof registryCheck==='function'&&req.url==='/admin/registry'&&req.method==='POST')return sessionPage(req,res,'registry-write')
   if(sessionEnabled&&req.method==='POST'&&req.url==='/session/logout'){
