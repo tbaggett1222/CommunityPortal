@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from "react";
+import { buildCovenantReport } from "./covenant-report.mjs";
 
 // ── PALETTE & CONSTANTS ──────────────────────────────────────────────────────
 const C = {
@@ -2521,12 +2522,14 @@ function ReviewFindings({findings}) {
     (f.evidence||[]).length>0&&h("details",null,h("summary",{style:{fontSize:12,cursor:"pointer",color:C.forest}},"Source evidence ("+f.evidence.length+")"),f.evidence.map((e,j)=>h("div",{key:j,style:{fontSize:12,lineHeight:1.6,marginTop:8}},h("strong",null,e.document+" · page "+e.page+(e.section?" · "+e.section:"")),h("div",null,e.quote))))
   )));
 }
-function ReviewRiskCoverage({review,isDraft=false}) {
+function ReviewRiskCoverage({review,isDraft=false,record=null}) {
   const h=React.createElement;
   const cards=Object.entries(COVENANT_RISK_DOMAINS).map(([id,domain])=>({id,...domain,...(review?.risks||[]).find(r=>r.id===id)}));
   const palette={critical:C.danger,high:"#9A3412",medium:C.amber,low:C.success,unknown:C.muted};
   const stateLabel={not_assessed:"Not assessed",detail_missing:"Details incomplete",disagreement:"Provider disagreement",uncertain:"Needs clarification",candidate:isDraft?"AI finding — draft":"AI finding — reviewed for publication"};
+  const reason=!reviewApiBase()?"Secure covenant review service is not configured for this deployment.":record?.state==="unavailable"?"The secure review service could not be reached or authentication is required.":!record?"Checking for a published review…":"No approved source-backed review has been published.";
   return h("div",null,h("div",{style:S.cardTitle},"Risk of inaction — comprehensive review"),
+    !review&&!isDraft&&h("div",{style:S.alert("info")},h("strong",null,"Assessment status: "),reason," An authorized administrator must upload sources, run the automated review, inspect the evidence and publish the reviewed findings. No severity is inferred from a missing review."),
     h("p",{style:{fontSize:13,color:C.muted,lineHeight:1.6}},review?(isDraft?"Draft AI findings; not published. Review source evidence and unresolved differences.":"Published AI findings with source evidence. Risk levels are not legal determinations; unresolved differences remain visible."):"These are review categories, not findings about this HOA. No approved AI assessment is available yet. They remain unassessed until documents are reviewed."),
     cards.map(c=>h("div",{key:c.id,style:{...S.card,borderLeft:"4px solid "+(palette[c.severity]||C.border)}},
       h("span",{style:S.badge(palette[c.severity]||C.muted,C.parchmentDark)},c.coverage==="candidate"&&c.severity&&c.severity!=="unknown"?c.severity.toUpperCase()+" — AI assessment":stateLabel[c.coverage]||"Not assessed"),
@@ -2538,7 +2541,7 @@ function ReviewRiskCoverage({review,isDraft=false}) {
 }
 function ReviewPublishedSection({record,kind}) {
   const h=React.createElement,review=record?.state==="published"?record.review:null;
-  if(kind==="risks")return h(ReviewRiskCoverage,{review});
+  if(kind==="risks")return h(ReviewRiskCoverage,{review,record});
   if(!review)return null;
   const rows=kind==="documents"?review.documents:review.comparison;
   return h("div",null,h("div",{style:S.alert("info")},"Published source-backed AI review · "+String(record.publishedAt||"").slice(0,10)+". Independent provider findings are not legal determinations."),
@@ -3068,90 +3071,89 @@ function AdminDocumentsPage({ user, docs, onAddDocument, onDeleteDocument, onCon
 }
 
 // ── COMPARISON PAGE ──────────────────────────────────────────────────────────
-function ComparisonPage({ docs }) {
-  const analysis = buildUploadDrivenAnalysisModel(docs);
-  const hasData = analysis.docs.length > 0;
-  const risk = {
-    critical: { label: "Critical", c: C.danger, bg: C.dangerLight },
-    high: { label: "High", c: "#9A3412", bg: "#FFEDD5" },
-    medium: { label: "Medium", c: C.amber, bg: C.amberLight },
-    low: { label: "Low", c: C.success, bg: C.successLight },
+function CovenantReportButton({docs,record}) {
+  const [error,setError]=useState("");
+  const download=()=>{
+    setError("");
+    try {
+      const html=buildCovenantReport({analysis:buildUploadDrivenAnalysisModel(docs),record,domains:COVENANT_RISK_DOMAINS});
+      const url=URL.createObjectURL(new Blob([html],{type:"text/html;charset=utf-8"}));
+      const link=document.createElement("a");
+      link.href=url;link.download="communityportal-covenant-comparison-report.html";
+      document.body.appendChild(link);
+      try{link.click();}finally{link.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);}
+    }catch{setError("Could not generate the report. Please try again.");}
   };
-
-  if (!hasData) {
-    return (
-      <div>
-        <div style={S.alert("info")}>
-          <strong>Upload-driven comparison is waiting for source files.</strong> Upload covenant documents in Admin Tools to generate side-by-side analysis.
+  return <div style={{...S.card,display:"flex",alignItems:"center",justifyContent:"space-between",gap:12,flexWrap:"wrap"}}>
+    <div><div style={S.cardTitle}>Comparison and risk report</div><div style={{fontSize:13,color:C.muted}}>Includes all uploaded comparison columns, published findings when available, and assessment coverage. Open the downloaded report and print or save as PDF.</div>{error&&<p role="alert" style={{color:C.danger}}>{error}</p>}</div>
+    <button type="button" style={S.btn("primary")} onClick={download}>Generate report</button>
+  </div>;
+}
+function ComparisonPage({ docs, publishedReview }) {
+  const analysis=buildUploadDrivenAnalysisModel(docs);
+  const [mode,setMode]=useState(()=>typeof window!=="undefined"&&window.innerWidth<=MOBILE_BREAKPOINT_PX?"topics":"table");
+  const [selection,setSelection]=useState(null);
+  const indexes=analysis.columns.map((_,i)=>i).filter(i=>selection===null||selection.includes(analysis.columns[i].id));
+  const toggle=id=>setSelection(previous=>{
+    const active=previous===null?analysis.columns.map(c=>c.id):previous;
+    return active.includes(id)?active.filter(x=>x!==id):[...active,id];
+  });
+  const risk={
+    critical:{label:"Critical signal",c:C.danger,bg:C.dangerLight},
+    high:{label:"High signal",c:"#9A3412",bg:"#FFEDD5"},
+    medium:{label:"Review needed",c:C.amber,bg:C.amberLight},
+    low:{label:"Low signal",c:C.muted,bg:C.parchmentDark},
+  };
+  const insightRows=analysis.rows.filter(row=>row.risk==="critical"||row.risk==="high").slice(0,3);
+  const hasPublished=publishedReview?.state==="published"&&!!publishedReview.review;
+  if(!analysis.docs.length&&!hasPublished)return <div style={S.alert("info")}><strong>Upload-driven comparison is waiting for source files.</strong> Upload covenant documents in Admin Tools to generate a preliminary comparison.</div>;
+  return <div>
+    <CovenantReportButton docs={docs} record={publishedReview}/>
+    {hasPublished&&<ReviewPublishedSection kind="comparison" record={publishedReview}/>}
+    {!!analysis.docs.length&&<>
+      <div style={S.alert("warn")}><strong>Preliminary keyword preview — not an AI legal review:</strong> these signals can be incomplete or inaccurate. Do not infer missing clauses or agreement from failed extraction. Recommendations are suggestions for review, not adopted standards.</div>
+      {insightRows.length>0&&<div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(min(220px,100%),1fr))",gap:12,marginBottom:12}}>
+        {insightRows.map(row=>{const ri=risk[row.risk]||risk.medium;return <div key={row.topic} style={{...S.card,marginBottom:0,borderTop:"3px solid "+ri.c}}><div style={{fontWeight:700,fontSize:13,color:ri.c,marginBottom:6}}>{row.topic}</div><div style={{fontSize:12,color:C.muted,lineHeight:1.6}}>{row.riskReason}</div></div>;})}
+      </div>}
+      <div style={S.card}>
+        <div style={S.cardTitle}>Compare covenant provisions</div>
+        <p style={{fontSize:13,color:C.muted}}>{indexes.length} of {analysis.columns.length} uploaded documents shown. Select any combination, or compare all. Reports always include every document. Risk signals and suggested actions refer to all uploaded documents.</p>
+        <div role="group" aria-label="Comparison layout" style={{display:"flex",gap:8,flexWrap:"wrap",marginBottom:12}}>
+          <button type="button" aria-pressed={mode==="table"} style={S.btn(mode==="table"?"primary":"outline")} onClick={()=>setMode("table")}>Side by side</button>
+          <button type="button" aria-pressed={mode==="topics"} style={S.btn(mode==="topics"?"primary":"outline")} onClick={()=>setMode("topics")}>By provision</button>
         </div>
+        <details>
+          <summary style={{cursor:"pointer",fontWeight:600,color:C.forest}}>Select documents to display</summary>
+          <div style={{display:"flex",gap:8,flexWrap:"wrap",margin:"10px 0"}}>
+            <button type="button" style={S.btn("outline")} onClick={()=>setSelection(null)}>Show all</button>
+            {analysis.columns.length>3&&<button type="button" style={S.btn("outline")} onClick={()=>setSelection(analysis.columns.slice(0,3).map(c=>c.id))}>First three</button>}
+          </div>
+          <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(min(200px,100%),1fr))",gap:8}}>
+            {analysis.columns.map((col,i)=><label key={col.id+"-"+i} style={{display:"flex",gap:8,alignItems:"flex-start",fontSize:13,overflowWrap:"anywhere"}}><input type="checkbox" checked={indexes.includes(i)} onChange={()=>toggle(col.id)}/>{col.label}</label>)}
+          </div>
+        </details>
       </div>
-    );
-  }
-
-  const insightRows = analysis.rows
-    .filter((row) => row.risk === "critical" || row.risk === "high")
-    .slice(0, 3);
-
-  return (
-    <div>
-      <div style={S.alert("warn")}>
-        <strong>Preliminary keyword preview — not an AI legal review:</strong> these signals can be incomplete or inaccurate. Do not infer missing clauses or agreement from failed extraction.
-      </div>
-      <div style={S.alert("info")}>
-        {analysis.docs.length} uploaded document{analysis.docs.length === 1 ? "" : "s"} are included in this analysis.
-      </div>
-
-      {insightRows.length > 0 && (
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: 12, marginBottom: 12 }}>
-          {insightRows.map((row, idx) => {
-            const ri = risk[row.risk] || risk.medium;
-            return (
-              <div key={`${row.topic}-${idx}`} style={{ ...S.card, marginBottom: 0, borderTop: `3px solid ${ri.c}` }}>
-                <div style={{ fontWeight: 700, fontSize: 13, color: ri.c, marginBottom: 6 }}>{row.topic}</div>
-                <div style={{ fontSize: 12, color: C.muted, lineHeight: 1.6 }}>{row.riskReason}</div>
-              </div>
-            );
-          })}
-        </div>
-      )}
-
-      <div style={{ ...S.card, padding: 0, overflow: "hidden" }}>
-        <div style={{ overflowX: "auto" }}>
-          <table style={S.table}>
-            <thead>
-              <tr>
-                <th style={{ ...S.th, minWidth: 190 }}>Provision signal</th>
-                {analysis.columns.map((column) => (
-                  <th key={column.id} style={{ ...S.th, minWidth: 220 }}>{column.label}</th>
-                ))}
-                <th style={{ ...S.th, minWidth: 90 }}>Risk</th>
-                <th style={{ ...S.th, minWidth: 260 }}>Recommended action</th>
-              </tr>
-            </thead>
-            <tbody>
-              {analysis.rows.map((row, rowIdx) => {
-                const ri = risk[row.risk] || risk.medium;
-                return (
-                  <tr key={`${row.topic}-${rowIdx}`} style={{ background: rowIdx % 2 === 0 ? C.white : C.parchment }}>
-                    <td style={{ ...S.td, fontWeight: 700, fontSize: 12, color: C.forest }}>{row.topic}</td>
-                    {row.values.map((value, valueIdx) => (
-                      <td key={`${row.topic}-${valueIdx}`} style={S.td}>{value}</td>
-                    ))}
-                    <td style={S.td}>
-                      <span style={S.badge(ri.c, ri.bg)}>{ri.label}</span>
-                    </td>
-                    <td style={{ ...S.td, fontSize: 12, color: C.forest, fontWeight: 500, borderLeft: `2px solid ${C.stone}` }}>
-                      {row.recommendation}
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
+      {indexes.length===0?<div style={S.alert("info")}>Choose at least one document to display.</div>:mode==="table"?<div style={{...S.card,padding:0,overflow:"hidden"}}>
+        <p style={{padding:"10px 12px",margin:0,fontSize:12,color:C.muted}}>Scroll horizontally to view more documents and the suggested action. The provision column stays visible.</p>
+        <div tabIndex={0} role="region" aria-label="Scrollable covenant comparison table" style={{overflow:"auto",maxHeight:"70vh"}}>
+          <table style={{...S.table,borderCollapse:"separate",borderSpacing:0,tableLayout:"fixed",minWidth:162+indexes.length*205+360}}>
+            <thead><tr>
+              <th scope="col" style={{...S.th,position:"sticky",top:0,left:0,zIndex:4,width:150}}>Provision</th>
+              {indexes.map(i=><th scope="col" key={analysis.columns[i].id+"-"+i} style={{...S.th,position:"sticky",top:0,zIndex:2,width:205,overflowWrap:"anywhere"}}>{analysis.columns[i].label}</th>)}
+              <th scope="col" style={{...S.th,position:"sticky",top:0,zIndex:2,width:120}}>Keyword signal</th>
+              <th scope="col" style={{...S.th,position:"sticky",top:0,zIndex:2,width:240}}>Suggested action</th>
+            </tr></thead>
+            <tbody>{analysis.rows.map((row,idx)=>{const ri=risk[row.risk]||risk.medium;const bg=idx%2===0?C.white:C.parchment;return <tr key={row.topic+"-"+idx} style={{background:bg}}>
+              <th scope="row" style={{...S.td,textAlign:"left",fontWeight:700,fontSize:12,color:C.forest,position:"sticky",left:0,zIndex:1,background:bg,boxShadow:"2px 0 3px #0001",overflowWrap:"anywhere"}}>{row.topic}</th>
+              {indexes.map(i=><td key={i} style={{...S.td,overflowWrap:"anywhere"}}>{row.values[i]}</td>)}
+              <td style={S.td}><span style={S.badge(ri.c,ri.bg)}>{ri.label}</span><div style={{fontSize:12,marginTop:6}}>{row.riskReason}</div></td>
+              <td style={{...S.td,color:C.forest,borderLeft:"2px solid "+C.stone,overflowWrap:"anywhere"}}>{row.recommendation}</td>
+            </tr>;})}</tbody>
           </table>
         </div>
-      </div>
-    </div>
-  );
+      </div>:<div>{analysis.rows.map((row,idx)=>{const ri=risk[row.risk]||risk.medium;return <section key={row.topic+"-"+idx} style={{...S.card,borderTop:"3px solid "+ri.c}}><h3 style={S.cardTitle}>{row.topic}</h3><span style={S.badge(ri.c,ri.bg)}>{ri.label}</span><p style={{fontSize:13,color:C.muted}}>{row.riskReason}</p><div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(min(200px,100%),1fr))",gap:10}}>{indexes.map(i=><div key={i} style={{background:C.parchment,border:"1px solid "+C.border,borderRadius:6,padding:12,overflowWrap:"anywhere"}}><strong style={{fontSize:13,color:C.forest}}>{analysis.columns[i].label}</strong><p style={{fontSize:13,lineHeight:1.6,marginBottom:0}}>{row.values[i]}</p></div>)}</div><p style={{fontSize:13,marginBottom:0}}><strong>Suggested action:</strong> {row.recommendation}</p></section>;})}</div>}
+    </>}
+  </div>;
 }
 
 // ── PROPOSED UNIFIED CC&R PAGE ───────────────────────────────────────────────
@@ -3457,7 +3459,7 @@ function RisksPage({ docs }) {
     ? analysis.risks
     : [{
       title: "No conflict signal captured — review required",
-      risk: "low",
+      risk: "medium",
       detail: "Keyword signals cannot establish that the documents agree.",
       recommendation: "Continue documenting board decisions and keep uploads current.",
     }];
@@ -8596,9 +8598,9 @@ const handleSaveModuleSettings = draft => {
           {page === "admin-modules" && canEditBranding(user,adminAccessGrades,adminAccessEntries) && <><AdminCovenantReviewPanel/><AdminModulesPage settings={moduleSettings} onSave={handleSaveModuleSettings} onReset={handleResetModuleSettings}/></>}
           {page === "admin-branding" && canEditBranding(user,adminAccessGrades,adminAccessEntries) && <AdminBrandingPage brandingSettings={brandingSettings} onSaveBranding={handleSaveBranding} onResetBranding={handleResetBranding}/>}
           {page === "documents" && modulePageEnabled("documents",moduleSettings.modules) && <><ReviewPublishedSection kind="documents" record={publishedReview}/><DocumentsPage docs={covenantDocs} publishedReview={publishedReview}/></>}
-          {page === "comparison" && modulePageEnabled("comparison",moduleSettings.modules) && (publishedReview?.state==="published"?<ReviewPublishedSection kind="comparison" record={publishedReview}/>:<ComparisonPage docs={covenantDocs}/>)}
+          {page === "comparison" && modulePageEnabled("comparison",moduleSettings.modules) && <ComparisonPage docs={covenantDocs} publishedReview={publishedReview}/>}
           {page === "proposed" && modulePageEnabled("proposed",moduleSettings.modules) && <ProposedCovenantPage/>}
-          {page === "risks" && modulePageEnabled("risks",moduleSettings.modules) && <><ReviewPublishedSection kind="risks" record={publishedReview}/>{publishedReview?.state!=="published"&&<RisksPage docs={covenantDocs}/>}</>}
+          {page === "risks" && modulePageEnabled("risks",moduleSettings.modules) && <><CovenantReportButton docs={covenantDocs} record={publishedReview}/><ReviewPublishedSection kind="risks" record={publishedReview}/>{publishedReview?.state!=="published"&&<RisksPage docs={covenantDocs}/>}</>}
           {page === "str" && modulePageEnabled("str",moduleSettings.modules) && <STRPage user={user} votes={votes} voteLedger={voteLedger} onVote={handleVote} totalLots={totalLots} votesNeeded={votesNeeded}/>}
           {page === "profile" && !user.isAdmin && <ProfilePage user={user} voteLedger={voteLedger} onUpdateProfile={handleUpdateProfile} onChangeVotingPassword={handleChangeVotingPassword}/>}
           {page === "comments" && modulePageEnabled("comments",moduleSettings.modules) && <CommentsPage user={user} comments={comments} onAdd={handleAddComment} onUpdate={handleUpdateComment} onDelete={handleDeleteComment}/>}
