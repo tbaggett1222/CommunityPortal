@@ -37,9 +37,11 @@ for(const file of ['app.js','src/App.tsx']){
   assert.equal(nodes(planned,'button').length,0)
   const buttons=nodes(tree,'button');assert.ok(buttons.every(b=>b.props.style.minHeight>=44))
   for(const b of buttons)b.props.onClick()
-  assert.ok(clicks.includes('documents')&&clicks.includes('admin-database')&&clicks.includes('comments'))
+  assert.equal(buttons.length,6)
+  assert.ok(clicks.includes('documents')&&clicks.includes('admin-votes')&&clicks.includes('comments')&&clicks.includes('records'))
   assert.ok(clicks.every(id=>[...all,...admin,{id:'records'}].some(a=>a.id===id)))
   const grid=nodes(tree,'div').find(x=>x.props['aria-label']==='Community modules')
-  assert.match(grid.props.style.gridTemplateColumns,/min\(100%,340px\)/)
+  assert.match(grid.props.style.gridTemplateColumns,/max\(220px,30%\)/)
+  assert.equal(new Set(buttons.map(b=>b.props.style.minHeight)).size,1)
  })
 }

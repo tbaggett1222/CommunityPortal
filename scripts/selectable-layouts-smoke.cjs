@@ -19,8 +19,8 @@ const root=path.resolve(__dirname,'..'),files={'/':'index.html','/app.js':'app.j
     assert.equal(await page.locator('#personal-layout').count(),0)
     assert.equal(await nav.getAttribute('data-portal-layout'),'workspace')
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1),false)
-    const gov=hub.locator('[aria-label="Governance & CC&Rs actions"]')
-    assert.equal(await gov.getByRole('button').count(),6)
+    const gov=hub.locator('article[aria-labelledby="module-governance"]')
+    assert.equal(await gov.getByRole('button').count(),1)
     assert.equal(await hub.getByRole('button',{name:'Records Management',exact:true}).count(),role==='full_admin'?1:0)
     if(role==='full_admin'){
      await hub.getByRole('button',{name:'Records Management',exact:true}).click()

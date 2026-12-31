@@ -25905,15 +25905,15 @@ function managementHomeTiles(navItems, adminSections, isAdmin) {
   const available = new Map([...navItems, ...adminSections].map(item => [item.id,item.label]));
   const links = ids => ids.filter(id => available.has(id)).map(id => ({id,label:available.get(id)}));
   const tiles = [
-    {id:"dashboard",title:"Community Dashboard",icon:"dash",description:"Community participation, outreach and campaign reporting.",ids:["dashboard"]},
-    {id:"governance",title:"Governance & CC&Rs",icon:"doc",description:"Governing documents, comparison, risk review and voting.",ids:["home","documents","comparison","proposed","risks","str"],requiresAny:["documents","comparison","proposed","risks","str"]},
+    {id:"dashboard",title:"Community Dashboard",icon:"dash",description:"Participation, outreach and campaigns",ids:["dashboard"]},
+    {id:"governance",title:"Governance & CC&Rs",icon:"doc",description:"Documents, comparison, risks and voting",ids:["home","documents","comparison","proposed","risks","str"],requiresAny:["documents","comparison","proposed","risks","str"]},
     {id:"architecture",title:"Architectural Review",icon:"home",description:"ACC guidelines, building requirements, applications and approvals.",ids:[],planned:true},
-    {id:"records",title:"Records Management",icon:"database",description:"Document library and version history.",ids:["records"],planned:true,limited:"Private document library; secure upload connection pending."},
+    {id:"records",title:"Records Management",icon:"database",description:"Document library and version history",ids:["records"],planned:true,limited:"Private document library; secure upload connection pending."},
     {id:"finance",title:"Finance & Billing",icon:"doc",description:"Invoices, dues, expenses, budgets and taxes.",ids:[],planned:true},
     {id:"operations",title:"Maintenance & Operations",icon:"warn",description:"Work orders, contractors, inspections and maintenance records.",ids:[],planned:true},
-    {id:"residents",title:"Residents & Lots",icon:"user",description:"Resident profile and voting roster.",ids:isAdmin?["admin-votes"]:["profile"]},
-    {id:"communications",title:"Communications",icon:"chat",description:"Community comments and feedback.",ids:["comments"]},
-    {id:"administration",title:"Administration Center",icon:"lock",description:"Administrator tools, modules, branding and database configuration.",ids:["admin-votes","admin-docs","admin-branding","admin-modules","admin-database"]}
+    {id:"residents",title:"Residents & Lots",icon:"user",description:"Resident profile and voting roster",ids:isAdmin?["admin-votes"]:["profile"]},
+    {id:"communications",title:"Communications",icon:"chat",description:"Community comments and feedback",ids:["comments"]},
+    {id:"administration",title:"Administration Center",icon:"lock",description:"Modules, branding and database",ids:["admin-votes","admin-docs","admin-branding","admin-modules","admin-database"]}
   ];
   return tiles.flatMap(tile => {
     if (tile.requiresAny && !tile.requiresAny.some(id=>available.has(id))) return [];
@@ -25936,22 +25936,29 @@ function ManagementHome({brandingSettings,navItems,adminSections,isAdmin,navigat
  const h=import_react.default.createElement;
  const tiles=managementHomeTiles(navItems,adminSections,isAdmin);
  const activeTiles=tiles.filter(tile=>!tile.unavailable),plannedTiles=tiles.filter(tile=>tile.unavailable);
- return h("section",{"aria-labelledby":"management-home-heading",style:{display:"flex",flexDirection:"column",gap:18,minWidth:0}},
-  h("header",{style:{background:C.white,border:"1px solid "+C.border,borderRadius:12,padding:"22px 24px",display:"flex",flexWrap:"wrap",alignItems:"center",justifyContent:"space-between",gap:14}},
-   h("div",{style:{minWidth:0,flex:"1 1 240px"}},h("div",{style:{fontSize:13,color:C.muted,marginBottom:5}},brandingSettings.platformName),
-    h("h1",{id:"management-home-heading",style:{fontFamily:"Georgia,serif",fontSize:28,lineHeight:1.2,color:C.forest,margin:"0 0 8px",overflowWrap:"anywhere"}},brandingSettings.portalTitle),
-    h("p",{style:{fontSize:14,margin:0,color:C.muted}},"Community workspace")),
-   h("span",{style:{...S.badge(C.forest,C.parchmentDark),minHeight:24}},isAdmin?"Administrator":"Resident")),
-  h("h2",{style:{fontFamily:"Georgia,serif",fontSize:19,margin:0,color:C.forest}},"Your workspaces"),
-  h("div",{"aria-label":"Community modules",style:{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(min(100%,340px),1fr))",gap:14,alignItems:"stretch"}},
-   ...activeTiles.map(tile=>h("article",{key:tile.id,"aria-labelledby":"module-"+tile.id,style:{background:C.white,border:"1px solid "+C.border,borderRadius:12,padding:18,minWidth:0,display:"flex",flexDirection:"column",gap:12}},
-    h("div",{style:{display:"flex",alignItems:"flex-start",gap:12}},h("span",{"aria-hidden":true,style:{width:38,height:38,flexShrink:0,display:"grid",placeItems:"center",borderRadius:9,background:C.parchmentDark,color:C.forest}},h(Icon[tile.icon])),
-     h("div",{style:{flex:1,minWidth:0}},h("h2",{id:"module-"+tile.id,style:{margin:"0 0 6px",fontSize:17,fontWeight:700,color:C.forest,lineHeight:1.3}},tile.title),h("p",{style:{margin:0,color:C.muted,fontSize:13,lineHeight:1.55}},tile.description))),
-    tile.limited&&h("p",{style:{margin:0,color:C.muted,fontSize:12,lineHeight:1.4}},tile.limited),
-    h("div",{"aria-label":tile.title+" actions",style:{display:"grid",gridTemplateColumns:tile.actions.length>1?"repeat(2,minmax(0,1fr))":"minmax(0,1fr)",gap:8,alignItems:"stretch"}},
-     ...tile.actions.map(action=>h("button",{key:action.id,type:"button",style:{...S.btn("outline"),fontSize:12,minHeight:44,padding:"8px 10px",minWidth:0,width:"100%",justifyContent:"center",textAlign:"center",whiteSpace:"normal",overflowWrap:"anywhere"},onClick:()=>navigateToPage(action.id)},action.label)))))),
-  plannedTiles.length>0&&h("section",{"aria-label":"Planned modules",style:{...S.card,padding:16,margin:0}},h("h2",{style:{fontSize:16,margin:"0 0 8px",color:C.forest}},"Planned modules"),
-   h("div",{style:{display:"flex",flexWrap:"wrap",gap:8}},...plannedTiles.map(tile=>h("article",{key:tile.id,"aria-labelledby":"module-"+tile.id,style:{border:"1px solid "+C.border,borderRadius:8,padding:"10px 14px",flex:"1 1 210px"}},h("h3",{id:"module-"+tile.id,style:{margin:0,fontSize:14,color:C.forest}},tile.title),h("p",{style:{margin:"4px 0",fontSize:12,color:C.muted}},tile.description),h("span",{style:S.badge(C.muted,C.parchmentDark)},"Planned — not available"))))));
+ // Cap the responsive grid at three columns without viewport-dependent state.
+ const grid={display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(min(100%,max(220px,30%)),1fr))",gap:16,alignItems:"stretch"};
+ return h("section",{"aria-labelledby":"management-home-heading",style:{display:"flex",flexDirection:"column",gap:22,minWidth:0}},
+  h("header",{style:{display:"flex",alignItems:"baseline",flexWrap:"wrap",gap:"6px 14px"}},
+   h("h1",{id:"management-home-heading",style:{fontFamily:"Georgia,serif",fontSize:28,lineHeight:1.2,color:C.forest,margin:0,overflowWrap:"anywhere"}},brandingSettings.platformName||"CommunityPortal"),
+   brandingSettings.portalTitle&&brandingSettings.portalTitle!==brandingSettings.platformName&&h("span",{style:{fontSize:14,color:C.muted,overflowWrap:"anywhere"}},brandingSettings.portalTitle)),
+  h("div",{"aria-label":"Community modules",style:grid},
+   ...activeTiles.map(tile=>{
+    // One entry per module. Detailed links remain in the left navigation
+    // and existing Administration Center tabs. Never invent an unauthorized route.
+    const action=(tile.id==="governance"&&tile.actions.find(a=>a.id==="documents"))||tile.actions[0];
+    return h("article",{key:tile.id,"aria-labelledby":"module-"+tile.id,style:{minWidth:0,display:"flex"}},
+     h("button",{type:"button","aria-labelledby":"module-"+tile.id,"aria-describedby":"module-description-"+tile.id,className:"portal-module-card",onClick:()=>navigateToPage(action.id),
+      style:{background:C.white,border:"1px solid "+C.border,borderRadius:12,padding:"24px 16px",minWidth:0,width:"100%",minHeight:190,display:"flex",flexDirection:"column",alignItems:"center",justifyContent:"center",gap:10,textAlign:"center",cursor:"pointer",font:"inherit",whiteSpace:"normal",overflowWrap:"anywhere"}},
+      h("span",{"aria-hidden":true,style:{width:56,height:56,display:"grid",placeItems:"center",borderRadius:14,background:C.parchmentDark,color:C.forest,fontSize:24}},h(Icon[tile.icon])),
+      h("span",{id:"module-"+tile.id,style:{fontSize:17,fontWeight:700,color:C.forest,lineHeight:1.3}},tile.title),
+      h("span",{id:"module-description-"+tile.id,style:{color:C.muted,fontSize:13,lineHeight:1.45}},tile.description),
+      tile.limited&&h("span",{style:{fontSize:11,color:C.muted,lineHeight:1.4}},"Secure upload pending")));
+   })),
+  plannedTiles.length>0&&h("section",{"aria-label":"Planned modules",style:{display:"grid",gap:12,marginTop:4}},h("h2",{style:{fontSize:16,margin:0,color:C.forest}},"Planned, not available yet"),
+   h("div",{style:grid},...plannedTiles.map(tile=>h("article",{key:tile.id,"aria-labelledby":"module-"+tile.id,style:{border:"1px solid "+C.border,borderRadius:12,padding:"16px 12px",minHeight:64,display:"flex",alignItems:"center",justifyContent:"center",gap:10,background:C.parchmentDark,textAlign:"center",minWidth:0}},
+    h("span",{"aria-hidden":true,style:{color:C.muted,display:"grid",placeItems:"center",flexShrink:0}},h(Icon[tile.icon])),
+    h("span",{id:"module-"+tile.id,style:{fontSize:14,color:C.muted,fontWeight:600,overflowWrap:"anywhere"}},tile.title))))));
 }
 /* MANAGEMENT_HOME_END */
   function App() {
