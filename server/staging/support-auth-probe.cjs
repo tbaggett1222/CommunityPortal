@@ -1,6 +1,7 @@
 // Isolated development login and opt-in synthetic session diagnostic. No live HOA data.
 const {randomBytes,createHash,timingSafeEqual}=require('node:crypto')
 const {validSummary,renderDashboard}=require('./support-dashboard.cjs')
+const {validCommand,renderRegistry}=require('./support-registry.cjs')
 const {createIntrospectionVerifier,tokenPattern}=require('../security/token-introspection.cjs')
 const rand=()=>randomBytes(32).toString('base64url')
 const idPattern=/^[A-Za-z0-9_-]{43}$/
@@ -57,7 +58,7 @@ async function checkIntrospectionCredentials(cfg,{fetchImpl=fetch,logger=code=>c
  const result=await verify('invalid-probe-'+rand())
  if(result)log('unexpected_active_token')
 }
-function createProbe(cfg,{fetchImpl=fetch,now=Date.now,membershipCheck=null,operationsCheck=null,logger=code=>console.info("CommunityPortal auth probe: "+code)}={}){
+function createProbe(cfg,{fetchImpl=fetch,now=Date.now,membershipCheck=null,operationsCheck=null,registryCheck=null,logger=code=>console.info("CommunityPortal auth probe: "+code)}={}){
  // Only fixed stage labels; no request data, IDs, provider messages or tokens.
  const log=code=>{try{logger(code)}catch{}}
  const tx=new Map(),results=new Map(),sessions=new Map()
@@ -103,6 +104,24 @@ function createProbe(cfg,{fetchImpl=fetch,now=Date.now,membershipCheck=null,oper
    const ok=identity?.subject===cfg.subject&&await membershipCheck(identity)===true
    if(!ok||record.exp<=now()||sessions.get(key)!==record){void revokeSession(key,record);return denied()}
    log('synthetic_session_revalidated')
+   if(view==='registry'||view==='registry-write'){
+    if(record.exp<=now()+15000)return page(res,401,'Session expiring','<p>Sign in again before making a registry change.</p><a href="/">Return</a>')
+    if(view==='registry-write'){
+     if(req.headers.origin!==cfg.origin||!/^application\/x-www-form-urlencoded(?:;.*)?$/i.test(req.headers['content-type']||''))return page(res,403,'Invalid request','')
+     let raw='',size=0
+     for await(const chunk of req){size+=chunk.length;if(size>2048)return page(res,413,'Request too large','');raw+=chunk.toString('utf8')}
+     const f=new URLSearchParams(raw),keys=[...f.keys()]
+     if(new Set(keys).size!==keys.length||keys.some(k=>!['csrf','action','actor','lot','access'].includes(k))||!equal(f.get('csrf'),record.csrf))return page(res,403,'Invalid form','<a href="/admin/registry">Reload registry</a>')
+     record.csrf=null
+     const command={action:f.get('action'),actor:f.get('actor'),lot:f.get('lot'),access:f.get('access')}
+     if(!validCommand(command))return page(res,400,'Invalid registry command','<a href="/admin/registry">Reload registry</a>')
+     if(record.exp<=now()+15000||sessions.get(key)!==record)return denied()
+     try{const result=await registryCheck(identity,command);if(result?.updated!==true)return page(res,403,'Registry change denied','<a href="/admin/registry">Reload registry</a>');log('synthetic_registry_change_verified');return redirect(res,'/admin/registry')}
+     catch{log('synthetic_registry_change_rejected');return page(res,409,'Registry change not accepted','<p>Check registration status, existing primary designation, or active lot. Refresh before retrying.</p><a href="/admin/registry">Reload registry</a>')}
+    }
+    try{const data=await registryCheck(identity);if(!data||record.exp<=now()||sessions.get(key)!==record)return denied();record.csrf=rand();return page(res,200,'Resident and lot administration',renderRegistry(data,record.csrf))}
+    catch{return page(res,503,'Registry unavailable','<a href="/session">Return</a>')}
+   }
    if(view==='operations'||view==='dashboard'){
     let summary
     try{summary=await operationsCheck(identity)}catch{log('operations_unavailable');return page(res,503,'Development data unavailable','<p>No operational data was returned.</p><a href="/session">Return</a>')}
@@ -114,12 +133,13 @@ function createProbe(cfg,{fetchImpl=fetch,now=Date.now,membershipCheck=null,oper
     }
     return page(res,200,'Test HOA operational summary','<p>Synthetic development records only.</p><p>Total active lots: '+summary.totalLots+'</p><p>Contacted lots: '+summary.contactedLots+'</p><p>Not contacted: '+summary.notContactedLots+'</p><a href="/session">Return to session</a>')
    }
-   return page(res,200,'Development session active','<p>Test identity and active test HOA membership verified. Access to the other test HOA remains denied.</p><p>No real HOA data, administrator functions or AI are available. This short session expires automatically.</p><a href="/session">Recheck session</a> '+(operationsCheck?'<a href="/dashboard">Open development dashboard</a> <a href="/session/operations">View test HOA summary</a> ':'')+'<form method="post" action="/session/logout" style="display:inline"><button>Sign out</button></form>')
+   return page(res,200,'Development session active','<p>Test identity and active test HOA membership verified. Access to the other test HOA remains denied.</p><p>No real HOA data or AI are available. This short session expires automatically.</p><a href="/session">Recheck session</a> '+(operationsCheck?'<a href="/dashboard">Open development dashboard</a> <a href="/session/operations">View test HOA summary</a> ':'')+(registryCheck?'<a href="/admin/registry">Manage test residents and lots</a> ':'')+'<form method="post" action="/session/logout" style="display:inline"><button>Sign out</button></form>')
   }catch{void revokeSession(key,record);return denied()}
   finally{record.busy=false}
  }
  async function logout(req,res){
   const sid=readCookie(req,sessionCookie),key=sid&&digest(sid),record=key&&sessions.get(key)
+  if(record?.busy)return page(res,429,'Session busy','<p>Complete the current request before signing out.</p><a href="/session">Return</a>')
   res.setHeader('Set-Cookie',cookie(sessionCookie,'',0))
   const revoked=record?await revokeSession(key,record):false
   return page(res,200,'Signed out',revoked?'<p>The local session ended and token revocation was accepted.</p><p>Identity-provider sign-out is separate.</p><a href="/">Return</a>':'<p>No local session remains. Token revocation was not confirmed.</p><a href="/">Return</a>')
@@ -143,6 +163,8 @@ function createProbe(cfg,{fetchImpl=fetch,now=Date.now,membershipCheck=null,oper
   if(sessionEnabled&&req.method==='GET'&&req.url==='/session')return sessionPage(req,res)
   if(sessionEnabled&&typeof operationsCheck==='function'&&req.method==='GET'&&req.url==='/session/operations')return sessionPage(req,res,'operations')
   if(sessionEnabled&&typeof operationsCheck==='function'&&req.method==='GET'&&req.url==='/dashboard')return sessionPage(req,res,'dashboard')
+  if(sessionEnabled&&typeof registryCheck==='function'&&req.url==='/admin/registry'&&req.method==='GET')return sessionPage(req,res,'registry')
+  if(sessionEnabled&&typeof registryCheck==='function'&&req.url==='/admin/registry'&&req.method==='POST')return sessionPage(req,res,'registry-write')
   if(sessionEnabled&&req.method==='POST'&&req.url==='/session/logout'){
    if(req.headers.origin!==cfg.origin)return page(res,403,'Invalid origin','')
    return logout(req,res)
