@@ -22,3 +22,8 @@
 @media (prefers-reduced-motion: reduce) {
   #root [style*="transition"] { transition-duration: 0s !important; }
 }
+
+/* Consolidated workspace cards: keyboard and pointer affordances. */
+.portal-module-card:hover { box-shadow: 0 3px 12px rgba(26,57,42,.10); }
+.portal-module-card:focus-visible { outline: 3px solid var(--portal-brand-primary, #254f40); outline-offset: 3px; }
+.portal-module-card > span[aria-hidden="true"] > svg { width: 26px; height: 26px; }
