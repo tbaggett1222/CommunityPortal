@@ -154,7 +154,7 @@ test('membership probe checks exactly the expected identity and denies unrelated
 })
 
 test('opt-in synthetic sessions require live membership and token checks, expire and sign out',async()=>{
- let time=Date.now(),active=true,allowed=true,subject='1004',challenge,tokenCount=0,issuedToken,revoked=[],logs=[],checks=0,operationsCalls=0,summary={totalLots:3,contactedLots:1,notContactedLots:2},operationsFail=false
+ let time=Date.now(),active=true,allowed=true,subject='1004',challenge,tokenCount=0,issuedToken,revoked=[],logs=[],checks=0,operationsCalls=0,summary={totalLots:3,contactedLots:1,notContactedLots:2,registry:{approvedRegistrations:2,pendingRegistrations:1,revokedRegistrations:1,primaryAssignedLots:2,secondaryAssignments:1}},operationsFail=false
  const sessionEnv={...env,PORTAL_SUPPORT_SESSION_TEST:'yes',PORTAL_SUPPORT_MEMBERSHIP_PROBE:'yes'}
  assert.equal(config(env).sessionTest,false)
  assert.equal(config({...sessionEnv,PORTAL_SUPPORT_MEMBERSHIP_PROBE:'no'}).sessionTest,false)
@@ -213,7 +213,7 @@ test('opt-in synthetic sessions require live membership and token checks, expire
   assert.equal((await request('/session/operations?tenant=communityportal-dev-denied','GET',cookie)).status,404);assert.equal(operationsCalls,1)
   const dashboard=await request('/dashboard','GET',cookie)
   assert.equal(dashboard.status,200);assert.match(dashboard.body,/Community dashboard/)
-  assert.match(dashboard.body,/33\.3%/);assert.match(dashboard.body,/1 of 3 active lots contacted/)
+  assert.match(dashboard.body,/33\.3%/);assert.match(dashboard.body,/Approved registrations/);assert.match(dashboard.body,/Lots with designated primary/);assert.match(dashboard.body,/1 of 3 active lots contacted/)
   assert.match(dashboard.body,/Not connected in this development stage/)
   assert.equal(dashboard.headers['cache-control'],'no-store');assert.match(dashboard.headers['content-security-policy'],/default-src 'none'/)
   assert.doesNotMatch(dashboard.body,/localStorage|synthetic-session-token|<script/)
@@ -277,7 +277,7 @@ test('operational probe verifies distinct restricted development credentials and
  const roles=['communityportal_dev_identity_reader','communityportal_dev_operations_reader']
  let unsafe=false,closed=0,reads=0
  const deps={load:()=>({
-  Pool:class{constructor(opts){this.opts=opts}on(){}async end(){closed++}async query(){assert.equal(this.opts.user,roles[1]);return {rows:[{role:roles[1],db:'communityportal_dev',owner:'migration-owner',relrowsecurity:true,relforcerowsecurity:true,can_read:true,rolsuper:false,rolbypassrls:false,rolcreaterole:false,rolcreatedb:false,rolinherit:false,rolreplication:false,has_membership:false,schema_create:false,can_write:unsafe,can_read_identity:false,can_read_credentials:false}]}}},
+  Pool:class{constructor(opts){this.opts=opts}on(){}async end(){closed++}async query(){assert.equal(this.opts.user,roles[1]);return {rows:[{role:roles[1],db:'communityportal_dev',owner:'migration-owner',relrowsecurity:true,relforcerowsecurity:true,registry_safe:!unsafe,can_read:true,rolsuper:false,rolbypassrls:false,rolcreaterole:false,rolcreatedb:false,rolinherit:false,rolreplication:false,has_membership:false,schema_create:false,can_write:unsafe,can_read_identity:false,can_read_credentials:false}]}}},
   connectionOptions:(_env,key)=>({user:key.includes('IDENTITY')?roles[0]:roles[1],host,database:'communityportal_dev',ssl:{rejectUnauthorized:true}}),
   createMembershipRepository:()=>async()=>null,
   createOperationalSummary:()=>async({tenantId})=>{assert.equal(tenantId,'communityportal-dev-test');reads++;return {totalLots:3,contactedLots:1,notContactedLots:2}}
