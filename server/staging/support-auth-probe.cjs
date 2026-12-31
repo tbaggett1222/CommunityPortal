@@ -59,7 +59,7 @@ async function checkIntrospectionCredentials(cfg,{fetchImpl=fetch,logger=code=>c
  const result=await verify('invalid-probe-'+rand())
  if(result)log('unexpected_active_token')
 }
-function createProbe(cfg,{fetchImpl=fetch,now=Date.now,membershipCheck=null,operationsCheck=null,registryCheck=null,databaseInfo=null,logger=code=>console.info("CommunityPortal auth probe: "+code)}={}){
+function createProbe(cfg,{fetchImpl=fetch,now=Date.now,membershipCheck=null,operationsCheck=null,registryCheck=null,databaseInfo=null,reviewCheck=null,logger=code=>console.info("CommunityPortal auth probe: "+code)}={}){
  // Only fixed stage labels; no request data, IDs, provider messages or tokens.
  const log=code=>{try{logger(code)}catch{}}
  const tx=new Map(),results=new Map(),sessions=new Map()
@@ -105,6 +105,22 @@ function createProbe(cfg,{fetchImpl=fetch,now=Date.now,membershipCheck=null,oper
    const ok=identity?.subject===cfg.subject&&await membershipCheck(identity)===true
    if(!ok||record.exp<=now()||sessions.get(key)!==record){void revokeSession(key,record);return denied()}
    log('synthetic_session_revalidated')
+   if(view==='review'||view==='review-api'){
+    let result=null
+    try{result=await reviewCheck(identity)}catch{}
+    if(record.exp<=now()||sessions.get(key)!==record)return denied()
+    const {validReviewCheck,verified}=require('./support-review-check.cjs')
+    const ok=validReviewCheck(result)
+    log(ok?'synthetic_review_queue_verified':'synthetic_review_queue_unavailable')
+    if(view==='review-api'){
+     res.setHeader('Content-Type','application/json; charset=utf-8')
+     res.setHeader('Cache-Control','no-store')
+     res.writeHead(ok?200:503)
+     return res.end(JSON.stringify(ok?verified:{state:'unavailable',generationEnabled:false}))
+    }
+    return page(res,ok?200:503,'Secure review API — development',ok?'<p><strong>Database connection verified.</strong> The restricted review queue accepted a synthetic job, rejected a duplicate, isolated the other tenant and completed the job. All test changes were rolled back. No document data or AI calls were used.</p><p>Document storage, provider execution and publication are not enabled.</p><a href="/admin/review">Retest secure queue</a> <a href="/api/covenant-review/status">View API result</a> <a href="/session">Return</a>':'<p>Review connection unavailable. No AI or document operation was performed.</p><a href="/session">Return</a>')
+   }
+
    if(view==='admin')return page(res,200,'Administration Center',renderAdministrationCenter({registryEnabled:!!registryCheck,databaseEnabled:!!databaseInfo}))
    if(view==='database'){
     const [ops,registry]=await Promise.allSettled([Promise.resolve().then(()=>operationsCheck(identity)),typeof registryCheck==='function'?Promise.resolve().then(()=>registryCheck(identity)):Promise.resolve(null)])
@@ -143,7 +159,7 @@ function createProbe(cfg,{fetchImpl=fetch,now=Date.now,membershipCheck=null,oper
     }
     return page(res,200,'Test HOA operational summary','<p>Synthetic development records only.</p><p>Total active lots: '+summary.totalLots+'</p><p>Contacted lots: '+summary.contactedLots+'</p><p>Not contacted: '+summary.notContactedLots+'</p><a href="/session">Return to session</a>')
    }
-   return page(res,200,'Development session active','<p>Test identity and active test HOA membership verified. Access to the other test HOA remains denied.</p><p>No real HOA data or AI are available. This short session expires automatically.</p><a href="/session">Recheck session</a> '+(operationsCheck?'<a href="/dashboard">Open development dashboard</a> <a href="/session/operations">View test HOA summary</a> ':'')+(databaseInfo?'<a href="/admin">Administration Center</a> ':'')+(registryCheck?'<a href="/admin/registry">Manage test residents and lots</a> ':'')+'<form method="post" action="/session/logout" style="display:inline"><button>Sign out</button></form>')
+   return page(res,200,'Development session active','<p>Test identity and active test HOA membership verified. Access to the other test HOA remains denied.</p><p>No real HOA data or AI are available. This short session expires automatically.</p><a href="/session">Recheck session</a> '+(operationsCheck?'<a href="/dashboard">Open development dashboard</a> <a href="/session/operations">View test HOA summary</a> ':'')+(databaseInfo?'<a href="/admin">Administration Center</a> ':'')+(registryCheck?'<a href="/admin/registry">Manage test residents and lots</a> ':'')+(reviewCheck?'<a href="/admin/review">Test secure review API</a> ':'')+'<form method="post" action="/session/logout" style="display:inline"><button>Sign out</button></form>')
   }catch{void revokeSession(key,record);return denied()}
   finally{record.busy=false}
  }
@@ -171,6 +187,9 @@ function createProbe(cfg,{fetchImpl=fetch,now=Date.now,membershipCheck=null,oper
    return page(res,200,'CommunityPortal Development','<p>Verify secure sign-in with the test account. No HOA records or live AI services are available.</p><form method="post" action="/auth/login"><button>Test ZITADEL sign-in</button></form>'+ (sessionEnabled?'<p>Or test a short server-side session using the same test identity.</p><form method="post" action="/auth/session/login"><button>Test secure session</button></form>':''),cfg.issuer)
   }
   if(sessionEnabled&&req.method==='GET'&&req.url==='/session')return sessionPage(req,res)
+  if(sessionEnabled&&typeof reviewCheck==='function'&&req.method==='GET'&&req.url==='/admin/review')return sessionPage(req,res,'review')
+  if(sessionEnabled&&typeof reviewCheck==='function'&&req.method==='GET'&&req.url==='/api/covenant-review/status')return sessionPage(req,res,'review-api')
+
   if(sessionEnabled&&typeof operationsCheck==='function'&&req.method==='GET'&&req.url==='/session/operations')return sessionPage(req,res,'operations')
   if(sessionEnabled&&typeof operationsCheck==='function'&&req.method==='GET'&&req.url==='/dashboard')return sessionPage(req,res,'dashboard')
   if(sessionEnabled&&databaseInfo&&req.method==='GET'&&req.url==='/admin')return sessionPage(req,res,'admin')
