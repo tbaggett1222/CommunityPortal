@@ -16,38 +16,16 @@ const root=path.resolve(__dirname,'..'),files={'/':'index.html','/app.js':'app.j
     const page=await context.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));await page.goto(url)
     const hub=page.locator('section[aria-labelledby="management-home-heading"]'),nav=page.locator('[data-portal-layout]')
     await hub.waitFor({timeout:10000})
-    assert.equal(await hub.locator('header #personal-layout').count(),1)
-    assert.equal(await hub.locator('header #personal-layout').evaluate(el=>{const r=el.getBoundingClientRect();return r.left>=0&&r.right<=innerWidth&&r.top>=0&&r.bottom<=innerHeight}),true)
-    assert.equal(await nav.getAttribute('data-portal-layout'),role==='resident'?'horizontal':'workspace')
-    for(const layout of ['executive','horizontal','workspace','compact']){
-     await page.locator('#personal-layout').selectOption(layout)
-     assert.equal(await nav.getAttribute('data-portal-layout'),layout)
-     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1),false)
-     if(layout==='compact'){
-      await hub.getByRole('button',{name:'Open Governance & CC&Rs module'}).click()
-      await hub.getByRole('region',{name:'Governance & CC&Rs workspace'}).waitFor()
-      await hub.getByRole('button',{name:'All modules'}).click()
-      assert.equal(await hub.getByRole('button',{name:'Open Administration Center module'}).count(),role==='resident'?0:1)
-      if(role!=='resident'){
-       await hub.getByRole('button',{name:'Open Administration Center module'}).click()
-       assert.equal(await hub.getByRole('button',{name:'Database & Backup',exact:false}).count(),role==='full_admin'?1:0)
-       await hub.getByRole('button',{name:'All modules'}).click()
-      }
-     }else{
-      assert.equal(await hub.getByRole('heading',{name:'Finance & Billing',exact:true}).count(),role==='resident'?0:1)
-      assert.equal(await hub.getByRole('button',{name:'Database & Backup',exact:true}).count(),role==='full_admin'?1:0)
-     }
-     await page.reload();await hub.waitFor()
-     assert.equal(await nav.getAttribute('data-portal-layout'),layout)
-    }
-    await page.locator('#personal-layout').selectOption('')
+    assert.equal(await page.locator('#personal-layout').count(),0)
+    assert.equal(await nav.getAttribute('data-portal-layout'),'workspace')
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1),false)
+    const gov=hub.locator('[aria-label="Governance & CC&Rs actions"]')
+    assert.equal(await gov.getByRole('button').count(),6)
+    assert.equal(await hub.getByRole('button',{name:'Records Management',exact:true}).count(),role==='full_admin'?1:0)
     if(role==='full_admin'){
-     await hub.getByRole('button',{name:'Branding',exact:true}).click()
-     await page.locator('#layout-default-admin').selectOption('executive')
-     await page.getByLabel('Allow individual users to choose their view').uncheck()
-     await page.getByRole('button',{name:'Save layout settings'}).click()
-     assert.equal(await nav.getAttribute('data-portal-layout'),'executive')
-     assert.equal(await page.locator('#personal-layout').count(),0)
+     await hub.getByRole('button',{name:'Records Management',exact:true}).click()
+     await page.getByRole('heading',{name:'Records Management',exact:true}).waitFor()
+     assert.equal(await page.locator('input[type=file]').count(),0)
     }
     assert.deepEqual(errors,[]);console.log(role,width,'verified')
    }finally{await context.close()}
