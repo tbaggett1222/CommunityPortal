@@ -8,7 +8,7 @@ function nodes(node,type){if(!node||typeof node!=='object')return [];return [...
 for(const file of ['app.js','src/App.tsx']){
  const raw=fs.readFileSync(path.join(root,file),'utf8')
  const block=raw.slice(raw.indexOf('/* MANAGEMENT_HOME_START */'),raw.indexOf('/* MANAGEMENT_HOME_END */'))
- const api=vm.runInNewContext(block+';({managementHomeTiles,ManagementHome})',c)
+ const api=vm.runInNewContext(block+';({managementHomeTiles,ManagementHome})', {...c})
  test(file+' starts at the hub and preserves existing page routing',()=>{
   assert.match(raw,/\[page, setPage\].*\("hub"\)/)
   assert.match(raw,/id:"hub", label:"Community Home"/)
