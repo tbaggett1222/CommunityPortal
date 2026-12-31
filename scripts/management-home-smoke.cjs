@@ -20,6 +20,8 @@ const root=path.resolve(__dirname,'..'),files={'/':'index.html','/app.js':'app.j
     assert.equal(await hub.getByText('Finance & Billing',{exact:true}).count(),role==='resident'?0:1)
     assert.equal(await hub.getByRole('button',{name:'Administration Center',exact:true}).count(),role==='resident'?0:1)
     assert.equal(await hub.getByRole('button',{name:'Database & Backup',exact:true}).count(),0)
+    assert.equal(await hub.getByRole('button',{name:'Voting & Community Feedback',exact:true}).count(),disabled?0:1)
+    assert.equal(await page.locator('nav[aria-label="Community navigation"]').getByRole('button',{name:'Legacy STR preference survey',exact:true}).count(),0)
     assert.equal(await hub.locator('article').count()>0,true)
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1),false)
     assert.equal(await hub.getByRole('button').evaluateAll(b=>b.every(x=>x.getBoundingClientRect().height>=44)),true)
