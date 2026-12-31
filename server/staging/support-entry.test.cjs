@@ -375,3 +375,22 @@ test('review check validates restricted role, deduplication, claims, tenant scop
  assert.equal(await badConnection(identity),null);assert.equal(reviewLogs.at(-1),'failed_connect_authentication');assert.doesNotMatch(JSON.stringify(reviewLogs),/SECRET-PASSWORD/)
  assert.throws(()=>createReviewCheck({...e,PORTAL_SUPPORT_GENERATION_ENABLED:'yes'},{load}))
 })
+
+test('storage probe writes only fixed synthetic PDF, checks hash, privacy and overwrite denial',async()=>{
+ const {createDocumentStorageCheck,syntheticPdf}=require('./support-document-storage.cjs')
+ const origin='https://br-test.storage.c-17.us-east-1.aws.neon.tech'
+ const path='/uploads/tenants/synthetic-storage-probe/documents/probe/12345678-1234-1234-1234-123456789abc.pdf'
+ const e={PORTAL_SUPPORT_STORAGE_PROBE:'yes',PORTAL_SUPPORT_DEV_ONLY:'yes',PORTAL_DB_ENV:'development',PORTAL_SUPPORT_GENERATION_ENABLED:'no',PORTAL_SUPPORT_SESSION_TEST:'yes',PORTAL_SUPPORT_MEMBERSHIP_PROBE:'yes',PORTAL_SUPPORT_TOKEN_ISSUER:'https://example.test',PORTAL_SUPPORT_EXPECTED_TEST_SUBJECT:'123',PORTAL_SUPPORT_STORAGE_PROBE_ORIGIN:origin,PORTAL_SUPPORT_STORAGE_PROBE_PUT:origin+path+'?X-Amz-Signature=secret-put',PORTAL_SUPPORT_STORAGE_PROBE_GET:origin+path+'?X-Amz-Signature=secret-get'}
+ const i={issuer:e.PORTAL_SUPPORT_TOKEN_ISSUER,subject:'123',expiresAt:Date.now()+60000}
+ let writes=0;const logs=[]
+ const check=createDocumentStorageCheck(e,{logger:c=>logs.push(c),fetchImpl:async(url,opts)=>{
+  if(opts.method==='PUT'){assert.equal(opts.headers['If-None-Match'],'*');assert.deepEqual(opts.body,syntheticPdf());return new Response(null,{status:++writes===1?200:412})}
+  if(url.includes('?'))return new Response(syntheticPdf(),{status:200})
+  return new Response(null,{status:403})
+ }})
+ assert.equal(await check({...i,subject:'wrong'}),null)
+ assert.deepEqual(await check(i),{upload:true,integrity:true,overwriteDenied:true,privateRead:true,syntheticOnly:true})
+ assert.equal(writes,2);await check(i);assert.equal(writes,2);assert.deepEqual(logs,['verified'])
+ assert.throws(()=>createDocumentStorageCheck({...e,PORTAL_SUPPORT_STORAGE_PROBE_PUT:'https://example.test/?X-Amz-Signature=secret-put'}))
+ assert.throws(()=>createDocumentStorageCheck({...e,PORTAL_DB_ENV:'production'}))
+})
