@@ -20,7 +20,10 @@ function readCorpus(bundle) {
     return {id:doc.id,title:doc.title,sha256:doc.sha256,pageCount:doc.pageCount,sources}
   })
   const sources=groups.flatMap(g=>g.sources)
-  return {groups,sources,documents:groups.map(({sources,...doc})=>doc),sourceDigest:crypto.createHash('sha256').update(JSON.stringify(sources)).digest('hex')}
+  const documents=groups.map(({sources,...doc})=>doc)
+  // Include immutable file hashes as well as extracted pages. A replaced PDF with identical text
+  // must invalidate prior publication and queued consent.
+  return {groups,sources,documents,sourceDigest:crypto.createHash('sha256').update(JSON.stringify({documents,sources})).digest('hex')}
 }
 function buildPlan(bundle) {
   const {groups,sources,documents,sourceDigest}=readCorpus(bundle)
