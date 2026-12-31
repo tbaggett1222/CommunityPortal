@@ -5,6 +5,17 @@ Version: 2026-12-30. Status: required future capability, not implemented or veri
 ## 1. HOA jurisdiction and scope
 An authorized HOA administrator must confirm state, county or counties, applicable city/municipal boundaries or unincorporated status, and relevant special jurisdictions from authoritative records. Support communities spanning boundaries and rules that differ by parcel or recorded declaration. Store the effective assessment date and jurisdiction resolution evidence. Never infer applicable law from a mailing address, user location, HOA name, or arbitrary geolocation. For example, a confirmed Georgia HOA in Gilmer County would use applicable Georgia and Gilmer County authorities plus applicable municipal authorities, not automatically Ellijay city rules. Run the same workflow for all supported jurisdictions without hardcoded legal findings.
 
+### Required Administration Center > Community Settings > Legal jurisdictions
+
+- Country (initial supported legal research scope: United States), state, and **one or more counties**; allow search/selection by verified identifiers, not free-text inference. Support more than one state or county through separate jurisdiction records if the community genuinely spans boundaries.
+- Municipal status for each county/parcel group: city/town, unincorporated, or not yet verified. Include municipality and special districts where applicable.
+- Optional recorded legal description, parcel group/lot mapping and governing document applicability; avoid collecting full resident addresses or private ownership information unless needed and authorized.
+- Administrator confirmation, verification source, effective date and last verified date; preserve versioned/audited changes.
+- Display jurisdiction coverage in the settings and reports. If records are incomplete or contradictory, mark affected assessment topics as jurisdiction unverified and block final jurisdiction-aware publication until reviewed.
+- Automatically use the confirmed jurisdiction set for official legal-source retrieval. Group findings per applicable jurisdiction with parcel/lot-group scope; never apply one county's rule to all lots merely because the HOA has an office there.
+- When a community changes or adds jurisdictions, flag the existing review as stale and require refreshed research and review before republishing.
+- Make this part of the new HOA onboarding wizard, editable by authorized HOA administrators with audit history. Do not require a separate county research account. The feature remains planned until implemented and verified.
+
 ## 2. Required research inputs and authoritative sources
 - All uploaded governing instruments: original declarations, amendments, supplements, recorded annexations, bylaws, rules, architectural standards, adoption/consent evidence and relevant plats or recorded applicability documents. Track version, date, recording reference, page/section and extraction gaps.
 - Applicable state legislature's official code and current enactments; official state agencies, courts and regulations where relevant. Determine applicability, effective date, transitional rules, repeals and explicit opt-in/opt-out issues. Do not rely on an AI's memory of a statute or assume a state's common-interest statute automatically applies.
