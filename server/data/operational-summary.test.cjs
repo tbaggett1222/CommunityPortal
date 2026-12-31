@@ -2,7 +2,7 @@ const {test}=require('node:test')
 const assert=require('node:assert/strict')
 const {createOperationalSummary}=require('./operational-summary.cjs')
 const tenantId='communityportal-dev-test',identity={issuer:'https://identity.example.test',subject:'synthetic-account',expiresAt:20000}
-function fixture({role='full_admin',active=true,tenantActive=true,memberTenant=tenantId,rows=[{total:'12',contacted:'4'}],fail=false}={}){
+function fixture({role='full_admin',active=true,tenantActive=true,memberTenant=tenantId,rows=[{total:'12',contacted:'4',approved:'2',pending:'1',revoked:'1',primary_lots:'2',secondary_assignments:'1'}],fail=false}={}){
  const calls=[],released=[]
  const client={query:async(sql,args)=>{
   calls.push([sql,args])
@@ -21,7 +21,7 @@ function fixture({role='full_admin',active=true,tenantActive=true,memberTenant=t
 }
 test('authorized administrator gets only aggregate and transaction-scoped tenant',async()=>{
  const {read,calls,released}=fixture()
- assert.deepEqual(await read({identity,tenantId}),{totalLots:12,contactedLots:4,notContactedLots:8})
+ assert.deepEqual(await read({identity,tenantId}),{totalLots:12,contactedLots:4,notContactedLots:8,registry:{approvedRegistrations:2,pendingRegistrations:1,revokedRegistrations:1,primaryAssignedLots:2,secondaryAssignments:1}})
  assert.deepEqual(calls[0],['membership',{issuer:identity.issuer,subject:identity.subject,tenantId}])
  assert.deepEqual(calls[1],['BEGIN READ ONLY',undefined])
  assert.deepEqual(calls[2],["SELECT set_config('portal.tenant_id', $1, true)",[tenantId]])
