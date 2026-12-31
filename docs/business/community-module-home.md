@@ -14,3 +14,11 @@ The current browser portal is not the secure development backend. This change ad
 ## Validation
 Run `node scripts/sync-management-home.cjs --check` and `node --test scripts/management-home.test.cjs scripts/feature-settings.test.cjs scripts/branding.test.cjs`.
 For a desktop/mobile smoke test, run `node scripts/management-home-smoke.cjs` with a working Playwright Chromium installation. Verify a resident cannot access administrative tiles and that existing administration navigation remains available to an administrator. No external services or real data are required by the smoke fixture.
+
+## Selectable views
+
+Choose **View** in the signed-in toolbar to switch between Executive Dashboard (existing portal counts, flat sidebar), Horizontal Navigation (desktop top navigation, responsive mobile menu), and Integrated Workspace (grouped sidebar, compact module cards). Community Home and authorized destination pages remain the same. Planned modules are not active. Full administrators can set the administrator and resident defaults and enable/disable personal overrides under **Administration Center → Branding → Layout & Appearance**. Defaults: Integrated Workspace for administrators, Horizontal Navigation for residents, personal overrides enabled. Select Community default to clear your preference.
+
+All settings in the current browser preview are local to the browser; personal preferences are separated by local identity and role. The legacy frontend does not yet support server-verified per-HOA layouts, cross-device preferences or trusted administrator policy. These are production integration requirements, not claims of live functionality. Layout never authorizes a route, changes data, enables a module or calls AI. Executive metrics are existing portal counts, not a direct secure database read; the shared-sync status remains visible.
+
+Run `node --test scripts/management-home.test.cjs scripts/selectable-layouts.test.cjs scripts/feature-settings.test.cjs scripts/branding.test.cjs` and `node scripts/sync-management-home.cjs --check`. Use `node scripts/selectable-layouts-smoke.cjs` with a working Playwright Chromium installation for desktop/mobile switching, persistence and admin-default validation. The smoke test uses synthetic local data and blocks external requests.
