@@ -162,6 +162,7 @@ test('opt-in synthetic sessions require live membership and token checks, expire
  assert.equal(cfg.sessionTest,true)
  const json=v=>new Response(JSON.stringify(v),{headers:{'Content-Type':'application/json'}})
  const server=createBootstrapHost(createProbe(cfg,{now:()=>time,logger:v=>logs.push(v),
+  databaseInfo:Object.freeze({provider:'Neon PostgreSQL',environment:'Development',host:'example-db.test',database:'communityportal_dev',port:5432,apiOrigin:origin,registryConfigured:true}),
   membershipCheck:async identity=>{checks++;assert.equal(identity.subject,'1004');return allowed},
   registryCheck:async(identity,command)=>{assert.equal(identity.subject,'1004');if(command){registryWrites++;assert.deepEqual(command,{action:'approve',actor:'00000000-0000-4000-8000-000000000013',lot:null,access:null});return {updated:true}}registryReads++;return {residents:[{actor:'00000000-0000-4000-8000-000000000013',status:'pending'}],lots:['synthetic-01'],assignments:[],audit:[]}},
   operationsCheck:async identity=>{operationsCalls++;assert.equal(identity.subject,'1004');if(operationsFail)throw Error('sensitive internal error');return summary},
@@ -242,21 +243,38 @@ test('opt-in synthetic sessions require live membership and token checks, expire
   assert.equal(registryWrites,0)
   const saved=await request('/admin/registry','POST',cookie,origin,body);assert.equal(saved.status,303);assert.equal(saved.headers.location,'/admin/registry');assert.equal(registryWrites,1)
   assert.equal((await request('/admin/registry','POST',cookie,origin,body)).status,403);assert.equal(registryWrites,1)
+  assert.equal((await request('/admin')).status,401)
+  assert.equal((await request('/admin/database')).status,401)
+  assert.equal(operationsCalls,6)
+  const admin=await request('/admin','GET',cookie)
+  assert.equal(admin.status,200);assert.match(admin.body,/Administration Center/);assert.match(admin.body,/href="\/admin\/database"/)
+  const db=await request('/admin/database','GET',cookie)
+  assert.equal(db.status,200);assert.equal(db.headers['cache-control'],'no-store')
+  assert.match(db.body,/example-db.test/);assert.match(db.body,/Operational read verified/);assert.match(db.body,/Restricted administration read/)
+  assert.doesNotMatch(db.body,/synthetic-session-token|synthetic-secret|00000000-0000-4000-8000-000000000013|<script/)
+  assert.equal((await request('/admin/database?tenant=communityportal-dev-denied','GET',cookie)).status,404)
+  assert.equal((await request('/admin/database','POST',cookie)).status,404)
+  operationsFail=true
+  const badDb=await request('/admin/database','GET',cookie)
+  assert.equal(badDb.status,503);assert.match(badDb.body,/No counts available/);assert.doesNotMatch(badDb.body,/sensitive internal error|Active lots/)
+  operationsFail=false
+  assert.equal(operationsCalls,8)
   assert.equal((await request('/session/logout','POST',cookie,'https://evil.example.test')).status,403)
   const logout=await request('/session/logout','POST',cookie)
   assert.equal(logout.status,200);assert.match(logout.body,/revocation was accepted/)
   assert.equal(revoked.length,1)
   assert.equal((await request('/session','GET',cookie)).status,401)
   assert.equal((await request('/admin/registry','GET',cookie)).status,401)
-  assert.equal((await request('/session/operations','GET',cookie)).status,401);assert.equal((await request('/dashboard','GET',cookie)).status,401);assert.equal(operationsCalls,6)
+  assert.equal((await request('/admin/database','GET',cookie)).status,401)
+  assert.equal((await request('/session/operations','GET',cookie)).status,401);assert.equal((await request('/dashboard','GET',cookie)).status,401);assert.equal(operationsCalls,8)
   cookie=await login();allowed=false
-  assert.equal((await request('/dashboard','GET',cookie)).status,401);assert.equal(operationsCalls,6)
+  assert.equal((await request('/dashboard','GET',cookie)).status,401);assert.equal(operationsCalls,8)
   allowed=true
   assert.equal((await request('/session','GET',cookie)).status,401)
   cookie=await login();active=false
-  assert.equal((await request('/dashboard','GET',cookie)).status,401);assert.equal(operationsCalls,6)
+  assert.equal((await request('/dashboard','GET',cookie)).status,401);assert.equal(operationsCalls,8)
   active=true;cookie=await login();time+=301000
-  assert.equal((await request('/dashboard','GET',cookie)).status,401);assert.equal(operationsCalls,6)
+  assert.equal((await request('/dashboard','GET',cookie)).status,401);assert.equal(operationsCalls,8)
   const bad=await start();subject='1005'
   const rejected=await callback(bad)
   assert.equal(rejected.headers.location,'/auth/result')
@@ -300,4 +318,20 @@ test('operational probe verifies distinct restricted development credentials and
  assert.equal(await run({...verified,subject:'wrong'}),null);assert.equal(reads,0)
  assert.deepEqual(await run(verified),{totalLots:3,contactedLots:1,notContactedLots:2});assert.equal(reads,1);assert.equal(closed,2)
  unsafe=true;await assert.rejects(run(verified),/role verification failed/);assert.equal(reads,1);assert.equal(closed,4)
+})
+
+test('database information allowlists verified development metadata, never credentials',()=>{
+ const {createDatabaseInfo,renderDatabaseInfo}=require('./support-database-info.cjs')
+ const host='ep-broad-glade-blln9o1k.c-17.us-east-1.aws.neon.tech'
+ const config={...env,PORTAL_SUPPORT_ALLOWED_ORIGIN:'https://communityportal-support-dev.onrender.com',PORTAL_DB_ENV:'development',PORTAL_EXPECTED_DB_HOST:host,PORTAL_SUPPORT_MEMBERSHIP_PROBE:'yes',PORTAL_SUPPORT_SESSION_TEST:'yes',PORTAL_SUPPORT_OPERATIONS_PROBE:'yes',PORTAL_SUPPORT_REGISTRY_ADMIN:'yes'}
+ const deps={load:()=>((_env,key)=>({host,database:'communityportal_dev',user:key.includes('IDENTITY')?'communityportal_dev_identity_reader':key.includes('OPERATIONS')?'communityportal_dev_operations_reader':'communityportal_dev_registry_writer',password:'SECRET-PASSWORD',connectionString:'postgresql://SECRET-PASSWORD@example.test',ssl:{rejectUnauthorized:true}}))}
+ const info=createDatabaseInfo(config,deps)
+ assert.equal(info.host,host);assert.equal(info.registryConfigured,true);assert.equal(info.port,5432)
+ assert.doesNotMatch(JSON.stringify(info),/SECRET-PASSWORD|postgresql:\/\/|communityportal_dev_identity_reader/)
+ assert.equal(createDatabaseInfo({...config,PORTAL_DB_ENV:'production'},deps),null)
+ assert.throws(()=>createDatabaseInfo({...config,PORTAL_EXPECTED_DB_HOST:'other.test'},deps))
+ for(const patch of [{ssl:{rejectUnauthorized:false}},{host:'other.test'},{user:'owner'},{database:'production'}])assert.throws(()=>createDatabaseInfo(config,{load:()=>((e,k)=>({...deps.load()(e,k),...patch}))}))
+ const html=renderDatabaseInfo(info,{summary:null,registryStatus:'failed',checkedAt:'2026-12-30T00:00:00Z'})
+ assert.match(html,/Connection check failed/);assert.doesNotMatch(html,/SECRET-PASSWORD|postgresql:\/\/|Active lots/)
+ assert.match(html,/Provider switching, credential changes, backups and restores are not enabled/)
 })
