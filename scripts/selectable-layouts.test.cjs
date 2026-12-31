@@ -32,6 +32,17 @@ for(const file of ['app.js','src/App.tsx']){
   assert.equal(nodes(pref,'select')[0].props.value,'workspace');assert.equal(nodes(pref,'option').length,4)
   const editor=api.LayoutAdminSettings({settings:{},onSave:()=>({message:'saved'})});assert.equal(nodes(editor,'select').length,2)
  })
+ test(file+' embeds visible view control beside the community heading rather than relying on the toolbar',()=>{
+  const pref=api.LayoutPreference({settings:{allowPersonal:true},user,personal:'',onChange:()=>{}})
+  const home=api.ManagementHome({brandingSettings:brand,navItems:nav,adminSections:[],isAdmin:false,navigateToPage:()=>{},layout:'horizontal',layoutControl:pref})
+  const header=nodes(home,'header')[0]
+  assert.equal(nodes(header,'select').length,1)
+  assert.equal(nodes(header,'select')[0].props.id,'personal-layout')
+  assert.equal(nodes(header,'label')[0].children[0],'Change view')
+  assert.equal(nodes(header,'option')[0].children[0],'Default: Horizontal Navigation')
+  assert.match(raw,/width:isMobile\|\|horizontalLayout\?"100%":0,maxWidth:"100%",minWidth:0/)
+  assert.match(raw,/layoutControl[:=]/)
+ })
  test(file+' all layouts preserve route permissions, and horizontal and workspace nav remain distinct',()=>{
   for(const layout of ['executive','horizontal','workspace']){
    const clicks=[]

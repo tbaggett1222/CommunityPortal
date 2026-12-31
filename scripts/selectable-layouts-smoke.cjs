@@ -16,6 +16,8 @@ const root=path.resolve(__dirname,'..'),files={'/':'index.html','/app.js':'app.j
     const page=await context.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));await page.goto(url)
     const hub=page.locator('section[aria-labelledby="management-home-heading"]'),nav=page.locator('[data-portal-layout]')
     await hub.waitFor({timeout:10000})
+    assert.equal(await hub.locator('header #personal-layout').count(),1)
+    assert.equal(await hub.locator('header #personal-layout').evaluate(el=>{const r=el.getBoundingClientRect();return r.left>=0&&r.right<=innerWidth&&r.top>=0&&r.bottom<=innerHeight}),true)
     assert.equal(await nav.getAttribute('data-portal-layout'),role==='resident'?'horizontal':'workspace')
     for(const layout of ['executive','horizontal','workspace']){
      await page.locator('#personal-layout').selectOption(layout)
