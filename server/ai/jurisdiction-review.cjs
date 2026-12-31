@@ -15,9 +15,10 @@ function urlAllowed(raw,hosts){
   return u.protocol==='https:'&&!u.username&&!u.password&&!u.port&&!u.hash&&hosts.includes(u.hostname)&&u.href.length<=2000
  }catch{return false}
 }
-function buildJurisdictionPlan(bundle,{today=new Date().toISOString().slice(0,10),maxAgeDays=90}={}){
+function buildJurisdictionPlan(bundle,{today=new Date().toISOString().slice(0,10),maxAgeDays=90,mode="cross_document"}={}){
  if(!date(today)||!Number.isSafeInteger(maxAgeDays)||maxAgeDays<1||maxAgeDays>365)throw Error('Invalid assessment date or freshness policy')
- if(!bundle||!Array.isArray(bundle.documents)||bundle.documents.length<2||bundle.documents.length>10||
+ if(!['cross_document','single_document'].includes(mode))throw Error('Invalid review mode')
+ if(!bundle||!Array.isArray(bundle.documents)||(mode==='single_document'?bundle.documents.length!==1:bundle.documents.length<2||bundle.documents.length>10)||
     !Array.isArray(bundle.jurisdictions)||!bundle.jurisdictions.length||bundle.jurisdictions.length>30||
     !Array.isArray(bundle.authorities)||!bundle.authorities.length||bundle.authorities.length>500||
     bundle.country!=='US'||bundle.jurisdictionsVerified!==true||!date(bundle.jurisdictionVerifiedOn)||bundle.jurisdictionVerifiedOn>today)
