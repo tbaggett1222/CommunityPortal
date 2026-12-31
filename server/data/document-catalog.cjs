@@ -34,6 +34,17 @@ function createDocumentCatalog({pool,tenantId}){
    if(!['clean','rejected'].includes(verdict))throw Error('Invalid scanner verdict')
    return scoped(async c=>one(await c.query(`UPDATE public.communityportal_document_versions SET state=$4 WHERE tenant_id=$1 AND document_id=$2 AND version_id=$3 AND state='scan_pending' RETURNING ${fields}`,[tenantId,document(id),version(v),verdict])))
   },
+  async listRecords(categories,{offset=0,limit=50,search=""}={}){
+   if(!Array.isArray(categories)||categories.length>30||categories.some(x=>validateCategory(x)==='ccr')||
+     !Number.isSafeInteger(offset)||offset<0||offset>100000||!Number.isSafeInteger(limit)||limit<1||limit>100||
+     typeof search!=='string'||search.length>200)throw Error('Invalid records query')
+   if(!categories.length)return []
+   return scoped(async c=>{
+    const r=await c.query(`SELECT ${fields},created_at AS "createdAt" FROM public.communityportal_document_versions WHERE tenant_id=$1 AND category=ANY($2::text[]) AND category<>'ccr' AND ($3='' OR strpos(lower(title),lower($3))>0) ORDER BY category,lower(title),created_at DESC,document_id,version_id LIMIT $4 OFFSET $5`,[tenantId,categories,search,limit,offset])
+    if(r.rows.some(x=>x.tenantId!==tenantId||!categories.includes(x.category)||x.category==='ccr'))throw Error('Records scope mismatch')
+    return r.rows
+   })
+  },
   async getCleanCovenant(id,v){return scoped(async c=>{const x=one(await c.query(`SELECT ${fields} FROM public.communityportal_document_versions WHERE tenant_id=$1 AND document_id=$2 AND version_id=$3 AND state='clean' AND category='ccr'`,[tenantId,document(id),version(v)]));if(x.state!=='clean'||x.category!=='ccr'||x.tenantId!==tenantId)throw Error('Document unavailable');return {...x,mediaType:'application/pdf',scanStatus:'clean'}})},
   async select(id,v){return scoped(async c=>one(await c.query(`INSERT INTO public.communityportal_document_selection (tenant_id,document_id,version_id) SELECT tenant_id,document_id,version_id FROM public.communityportal_document_versions WHERE tenant_id=$1 AND document_id=$2 AND version_id=$3 AND state='clean' AND category='ccr' ON CONFLICT (tenant_id,document_id) DO UPDATE SET version_id=excluded.version_id RETURNING document_id AS id,version_id AS "versionId"`,[tenantId,document(id),version(v)])))},
   async listSelected(){return scoped(async c=>{
