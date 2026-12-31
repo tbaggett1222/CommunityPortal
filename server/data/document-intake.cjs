@@ -2,6 +2,7 @@
 const {createHash}=require('node:crypto')
 const {metadata,MAX_UPLOAD,validId,version}=require('./document-catalog.cjs')
 const {objectKey}=require('./stored-covenants.cjs')
+const {category:validateCategory,canAccessDocument}=require('./document-categories.cjs')
 function digest(bytes){return createHash('sha256').update(bytes).digest('hex')}
 function pdf(bytes){if(!Buffer.isBuffer(bytes)||bytes.length<5||bytes.length>MAX_UPLOAD||bytes.subarray(0,5).toString()!=='%PDF-')throw Error('Expected PDF up to 12 MiB');return bytes}
 async function verifiedBytes(stream,row){
@@ -11,13 +12,14 @@ async function verifiedBytes(stream,row){
 }
 function createDocumentIntake({authorize,catalogForTenant,storage}){
  if([authorize,catalogForTenant,storage?.putImmutable].some(x=>typeof x!=='function'))throw Error('Trusted intake dependencies required')
- return async ({actor,tenantId,id,title,bytes})=>{
-  if(!actor||!validId(tenantId)||!await authorize({actor,tenantId,action:'unity.write'}))throw Error('Not authorized')
-  const body=Buffer.from(pdf(bytes)),m=metadata({id,title,sizeBytes:body.length,sha256:digest(body)})
+ return async ({actor,tenantId,id,title,bytes,category="ccr"})=>{
+  validateCategory(category)
+  if(!actor||!validId(tenantId)||(category==='ccr'?!await authorize({actor,tenantId,action:'unity.write'}):!await canAccessDocument({authorize,actor,tenantId,category,operation:'write'})))throw Error('Not authorized')
+  const body=Buffer.from(pdf(bytes)),m=metadata({id,title,sizeBytes:body.length,sha256:digest(body),category})
   const catalog=await catalogForTenant(tenantId)
   if(catalog.tenantId!==tenantId)throw Error('Tenant placement mismatch')
   const row=await catalog.reserve(m)
-  if(row.tenantId!==tenantId||row.id!==id||row.sha256!==m.sha256||row.sizeBytes!==m.sizeBytes||row.state!=='upload_pending')throw Error('Invalid reservation')
+  if(row.tenantId!==tenantId||row.id!==id||row.sha256!==m.sha256||row.sizeBytes!==m.sizeBytes||row.state!=='upload_pending'||row.category!==category)throw Error('Invalid reservation')
   const v=version(row.versionId)
   await storage.putImmutable({key:objectKey(tenantId,id,v),body,mediaType:'application/pdf'})
   return catalog.markStored(id,v)
