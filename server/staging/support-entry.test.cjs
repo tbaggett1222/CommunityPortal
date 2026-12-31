@@ -362,12 +362,16 @@ test('review check validates restricted role, deduplication, claims, tenant scop
    return {rows:[]}
   }}}
  }})
- const probe=createReviewCheck(e,{load})
+ const reviewLogs=[]
+ const probe=createReviewCheck(e,{load,logger:code=>reviewLogs.push(code)})
  assert.equal(await probe({issuer:e.PORTAL_SUPPORT_TOKEN_ISSUER,subject:'bad',expiresAt:Date.now()+60000}),null)
  assert.equal(sql.length,0)
  const identity={issuer:e.PORTAL_SUPPORT_TOKEN_ISSUER,subject:'123',expiresAt:Date.now()+60000}
  assert.equal(validReviewCheck(await probe(identity)),true)
  assert.equal(inserts,2);assert.ok(sql.filter(q=>q==='ROLLBACK').length>=2);assert.equal(closed,1)
  unsafe=true;assert.equal(await probe(identity),null);assert.equal(inserts,2);assert.equal(closed,2)
+ assert.deepEqual(reviewLogs,['failed_permissions_other'])
+ const badConnection=createReviewCheck(e,{logger:code=>reviewLogs.push(code),load:()=>({...load(),Pool:class{on(){}async end(){}async connect(){throw Object.assign(new Error('SECRET-PASSWORD'),{code:'28P01'})}}})})
+ assert.equal(await badConnection(identity),null);assert.equal(reviewLogs.at(-1),'failed_connect_authentication');assert.doesNotMatch(JSON.stringify(reviewLogs),/SECRET-PASSWORD/)
  assert.throws(()=>createReviewCheck({...e,PORTAL_SUPPORT_GENERATION_ENABLED:'yes'},{load}))
 })
