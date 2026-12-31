@@ -6453,6 +6453,56 @@ function AdminBrandingPage({ brandingSettings, onSaveBranding, onResetBranding }
   ), draft.logoUrl && !previewLogoUrl && /* @__PURE__ */ React.createElement("div", { style: { marginTop: 6, fontSize: 11, color: C.danger } }, "Logo must be HTTPS, a same-site path, or PNG/JPEG/GIF/WebP image data under 350 KB.")), React.createElement("div", {style:{display:"grid",gridTemplateColumns:"repeat(auto-fit, minmax(min(100%, 240px), 1fr))",gap:12,marginTop:16}}, [["platformName","Platform display name",80],["footerText","Footer / copyright (optional)",180],["documentsLabel","Documents label",60],["comparisonLabel","Comparison label",60],["proposedLabel","Proposed covenant label",60],["risksLabel","Risks label",60],["commentsLabel","Comments label",60],["dashboardLabel","Dashboard label",60],["homeWhyCardTitle","Why this matters card title",140]].map(([field,label,max])=>React.createElement("div",{key:field},React.createElement("label",{htmlFor:"branding-"+field,style:S.label},label),React.createElement("input",{id:"branding-"+field,style:S.input,maxLength:max,value:draft[field]||"",onChange:event=>updateField(field,event.target.value)})))), /* @__PURE__ */ React.createElement("div", { style: { display: "flex", gap: 8, flexWrap: "wrap", marginTop: 14 } }, /* @__PURE__ */ React.createElement("button", { type: "submit", style: S.btn("primary") }, "Save branding"), /* @__PURE__ */ React.createElement("button", { type: "button", style: S.btn("outline"), onClick: resetDefaults }, "Reset defaults"))), /* @__PURE__ */ React.createElement("div", { style: S.card }, /* @__PURE__ */ React.createElement("div", { style: S.cardTitle }, "Brand preview"), /* @__PURE__ */ React.createElement("div", { style: { border: `1px solid ${previewTheme.border}`, borderRadius: 10, overflow: "hidden", background: previewTheme.parchment } }, /* @__PURE__ */ React.createElement("div", { style: { background: `linear-gradient(135deg, ${previewTheme.forest} 0%, ${previewTheme.forestLight} 100%)`, color: previewTheme.white, padding: "14px 16px", display: "flex", alignItems: "center", gap: 10 } }, previewLogoUrl && /* @__PURE__ */ React.createElement("img", { src: previewLogoUrl, alt: "Logo preview", style: { width: 38, height: 38, objectFit: "contain", background: previewTheme.white, borderRadius: 6, padding: 4 } }), /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("div", { style: { fontFamily: "Georgia,serif", fontSize: 19, fontWeight: 700 } }, draft.portalTitle), /* @__PURE__ */ React.createElement("div", { style: { fontSize: 12, opacity: 0.88 } }, draft.portalSubtitle))), /* @__PURE__ */ React.createElement("div", { style: { padding: 14 } }, /* @__PURE__ */ React.createElement("div", { style: { fontWeight: 700, color: previewTheme.forest, marginBottom: 6 } }, draft.overviewTitle), /* @__PURE__ */ React.createElement("div", { style: { fontSize: 13, color: previewTheme.muted, lineHeight: 1.6 } }, draft.overviewDescription)))));
 }
 
+/* MANAGEMENT_HOME_START */
+function managementHomeTiles(navItems, adminSections, isAdmin) {
+  const available = new Map([...navItems, ...adminSections].map(item => [item.id,item.label]));
+  const links = ids => ids.filter(id => available.has(id)).map(id => ({id,label:available.get(id)}));
+  const tiles = [
+    {id:"dashboard",title:"Community Dashboard",icon:"dash",description:"Community participation, outreach and campaign reporting.",ids:["dashboard"]},
+    {id:"governance",title:"Governance & CC&Rs",icon:"doc",description:"Governing documents, comparison, risk review and voting.",ids:["home","documents","comparison","proposed","risks","str"],requiresAny:["documents","comparison","proposed","risks","str"]},
+    {id:"architecture",title:"Architectural Review",icon:"home",description:"ACC guidelines, building requirements, applications and approvals.",ids:[],planned:true},
+    {id:"records",title:"Records Management",icon:"database",description:"Document library and version history.",ids:["admin-docs"],planned:true,limited:"Covenant upload tools only; general repository not yet connected."},
+    {id:"finance",title:"Finance & Billing",icon:"doc",description:"Invoices, dues, expenses, budgets and taxes.",ids:[],planned:true},
+    {id:"operations",title:"Maintenance & Operations",icon:"warn",description:"Work orders, contractors, inspections and maintenance records.",ids:[],planned:true},
+    {id:"residents",title:"Residents & Lots",icon:"user",description:"Resident profile and voting roster.",ids:isAdmin?["admin-votes"]:["profile"]},
+    {id:"communications",title:"Communications",icon:"chat",description:"Community comments and feedback.",ids:["comments"]},
+    {id:"administration",title:"Administration Center",icon:"lock",description:"Administrator tools, modules, branding and database configuration.",ids:["admin-votes","admin-branding","admin-modules","admin-database"]}
+  ];
+  return tiles.flatMap(tile => {
+    if (tile.requiresAny && !tile.requiresAny.some(id=>available.has(id))) return [];
+    const actions=links(tile.ids);
+    if (!actions.length && !(tile.planned && isAdmin)) return [];
+    return [{...tile,actions,unavailable:actions.length===0}];
+  });
+}
+function ManagementHome({brandingSettings,navItems,adminSections,isAdmin,navigateToPage}) {
+  const h=React.createElement;
+  const tiles=managementHomeTiles(navItems,adminSections,isAdmin);
+  return h("section",{"aria-labelledby":"management-home-heading",style:{display:"flex",flexDirection:"column",gap:18,minWidth:0}},
+    h("header",{style:{background:C.white,border:"1px solid "+C.border,borderRadius:12,padding:"22px 24px",display:"flex",flexWrap:"wrap",alignItems:"center",justifyContent:"space-between",gap:14}},
+      h("div",{style:{minWidth:0,flex:"1 1 240px"}},
+        h("div",{style:{fontSize:13,color:C.muted,marginBottom:5}},brandingSettings.platformName),
+        h("h1",{id:"management-home-heading",style:{fontFamily:"Georgia,serif",fontSize:28,lineHeight:1.2,color:C.forest,margin:"0 0 8px",overflowWrap:"anywhere"}},brandingSettings.portalTitle),
+        h("p",{style:{fontSize:14,margin:0,color:C.muted}}, "Choose a community workspace.")),
+      h("span",{style:{...S.badge(C.forest,C.parchmentDark),minHeight:24}},isAdmin?"Administrator":"Resident")),
+    h("div",{"aria-label":"Community modules",style:{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(min(100%,300px),1fr))",gap:14,alignItems:"stretch"}},
+      ...tiles.map(tile=>h("article",{key:tile.id,"aria-labelledby":"module-"+tile.id,style:{background:C.white,border:"1px solid "+C.border,borderRadius:12,padding:18,minWidth:0,display:"flex",flexDirection:"column",gap:10}},
+        h("div",{style:{display:"flex",alignItems:"flex-start",gap:12}},
+          h("span",{"aria-hidden":true,style:{width:38,height:38,flexShrink:0,display:"grid",placeItems:"center",borderRadius:9,background:C.parchmentDark,color:C.forest}},h(Icon[tile.icon])),
+          h("div",{style:{flex:1,minWidth:0}},
+            h("h2",{id:"module-"+tile.id,style:{margin:"0 0 6px",fontSize:17,fontWeight:700,color:C.forest,lineHeight:1.3}},tile.title),
+            h("p",{style:{margin:0,color:C.muted,fontSize:13,lineHeight:1.55}},tile.description))),
+        tile.unavailable?h("div",{style:{marginTop:"auto",paddingTop:7,borderTop:"1px solid "+C.border}},h("span",{style:S.badge(C.muted,C.parchmentDark)},"Planned — not available")):
+          h("div",{style:{display:"flex",flexDirection:"column",gap:7,marginTop:"auto",paddingTop:7}},
+            tile.limited&&h("p",{style:{margin:0,color:C.muted,fontSize:12,lineHeight:1.4}},tile.limited),
+            h("div",{style:{display:"flex",flexWrap:"wrap",gap:7}},...tile.actions.map(action=>h("button",{key:action.id,type:"button",style:{...S.btn("outline"),fontSize:12,minHeight:44,padding:"8px 12px",maxWidth:"100%",textAlign:"left",whiteSpace:"normal",overflowWrap:"anywhere"},onClick:()=>navigateToPage(action.id)},action.label))))))),
+    isAdmin&&h("aside",{style:{background:C.parchmentDark,border:"1px solid "+C.border,borderRadius:10,padding:"14px 18px",display:"flex",alignItems:"flex-start",gap:12}},
+      h("span",{"aria-hidden":true,style:{color:C.forest,paddingTop:3}},h(Icon.database)),
+      h("div",{style:{minWidth:0}},h("strong",{style:{color:C.forest,fontSize:14}},"Shared HOA document repository"),
+       h("p",{style:{margin:"4px 0 0",fontSize:13,color:C.muted,lineHeight:1.5}},"Private storage and version catalog are under development. Existing document tools and shared-data connection status are unchanged.")))
+  );
+}
+/* MANAGEMENT_HOME_END */
 export default function App() {
   const initialAdminAccessEntries = getInitialAdminAccessEntries();
   const [adminAccessEntries, setAdminAccessEntries] = useState(initialAdminAccessEntries);
@@ -6475,7 +6525,7 @@ export default function App() {
       lot: isAdmin ? "ADMIN" : effectiveLots.length === 1 ? effectiveLots[0] : effectiveLots.join(", "),
     };
   });
-  const [page, setPage] = useState("home");
+  const [page, setPage] = useState("hub");
   const publishedReview=usePublishedCovenantReview(user,page);
   const [moduleSettings,setModuleSettings] = useState(loadModulePreview);
   const [viewportWidth, setViewportWidth] = useState(() =>
@@ -6664,7 +6714,7 @@ export default function App() {
     if (user?.isAdmin && !isAdminUserAllowed(user.name, adminAccessEntries)) {
       store.set("cp_user", null);
       setUser(null);
-      setPage("home");
+      setPage("hub");
     }
   }, [adminAccessEntries, user]);
 
@@ -7061,7 +7111,7 @@ export default function App() {
     delete persistedUser.loginSecret;
     store.set("cp_user", persistedUser);
     setUser(persistedUser);
-    setPage(isAdmin ? "admin-votes" : "home");
+    setPage("hub");
     trackUserAccess(persistedUser);
     if (!isAdmin) {
       lots.forEach((lot) => trackOwner(lot, { name: persistedUser.name }, { markLogin: true }));
@@ -7074,13 +7124,13 @@ export default function App() {
     );
     return null;
   };
-  const handleLogout = () => { store.set("cp_user", null); setUser(null); setPage("home"); };
+  const handleLogout = () => { store.set("cp_user", null); setUser(null); setPage("hub"); };
 const handleSaveModuleSettings = draft => {
     if (!canEditBranding(user,adminAccessGrades,adminAccessEntries)) return {error:"Full admin access required."};
     try {
       const saved=writeModulePreview(draft);
       setModuleSettings(saved);
-      if(!modulePageEnabled(page,saved.modules)) setPage("home");
+      if(!modulePageEnabled(page,saved.modules)) setPage("hub");
       return {message:"Saved in this browser only. No AI requests or shared records changed."};
     } catch (error) {return {error:error?.message || "Could not save configuration."};}
   };
@@ -7756,7 +7806,7 @@ const handleSaveModuleSettings = draft => {
     if (scopeFlags.sessionUser) {
       store.set("cp_user", restoredUser);
       setUser(restoredUser);
-      setPage(restoredUser?.isAdmin ? "admin-votes" : "home");
+      setPage("hub");
       if (candidate.cp_last_backup_export_at && !Number.isNaN(Date.parse(String(candidate.cp_last_backup_export_at)))) {
         setLastBackupExportAt(new Date(String(candidate.cp_last_backup_export_at)).toISOString());
       }
@@ -8423,6 +8473,7 @@ const handleSaveModuleSettings = draft => {
   ];
   const activeAdminSection = adminSections.some(item => item.id === page);
   const navItems = [
+    { id:"hub", label:"Community Home", icon:React.createElement(Icon.dash,null) },
     { id:"home", label:brandingSettings.overviewTitle, icon:<Icon.home/> },
     { id:"documents", label:brandingSettings.documentsLabel, icon:<Icon.doc/> },
     { id:"comparison", label:brandingSettings.comparisonLabel, icon:<Icon.compare/> },
@@ -8436,6 +8487,7 @@ const handleSaveModuleSettings = draft => {
   ].filter(item=>modulePageEnabled(item.id,moduleSettings.modules));
 
   const pageTitles = {
+    hub:"Community Home",
     home:brandingSettings.overviewTitle,
     documents:brandingSettings.documentsLabel !== DEFAULT_BRANDING_SETTINGS.documentsLabel ? brandingSettings.documentsLabel : "CC&R Documents",
     comparison:brandingSettings.comparisonLabel !== DEFAULT_BRANDING_SETTINGS.comparisonLabel ? brandingSettings.comparisonLabel : "Side-by-side comparison",
@@ -8577,8 +8629,8 @@ const handleSaveModuleSettings = draft => {
             <span style={S.badge(uploadDrivenStatusBadge.color, uploadDrivenStatusBadge.bg)}>
               {uploadDrivenStatusBadge.label}
             </span>
-            <span style={{ fontSize:12, color:C.muted }}>Need {votesNeeded} votes ·</span>
-            <span style={{ fontSize:12, fontWeight:700, color:C.danger }}>{votes.eliminate} votes to eliminate STRs so far</span>
+            {page !== "hub" && <span style={{ fontSize:12, color:C.muted }}>Need {votesNeeded} votes ·</span>}
+            {page !== "hub" && <span style={{ fontSize:12, fontWeight:700, color:C.danger }}>{votes.eliminate} votes to eliminate STRs so far</span>}
             <button
               style={{ ...S.btn("outline"), padding: "7px 10px" }}
               onClick={() => handleRefreshSharedData({ silent: false, forceFull: true })}
@@ -8586,7 +8638,7 @@ const handleSaveModuleSettings = draft => {
             >
               {sharedDataBusy ? "Refreshing…" : "Refresh shared data"}
             </button>
-            {moduleSettings.modules.vote && page !== "str" && <button style={S.btn("stone")} onClick={() => navigateToPage("str")}>Short-Term Rental (STR) & Unified CC&R vote →</button>}
+            {moduleSettings.modules.vote && page !== "str" && page !== "hub" && <button style={S.btn("stone")} onClick={() => navigateToPage("str")}>Short-Term Rental (STR) & Unified CC&R vote →</button>}
           </div>
         </div>
         <div style={contentStyle}>
@@ -8612,6 +8664,7 @@ const handleSaveModuleSettings = draft => {
               </nav>
             </div>
           )}
+          {page === "hub" && <ManagementHome brandingSettings={brandingSettings} navItems={navItems} adminSections={adminSections} isAdmin={user.isAdmin} navigateToPage={navigateToPage}/>}
           {page === "home" && brandingSettings.overviewDescription && <div style={S.alert("info")}>{brandingSettings.overviewDescription}</div>}
           {page === "home" && <HomePage votes={votes} stats={stats} totalLots={totalLots} votesNeeded={votesNeeded} homeContent={brandingSettings}/>}
           {page === "admin-modules" && canEditBranding(user,adminAccessGrades,adminAccessEntries) && <><AdminCovenantReviewPanel/><AdminModulesPage settings={moduleSettings} onSave={handleSaveModuleSettings} onReset={handleResetModuleSettings}/></>}
