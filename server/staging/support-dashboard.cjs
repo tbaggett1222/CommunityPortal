@@ -1,8 +1,10 @@
 // Read-only development dashboard. Receives only server-verified aggregate counts.
 // No local storage, browser API calls, external scripts, identity or vote data.
+const registryKeys=['approvedRegistrations','pendingRegistrations','revokedRegistrations','primaryAssignedLots','secondaryAssignments']
 function validSummary(s) {
   return !!s && ['totalLots','contactedLots','notContactedLots'].every(k=>Number.isSafeInteger(s[k])&&s[k]>=0)
     && s.contactedLots<=s.totalLots && s.notContactedLots===s.totalLots-s.contactedLots
+    && (s.registry===undefined || (!!s.registry && registryKeys.every(k=>Number.isSafeInteger(s.registry[k])&&s.registry[k]>=0) && s.registry.primaryAssignedLots<=s.totalLots))
 }
 function renderDashboard(summary) {
   if(!validSummary(summary))throw Error('Invalid operational summary')
@@ -19,7 +21,7 @@ function renderDashboard(summary) {
 </style></head><body>
 <header><div>CommunityPortal</div><span>Development · Test HOA</span></header>
 <main><h1>Community dashboard</h1><p class="muted">Operational overview · Synthetic records only</p>
-<div class="notice" role="status"><strong>Database connected.</strong> These lot counts were retrieved from the development database for this verified session.</div>
+<div class="notice" role="status"><strong>Database connected.</strong> These operational counts were retrieved from the development database for this verified session.</div>
 <nav class="toolbar" aria-label="Dashboard actions"><a class="primary" href="/dashboard">Refresh dashboard</a><a href="/session">Return to session</a><form method="post" action="/session/logout"><button type="submit">Sign out</button></form></nav>
 <section class="grid" aria-label="Key lot metrics">
 <div class="tile"><strong class="value">${count(totalLots)}</strong><span class="metric">Total active lots</span></div>
@@ -32,7 +34,10 @@ ${coverage===null?'':`<div class="meter" role="progressbar" aria-label="Active l
 <tr><td>Contacted</td><td>${count(contactedLots)}</td><td>Maintain follow-up</td></tr>
 <tr><td>Not yet contacted</td><td>${count(notContactedLots)}</td><td>Prioritize outreach</td></tr>
 </tbody></table></section>
-<section class="panel"><h2>Additional dashboard metrics</h2><p class="muted">Not connected in this development stage. No local or historical counts are displayed.</p><div class="pending"><span>Registered residents</span><span>Engaged residents</span><span>Votes recorded</span><span>Comments</span></div></section>
+${summary.registry?`<section class="panel"><h2>Resident registration and lot assignments</h2><p class="muted">Registry designations only; actual ballot eligibility is not enabled.</p>
+<div class="grid" aria-label="Registration metrics"><div class="tile"><strong class="value">${count(summary.registry.approvedRegistrations)}</strong><span class="metric">Approved registrations</span></div><div class="tile"><strong class="value">${count(summary.registry.pendingRegistrations)}</strong><span class="metric">Pending approval</span></div><div class="tile"><strong class="value">${count(summary.registry.revokedRegistrations)}</strong><span class="metric">Revoked registrations</span></div><div class="tile"><strong class="value">${count(summary.registry.primaryAssignedLots)}</strong><span class="metric">Lots with designated primary</span></div></div>
+<table><thead><tr><th scope="col">Assignment status</th><th scope="col">Count</th></tr></thead><tbody><tr><td>Active lots with approved primary designation</td><td>${count(summary.registry.primaryAssignedLots)}</td></tr><tr><td>Active lots without approved primary designation</td><td>${count(totalLots-summary.registry.primaryAssignedLots)}</td></tr><tr><td>Approved secondary assignments</td><td>${count(summary.registry.secondaryAssignments)}</td></tr></tbody></table></section>`:''}
+<section class="panel"><h2>Additional dashboard metrics</h2><p class="muted">Not connected in this development stage. No local or historical counts are displayed.</p><div class="pending">${summary.registry?'':'<span>Registered residents</span>'}<span>Engaged residents</span><span>Votes recorded</span><span>Comments</span></div></section>
 <footer>Read-only development dashboard · Verified session required · No real HOA data</footer></main></body></html>`
 }
 module.exports={validSummary,renderDashboard}
