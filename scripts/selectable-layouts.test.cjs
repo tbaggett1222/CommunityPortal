@@ -1,6 +1,6 @@
 const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm'),{test}=require('node:test'),assert=require('node:assert/strict')
 const root=path.resolve(__dirname,'..')
-const nav=['hub','home','documents','comparison','proposed','risks','str','comments','dashboard','profile'].map(id=>({id,label:id}))
+const nav=['hub','home','documents','comparison','proposed','risks','str','voting','comments','dashboard','profile'].map(id=>({id,label:id}))
 const admin=['admin-votes','admin-docs','admin-branding','admin-modules','admin-database'].map(id=>({id,label:id}))
 const h=(type,props,...children)=>({type,props:props||{},children:children.flat(Infinity).filter(x=>x!==false&&x!=null)})
 function nodes(node,type){if(!node||typeof node!=='object')return [];return [...(node.type===type?[node]:[]),...(node.children||[]).flatMap(x=>nodes(x,type))]}
