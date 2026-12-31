@@ -21523,12 +21523,12 @@ var FallingWatersPortal = (() => {
     footerText: "",
     documentsLabel: "CC&R Documents",
     comparisonLabel: "Side-by-side compare",
-    proposedLabel: "Proposed One CC&R",
-    risksLabel: "Risks of inaction",
+    proposedLabel: "Covenant consolidation",
+    risksLabel: "Covenant assessment & risks",
     commentsLabel: "Community comments",
     dashboardLabel: "Dashboard",
     portalTitle: "Community HOA",
-    portalSubtitle: "Covenant Unification",
+    portalSubtitle: "Community Management",
     overviewTitle: "Overview",
     overviewDescription: "A configurable portal for HOA boards and homeowners to review CC&Rs, track sentiment, and coordinate transparent covenant updates.",
     homeHeroKicker: "Community Governance Working Group",
@@ -25522,13 +25522,13 @@ function AdminVotingPage({
 const MODULE_PREVIEW_STORAGE = "cp_module_ai_preview_v1";
 const MODULE_DEFINITIONS = Object.freeze([
   ["core","Core","Overview, residents, administration (always available)"],
-  ["unity","Unity","Documents, comparisons, proposed covenants and risks"],
-  ["connect","Connect","Community comments and feedback"],
-  ["vote","Vote","Resident voting page and quick action"],
-  ["insights","Insights","Participation and reporting dashboard"],
+  ["unity","Governance & CC&Rs","Document library and optional covenant assessment, comparison and consolidation"],
+  ["connect","Communications & feedback","Community comments and feedback"],
+  ["vote","Voting & initiatives","Independent voting and community initiatives workspace"],
+  ["insights","Community dashboard","Participation and reporting dashboard"],
   ["ai","AI","Design-only provider settings; live execution unavailable"]
 ]);
-const MODULE_PAGE_MAP = Object.freeze({documents:"unity",comparison:"unity",proposed:"unity",risks:"unity",comments:"connect",str:"vote",dashboard:"insights"});
+const MODULE_PAGE_MAP = Object.freeze({documents:"unity",comparison:"unity",proposed:"unity",risks:"unity",comments:"connect",voting:"vote",str:"vote",dashboard:"insights"});
 const AI_PREVIEW_TASKS = Object.freeze({extraction:"Document extraction",comparison:"CC&R comparison",conflicts:"Conflict identification",missing_provisions:"Potential missing provisions",consolidation:"Proposed consolidation draft",risk_review:"Risk review",legal_research:"Review supplied legal sources",homeowner_question:"Homeowner document questions",communications:"Community communications"});
 const AI_PREVIEW_PROVIDERS = Object.freeze({openai:"OpenAI / ChatGPT",claude:"Anthropic / Claude",gemini:"Google Gemini",grok:"xAI / Grok"});
 /* AI_MODEL_CATALOG_START */
@@ -25607,15 +25607,40 @@ function isCatalogModel(provider,model) {
 }
 const AI_PREVIEW_MODES = Object.freeze({platform:"Platform managed",byok:"HOA-provided API account (BYOK)",hybrid:"Hybrid — choose payer per provider"});
 function defaultModulePreview() {
-  return {modules:{core:true,unity:true,connect:true,vote:true,insights:true,ai:false},mode:"hybrid",monthlyBudgetCents:0,assignments:{}};
+  return {modules:{core:true,unity:true,connect:true,vote:true,insights:true,ai:false},governance:defaultGovernancePreview(),mode:"hybrid",monthlyBudgetCents:0,assignments:{}};
 }
-function modulePageEnabled(id, modules) {
-  return !Object.hasOwn(MODULE_PAGE_MAP,id) || modules[MODULE_PAGE_MAP[id]] === true;
+function defaultGovernancePreview(){
+  return {structure:"single",assessment:true,comparison:false,consolidation:false,legacyCampaign:false};
+}
+function normalizeGovernancePreview(raw){
+  const d=defaultGovernancePreview();
+  if(!raw||typeof raw!=="object"||Array.isArray(raw))return d;
+  d.structure=raw.structure==="multiple"?"multiple":"single";
+  d.assessment=typeof raw.assessment==="boolean"?raw.assessment:true;
+  d.comparison=d.structure==="multiple"&&raw.comparison===true;
+  d.consolidation=d.comparison&&raw.consolidation===true;
+  d.legacyCampaign=raw.legacyCampaign===true;
+  return d;
+}
+// Count distinct uploaded records only. Administrators must confirm governing instruments;
+// multiple uploads (including amendments) do not automatically activate comparison.
+function eligibleCovenantCount(docs){
+  return new Set((Array.isArray(docs)?docs:[]).filter(d=>d&&typeof d.id==="string"&&d.id.trim()).map(d=>d.id)).size;
+}
+function modulePageEnabled(id, modules, governance=defaultGovernancePreview(), documentCount=0) {
+  if(Object.hasOwn(MODULE_PAGE_MAP,id)&&modules[MODULE_PAGE_MAP[id]]!==true)return false;
+  const g=normalizeGovernancePreview(governance);
+  if(id==="comparison")return g.comparison&&documentCount>=2;
+  if(id==="proposed")return g.consolidation&&documentCount>=2;
+  if(id==="risks")return g.assessment;
+  if(id==="str")return g.legacyCampaign;
+  return true;
 }
 function normalizeModulePreview(raw) {
   const d=defaultModulePreview();
   if (!raw || typeof raw!=="object" || Array.isArray(raw)) return d;
   for(const [id] of MODULE_DEFINITIONS) if(id!=="core" && typeof raw.modules?.[id]==="boolean") d.modules[id]=raw.modules[id];
+  d.governance=normalizeGovernancePreview(raw.governance);
   if(Object.hasOwn(AI_PREVIEW_MODES,raw.mode)) d.mode=raw.mode;
   if(Number.isSafeInteger(raw.monthlyBudgetCents)&&raw.monthlyBudgetCents>=0&&raw.monthlyBudgetCents<=100000000) d.monthlyBudgetCents=raw.monthlyBudgetCents;
   if(raw.assignments && typeof raw.assignments==="object" && !Array.isArray(raw.assignments)){
@@ -25652,7 +25677,28 @@ function toAiSettingsPreview(draft) {
   return {monthlyBudgetCents:value.monthlyBudgetCents,assignments:value.assignments};
 }
 
-function AdminModulesPage({settings,onSave,onReset}) {
+function CommunityOverview({stats,totalLots,documentCount,settings,operationalStats}){
+ const h=import_react.default.createElement;
+ const counts=[["Total lots",totalLots],["Registered owners",stats.registeredUsers],["Lots contacted",operationalStats.contactedLots],["Uploaded covenant records",documentCount]];
+ return h("section",{style:{display:"grid",gap:16}},h("div",{style:{...S.card,margin:0}},h("h2",{style:S.cardTitle},"Community overview"),h("div",{style:{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(min(100%,150px),1fr))",gap:12}},...counts.map(([label,value])=>h("div",{key:label,style:{border:"1px solid "+C.border,borderRadius:8,padding:16}},h("div",{style:{fontFamily:"Georgia,serif",fontSize:28,color:C.forest,fontWeight:700}},value??0),h("div",{style:{fontSize:13,color:C.muted}},label))))),
+ h("div",{style:{...S.card,margin:0}},h("h2",{style:S.cardTitle},"Governance"),h("p",null,settings.governance.structure==="multiple"?"Multiple governing CC&Rs":"Single governing CC&R"),h("p",null,modulePageEnabled("comparison",settings.modules,settings.governance,documentCount)?"Comparison enabled":"Comparison not active"),h("p",{style:{color:C.muted}},"These are portal preview counts, not verified shared database statistics. General initiative tracking is not connected.")));
+}
+function VotingWorkspace({settings,navigateToPage}){
+ const h=import_react.default.createElement;
+ return h("section",{style:S.card},h("h2",{style:S.cardTitle},"Voting & Community Feedback"),h("p",null,"Community initiatives will support proposals, discussion, opinion surveys and separately approved ballots."),h("div",{role:"status",style:S.alert("info")},"Secure initiative creation and formal ballots are not yet connected. No new ballot is open here."),
+ settings.modules.connect&&h("button",{type:"button",style:S.btn("outline"),onClick:()=>navigateToPage("comments")},"Community comments"),
+ modulePageEnabled("str",settings.modules,settings.governance)&&h("button",{type:"button",style:{...S.btn("outline"),marginLeft:8},onClick:()=>navigateToPage("str")},"Existing STR preference survey"));
+}
+function CovenantAssessmentWorkspace({documentCount,navigateToPage}){
+ const h=import_react.default.createElement;
+ return h("section",{style:S.card},h("h2",{style:S.cardTitle},"Covenant assessment & risks"),h("p",null,documentCount?"Review individual governing documents in the CC&R library.":"Upload a governing CC&R to begin."),h("div",{role:"status",style:S.alert("info")},"No verified single-document risk assessment is connected. A previous cross-document analysis is not evidence about a single instrument."),h("button",{type:"button",style:S.btn("outline"),onClick:()=>navigateToPage("documents")},"CC&R Documents"));
+}
+function ConsolidationWorkspace({settings,navigateToPage}){
+ const h=import_react.default.createElement;
+ return h("section",{style:S.card},h("h2",{style:S.cardTitle},"Covenant consolidation"),h("p",null,"Review differences and identify proposed amendments. No unified covenant is created or adopted automatically."),h("button",{type:"button",style:S.btn("outline"),onClick:()=>navigateToPage("comparison")},"Compare governing documents"),h("p",{style:{color:C.muted}},"Secure draft generation and attorney review are not connected."));
+}
+
+function AdminModulesPage({settings,onSave,onReset,documentCount=0}) {
   const h=import_react.default.createElement;
   const [draft,setDraft]=import_react.useState(()=>normalizeModulePreview(settings));
   const [message,setMessage]=import_react.useState("");
@@ -25661,6 +25707,7 @@ function AdminModulesPage({settings,onSave,onReset}) {
   import_react.useEffect(()=>{setDraft(normalizeModulePreview(settings));setBudget(String(settings.monthlyBudgetCents/100));},[settings]);
   const update=(key,value)=>{setDraft(prev=>({...prev,[key]:value}));setMessage("");setError("");};
   const setModule=(id,enabled)=>update("modules",{...draft.modules,[id]:enabled});
+  const setGovernance=(key,value)=>update("governance",normalizeGovernancePreview({...draft.governance,[key]:value}));
   const setMode=mode=>setDraft(prev=>({...prev,mode,assignments:Object.fromEntries(Object.entries(prev.assignments).map(([task,routes])=>[task,routes.map(r=>({...r,billing:mode==="hybrid"?r.billing:mode}))]))}));
   const setRoutes=(task,routes)=>setDraft(prev=>{const assignments={...prev.assignments};if(routes.length) assignments[task]=routes;else delete assignments[task];return {...prev,assignments};});
   const newRoute=(provider,task)=>({provider,model:recommendedModel(provider,task),billing:draft.mode==="byok"?"byok":"platform"});
@@ -25682,6 +25729,12 @@ function AdminModulesPage({settings,onSave,onReset}) {
           h("span",{style:{fontSize:12,color:C.muted}},id==="core"?"Required":draft.modules[id]?"On":"Off")
         )),
         h("p",{style:{fontSize:12,color:C.muted,lineHeight:1.5}},"Existing overview statistics and administrator roster/document tools remain available for continuity. Future modules are not installed by these switches.")
+      ),
+      h("div",{style:box},h("div",{style:S.cardTitle},"Governance configuration"),
+        label("Governing CC&R structure",h("select",{style:S.select,value:draft.governance.structure,disabled:!draft.modules.unity,onChange:e=>setGovernance("structure",e.target.value)},h("option",{value:"single"},"Single governing CC&R"),h("option",{value:"multiple"},"Multiple governing CC&Rs"))),
+        h("p",{style:{fontSize:12,color:C.muted}},documentCount+" distinct uploaded record(s). Confirm which are governing instruments; amendments and duplicate versions do not automatically justify consolidation."),
+        ...[["assessment","Assessment and risk review",!draft.modules.unity],["comparison","Side-by-side comparison",!draft.modules.unity||draft.governance.structure!=="multiple"||documentCount<2],["consolidation","Covenant consolidation workspace",!draft.modules.unity||!draft.governance.comparison||documentCount<2],["legacyCampaign","Existing STR / unified CC&R preference campaign (legacy)",!draft.modules.vote]].map(([id,title,disabled])=>h("label",{key:id,style:{display:"flex",alignItems:"center",gap:12,padding:"10px 0",borderBottom:"1px solid "+C.border}},h("input",{type:"checkbox",checked:draft.governance[id],disabled,onChange:e=>setGovernance(id,e.target.checked)}),h("span",null,title))),
+        h("p",{style:{fontSize:12,color:C.muted}},"Existing campaign records are retained. Enable the legacy campaign only to continue that specific preference survey; it is not a general or formal ballot. New initiative creation and attorney access require the secure backend.")
       ),
       h("div",{style:box},h("div",{style:S.cardTitle},"Hybrid AI — planned configuration"),
         label("Billing model",h("select",{style:S.select,value:draft.mode,onChange:e=>setMode(e.target.value)},options(AI_PREVIEW_MODES))),
@@ -25872,7 +25925,7 @@ function AdminModulesPage({settings,onSave,onReset}) {
 /* MANAGEMENT_HOME_START */
 function portalNavigationGroups(items,layout){
   
-  const groups=[{label:"Community",ids:["hub","home","dashboard","profile","comments"]},{label:"Governance",ids:["documents","comparison","proposed","risks","str"]},{label:"Management",ids:["records","admin-votes"]}];
+  const groups=[{label:"Community",ids:["hub","home","dashboard","profile","comments","voting","str"]},{label:"Governance",ids:["documents","comparison","proposed","risks"]},{label:"Management",ids:["records","admin-votes"]}];
   const result=groups.map(g=>({label:g.label,items:g.ids.flatMap(id=>items.filter(item=>item.id===id))})).filter(g=>g.items.length);
   const remaining=items.filter(item=>!groups.some(g=>g.ids.includes(item.id)));
   if(remaining.length)result.push({label:"More",items:remaining});
@@ -25887,7 +25940,7 @@ function PortalLayoutNav({layout,horizontal,sidebarStyle,brandingSettings,user,n
   };
   const brand=h("div",{style:{...S.sidebarTop,borderBottom:horizontal?"none":S.sidebarTop.borderBottom,padding:horizontal?"14px 20px 8px":S.sidebarTop.padding,display:"flex",alignItems:"center",gap:10,minWidth:0}},
     brandingSettings.logoUrl&&h("img",{src:brandingSettings.logoUrl,alt:"Community logo",style:{width:42,height:42,objectFit:"contain",background:C.white,padding:4,borderRadius:6}}),
-    h("div",{style:{minWidth:0,overflowWrap:"anywhere"}},h("div",{style:S.sidebarLogo},brandingSettings.portalTitle),h("div",{style:S.sidebarSub},brandingSettings.portalSubtitle),brandingSettings.platformName!=="CommunityPortal"&&h("div",{style:{fontSize:11,color:C.stone}},brandingSettings.platformName)));
+    h("div",{style:{minWidth:0,overflowWrap:"anywhere"}},h("div",{style:S.sidebarLogo},brandingSettings.portalTitle),h("div",{style:S.sidebarSub},brandingSettings.portalSubtitle==="Covenant Unification"?"Community Management":brandingSettings.portalSubtitle),brandingSettings.platformName!=="CommunityPortal"&&h("div",{style:{fontSize:11,color:C.stone}},brandingSettings.platformName)));
   const account=h("div",{style:{...S.sidebarUser,borderBottom:horizontal?"none":S.sidebarUser.borderBottom,padding:horizontal?"8px 20px":S.sidebarUser.padding,overflowWrap:"anywhere"}},
     h("div",{style:{display:"flex",alignItems:"center",gap:6}},h(Icon.user),user.name),
     h("div",{style:{marginTop:4}},getUserLotDisplay(user),user.isAdmin?" · Admin":" · "+accessRoleLabel(user.accessRole)));
@@ -25905,8 +25958,9 @@ function managementHomeTiles(navItems, adminSections, isAdmin) {
   const available = new Map([...navItems, ...adminSections].map(item => [item.id,item.label]));
   const links = ids => ids.filter(id => available.has(id)).map(id => ({id,label:available.get(id)}));
   const tiles = [
-    {id:"dashboard",title:"Community Dashboard",icon:"dash",description:"Participation, outreach and campaigns",ids:["dashboard"]},
-    {id:"governance",title:"Governance & CC&Rs",icon:"doc",description:"Documents, comparison, risks and voting",ids:["home","documents","comparison","proposed","risks","str"],requiresAny:["documents","comparison","proposed","risks","str"]},
+    {id:"dashboard",title:"Community Dashboard",icon:"dash",description:"Participation, outreach and governance status",ids:["dashboard"]},
+    {id:"governance",title:"Governance & CC&Rs",icon:"doc",description:"Documents, assessment and optional comparison",ids:["home","documents","comparison","proposed","risks"],requiresAny:["documents","comparison","proposed","risks"]},
+    {id:"voting",title:"Voting & Community Feedback",icon:"vote",description:"Community initiatives, surveys and ballots",ids:["voting"]},
     {id:"architecture",title:"Architectural Review",icon:"home",description:"ACC guidelines, building requirements, applications and approvals.",ids:[],planned:true},
     {id:"records",title:"Records Management",icon:"database",description:"Document library and version history",ids:["records"],planned:true,limited:"Private document library; secure upload connection pending."},
     {id:"finance",title:"Finance & Billing",icon:"doc",description:"Invoices, dues, expenses, budgets and taxes.",ids:[],planned:true},
@@ -26087,6 +26141,7 @@ function ManagementHome({brandingSettings,navItems,adminSections,isAdmin,navigat
     const [sharedSyncNonce, setSharedSyncNonce] = (0, import_react.useState)(0);
     const allLotLabels = buildLotLabels(totalLots);
     const votesNeeded = votesNeededForLots(totalLots);
+  import_react.useEffect(()=>{if(!modulePageEnabled(page,moduleSettings.modules,moduleSettings.governance,eligibleCovenantCount(covenantDocs)))setPage("hub");},[page,moduleSettings,covenantDocs]);
     (0, import_react.useEffect)(() => {
       const migratedLegacyVotes = migrateLegacyVoteStorageLots();
       if (migratedLegacyVotes) {
@@ -26573,7 +26628,7 @@ const handleSaveModuleSettings = draft => {
     try {
       const saved=writeModulePreview(draft);
       setModuleSettings(saved);
-      if(!modulePageEnabled(page,saved.modules)) setPage("hub");
+      if(!modulePageEnabled(page,saved.modules,saved.governance,eligibleCovenantCount(covenantDocs))) setPage("hub");
       return {message:"Saved in this browser only. No AI requests or shared records changed."};
     } catch (error) {return {error:error?.message || "Could not save configuration."};}
   };
@@ -26591,6 +26646,7 @@ const handleSaveModuleSettings = draft => {
       return handleSaveBranding(DEFAULT_BRANDING_SETTINGS);
     };
     const handleVote = (choice, lotOverride = null) => {
+    if (!modulePageEnabled("str",moduleSettings.modules,moduleSettings.governance)) return;
       if (!isPrimaryVoter(user)) return;
       const votingLots = normalizeUserLots(user).filter((lot) => lot !== "ADMIN" && allLotLabels.includes(lot));
       const userNameKey = normalizeNameKey(user?.name);
@@ -27597,14 +27653,15 @@ const handleSaveModuleSettings = draft => {
       { id: "home", label: brandingSettings.overviewTitle || "Overview", icon: /* @__PURE__ */ import_react.default.createElement(Icon.home, null) },
       { id: "documents", label: brandingSettings.documentsLabel, icon: /* @__PURE__ */ import_react.default.createElement(Icon.doc, null) },
       { id: "comparison", label: brandingSettings.comparisonLabel, icon: /* @__PURE__ */ import_react.default.createElement(Icon.compare, null) },
-      { id: "proposed", label: brandingSettings.proposedLabel, icon: /* @__PURE__ */ import_react.default.createElement(Icon.star, null) },
-      { id: "risks", label: brandingSettings.risksLabel, icon: /* @__PURE__ */ import_react.default.createElement(Icon.home2, null) },
-      { id: "str", label: "Short-Term Rental (STR) & Unified CC&R vote", icon: /* @__PURE__ */ import_react.default.createElement(Icon.vote, null) },
+      { id: "proposed", label: "Covenant consolidation", icon: /* @__PURE__ */ import_react.default.createElement(Icon.star, null) },
+      { id: "risks", label: "Covenant assessment & risks", icon: /* @__PURE__ */ import_react.default.createElement(Icon.home2, null) },
+      { id:"voting",label:"Voting & Community Feedback",icon:import_react.default.createElement(Icon.vote,null) },
+      { id: "str", label: "Legacy STR preference survey", icon: /* @__PURE__ */ import_react.default.createElement(Icon.vote, null) },
       ...!user.isAdmin ? [{ id: "profile", label: "My profile", icon: /* @__PURE__ */ import_react.default.createElement(Icon.user, null) }] : [],
       { id: "comments", label: brandingSettings.commentsLabel, icon: /* @__PURE__ */ import_react.default.createElement(Icon.chat, null) },
       { id: "dashboard", label: brandingSettings.dashboardLabel, icon: /* @__PURE__ */ import_react.default.createElement(Icon.dash, null) },
       ...user.isAdmin ? [{ id: "admin-votes", label: "Administration", icon: /* @__PURE__ */ import_react.default.createElement(Icon.lock, null) }] : [],
-    ].filter(item=>modulePageEnabled(item.id,moduleSettings.modules));
+    ].filter(item=>modulePageEnabled(item.id,moduleSettings.modules,moduleSettings.governance,eligibleCovenantCount(covenantDocs)));
     const pageTitles = {
     hub:"Community Home",
     records:"Records Management",
@@ -27613,7 +27670,8 @@ const handleSaveModuleSettings = draft => {
       comparison: brandingSettings.comparisonLabel !== DEFAULT_BRANDING_SETTINGS.comparisonLabel ? brandingSettings.comparisonLabel : "Side-by-side comparison",
       proposed: brandingSettings.proposedLabel !== DEFAULT_BRANDING_SETTINGS.proposedLabel ? brandingSettings.proposedLabel : "Proposed One Community CC&R",
       risks: brandingSettings.risksLabel !== DEFAULT_BRANDING_SETTINGS.risksLabel ? brandingSettings.risksLabel : "Risks of inaction",
-      str: "Short-Term Rental (STR) & Unified CC&R vote",
+      voting:"Voting & Community Feedback",
+      str: "Legacy STR preference survey",
       profile: "Resident profile",
       comments: brandingSettings.commentsLabel !== DEFAULT_BRANDING_SETTINGS.commentsLabel ? brandingSettings.commentsLabel : "Community comments",
       dashboard: brandingSettings.dashboardLabel !== DEFAULT_BRANDING_SETTINGS.dashboardLabel ? brandingSettings.dashboardLabel : "Campaign dashboard",
@@ -27695,7 +27753,7 @@ const handleSaveModuleSettings = draft => {
         "aria-label": mobileNavOpen ? "Close navigation menu" : "Open navigation menu"
       },
       mobileNavOpen ? /* @__PURE__ */ import_react.default.createElement(Icon.close, null) : /* @__PURE__ */ import_react.default.createElement(Icon.menu, null)
-    ), /* @__PURE__ */ import_react.default.createElement("div", { style: { ...S.topbarTitle, fontSize: isMobile ? 18 : S.topbarTitle.fontSize } }, pageTitles[page]), null), /* @__PURE__ */ import_react.default.createElement("div", { style: topbarMetaStyle }, page !== "hub" && /* @__PURE__ */ import_react.default.createElement("span", { style: { fontSize: 12, color: C.muted } }, "Need ", votesNeeded, " votes \xB7"), page !== "hub" && /* @__PURE__ */ import_react.default.createElement("span", { style: { fontSize: 12, fontWeight: 700, color: C.danger } }, votes.eliminate, " votes to eliminate STRs so far"), /* @__PURE__ */ import_react.default.createElement(
+    ), /* @__PURE__ */ import_react.default.createElement("div", { style: { ...S.topbarTitle, fontSize: isMobile ? 18 : S.topbarTitle.fontSize } }, pageTitles[page]), null), /* @__PURE__ */ import_react.default.createElement("div", { style: topbarMetaStyle }, /* @__PURE__ */ import_react.default.createElement(
       "button",
       {
         style: { ...S.btn("outline"), padding: "7px 10px" },
@@ -27703,7 +27761,7 @@ const handleSaveModuleSettings = draft => {
         disabled: sharedDataBusy
       },
       sharedDataBusy ? "Refreshing\u2026" : "Refresh shared data"
-    ), moduleSettings.modules.vote && page !== "str" && page !== "hub" && /* @__PURE__ */ import_react.default.createElement("button", { style: S.btn("stone"), onClick: () => navigateToPage("str") }, "Short-Term Rental (STR) & Unified CC&R vote \u2192"))), /* @__PURE__ */ import_react.default.createElement("div", { style: contentStyle }, sharedDataErr && /* @__PURE__ */ import_react.default.createElement("div", { style: S.alert("danger") }, /* @__PURE__ */ import_react.default.createElement("strong", null, "Shared data sync issue:"), " ", sharedDataErr), sharedDataMsg && /* @__PURE__ */ import_react.default.createElement("div", { style: S.alert("success") }, sharedDataMsg, lastSharedRefreshAt ? ` Last refresh: ${formatIsoDateTime(lastSharedRefreshAt)}.` : ""), activeAdminSection && import_react.default.createElement("div",{style:S.card},import_react.default.createElement("div",{style:S.cardTitle},"Administration Center"),import_react.default.createElement("nav",{"aria-label":"Administration sections",style:{display:"flex",flexWrap:"wrap",gap:8}},adminSections.map(section=>import_react.default.createElement("button",{key:section.id,type:"button","aria-current":page===section.id?"page":undefined,style:{...S.btn(page===section.id?"primary":"outline"),minHeight:44},onClick:()=>navigateToPage(section.id)},section.label)))), page === "hub" && import_react.default.createElement(ManagementHome,{brandingSettings,navItems,adminSections,isAdmin:user.isAdmin,navigateToPage,layout:selectedLayout,totalLots,stats,sharedDataErr}), page === "records" && canEditBranding(user,adminAccessGrades,adminAccessEntries) && import_react.default.createElement(RecordsManagementPage,null), page === "home" && overviewDescription && /* @__PURE__ */ import_react.default.createElement("div", { style: S.alert("info") }, overviewDescription), page === "home" && /* @__PURE__ */ import_react.default.createElement(HomePage, { votes, stats, totalLots, votesNeeded, homeContent: brandingSettings }), page === "documents" && modulePageEnabled("documents",moduleSettings.modules) && /* @__PURE__ */ import_react.default.createElement(import_react.default.Fragment,null,import_react.default.createElement(ReviewPublishedSection,{kind:"documents",record:publishedReview}),import_react.default.createElement(DocumentsPage,{docs:covenantDocs,publishedReview})), page === "comparison" && modulePageEnabled("comparison",moduleSettings.modules) && /* @__PURE__ */ import_react.default.createElement(import_react.default.Fragment,null,publishedReview?.state==="published"?import_react.default.createElement(ReviewPublishedSection,{kind:"comparison",record:publishedReview}):import_react.default.createElement(ComparisonPage,{covenantAnalysis})), page === "proposed" && modulePageEnabled("proposed",moduleSettings.modules) && /* @__PURE__ */ import_react.default.createElement(ProposedCovenantPage, null), page === "risks" && modulePageEnabled("risks",moduleSettings.modules) && /* @__PURE__ */ import_react.default.createElement(import_react.default.Fragment,null,import_react.default.createElement(ReviewPublishedSection,{kind:"risks",record:publishedReview}),publishedReview?.state!=="published"&&import_react.default.createElement(RisksPage,{covenantAnalysis})), page === "str" && modulePageEnabled("str",moduleSettings.modules) && /* @__PURE__ */ import_react.default.createElement(STRPage, { user, votes, voteLedger, onVote: handleVote, totalLots, votesNeeded }), page === "profile" && !user.isAdmin && /* @__PURE__ */ import_react.default.createElement(ProfilePage, { user, voteLedger, onUpdateProfile: handleUpdateProfile }), page === "comments" && modulePageEnabled("comments",moduleSettings.modules) && /* @__PURE__ */ import_react.default.createElement(CommentsPage, { user, comments, onAdd: handleAddComment, onUpdate: handleUpdateComment, onDelete: handleDeleteComment }), page === "dashboard" && modulePageEnabled("dashboard",moduleSettings.modules) && /* @__PURE__ */ import_react.default.createElement(
+    ), modulePageEnabled("voting",moduleSettings.modules) && page !== "voting" && page !== "hub" && /* @__PURE__ */ import_react.default.createElement("button", { style: S.btn("stone"), onClick: () => navigateToPage("voting") }, "Voting & feedback \u2192"))), /* @__PURE__ */ import_react.default.createElement("div", { style: contentStyle }, sharedDataErr && /* @__PURE__ */ import_react.default.createElement("div", { style: S.alert("danger") }, /* @__PURE__ */ import_react.default.createElement("strong", null, "Shared data sync issue:"), " ", sharedDataErr), sharedDataMsg && /* @__PURE__ */ import_react.default.createElement("div", { style: S.alert("success") }, sharedDataMsg, lastSharedRefreshAt ? ` Last refresh: ${formatIsoDateTime(lastSharedRefreshAt)}.` : ""), activeAdminSection && import_react.default.createElement("div",{style:S.card},import_react.default.createElement("div",{style:S.cardTitle},"Administration Center"),import_react.default.createElement("nav",{"aria-label":"Administration sections",style:{display:"flex",flexWrap:"wrap",gap:8}},adminSections.map(section=>import_react.default.createElement("button",{key:section.id,type:"button","aria-current":page===section.id?"page":undefined,style:{...S.btn(page===section.id?"primary":"outline"),minHeight:44},onClick:()=>navigateToPage(section.id)},section.label)))), page === "hub" && import_react.default.createElement(ManagementHome,{brandingSettings,navItems,adminSections,isAdmin:user.isAdmin,navigateToPage,layout:selectedLayout,totalLots,stats,sharedDataErr}), page === "records" && canEditBranding(user,adminAccessGrades,adminAccessEntries) && import_react.default.createElement(RecordsManagementPage,null), page === "home" && modulePageEnabled("str",moduleSettings.modules,moduleSettings.governance) && overviewDescription && /* @__PURE__ */ import_react.default.createElement("div", { style: S.alert("info") }, overviewDescription), page === "home" && !modulePageEnabled("str",moduleSettings.modules,moduleSettings.governance) && import_react.default.createElement(CommunityOverview,{stats,totalLots,documentCount:eligibleCovenantCount(covenantDocs),settings:moduleSettings,operationalStats}), page === "home" && modulePageEnabled("str",moduleSettings.modules,moduleSettings.governance) && /* @__PURE__ */ import_react.default.createElement(HomePage, { votes, stats, totalLots, votesNeeded, homeContent: brandingSettings }), page === "documents" && modulePageEnabled("documents",moduleSettings.modules,moduleSettings.governance,eligibleCovenantCount(covenantDocs)) && /* @__PURE__ */ import_react.default.createElement(import_react.default.Fragment,null,import_react.default.createElement(ReviewPublishedSection,{kind:"documents",record:publishedReview}),import_react.default.createElement(DocumentsPage,{docs:covenantDocs,publishedReview})), page === "comparison" && modulePageEnabled("comparison",moduleSettings.modules,moduleSettings.governance,eligibleCovenantCount(covenantDocs)) && /* @__PURE__ */ import_react.default.createElement(import_react.default.Fragment,null,publishedReview?.state==="published"?import_react.default.createElement(ReviewPublishedSection,{kind:"comparison",record:publishedReview}):import_react.default.createElement(ComparisonPage,{covenantAnalysis})), page === "proposed" && modulePageEnabled("proposed",moduleSettings.modules,moduleSettings.governance,eligibleCovenantCount(covenantDocs)) && import_react.default.createElement(ConsolidationWorkspace,{settings:moduleSettings,navigateToPage}), page === "risks" && modulePageEnabled("risks",moduleSettings.modules,moduleSettings.governance,eligibleCovenantCount(covenantDocs)) && !modulePageEnabled("comparison",moduleSettings.modules,moduleSettings.governance,eligibleCovenantCount(covenantDocs)) && import_react.default.createElement(CovenantAssessmentWorkspace,{documentCount:eligibleCovenantCount(covenantDocs),navigateToPage}), page === "risks" && modulePageEnabled("risks",moduleSettings.modules,moduleSettings.governance,eligibleCovenantCount(covenantDocs)) && modulePageEnabled("comparison",moduleSettings.modules,moduleSettings.governance,eligibleCovenantCount(covenantDocs)) && /* @__PURE__ */ import_react.default.createElement(import_react.default.Fragment,null,import_react.default.createElement(ReviewPublishedSection,{kind:"risks",record:publishedReview}),publishedReview?.state!=="published"&&import_react.default.createElement(RisksPage,{covenantAnalysis})), page === "voting" && modulePageEnabled("voting",moduleSettings.modules) && import_react.default.createElement(VotingWorkspace,{settings:moduleSettings,navigateToPage}), page === "str" && modulePageEnabled("str",moduleSettings.modules,moduleSettings.governance,eligibleCovenantCount(covenantDocs)) && /* @__PURE__ */ import_react.default.createElement(STRPage, { user, votes, voteLedger, onVote: handleVote, totalLots, votesNeeded }), page === "profile" && !user.isAdmin && /* @__PURE__ */ import_react.default.createElement(ProfilePage, { user, voteLedger, onUpdateProfile: handleUpdateProfile }), page === "comments" && modulePageEnabled("comments",moduleSettings.modules,moduleSettings.governance,eligibleCovenantCount(covenantDocs)) && /* @__PURE__ */ import_react.default.createElement(CommentsPage, { user, comments, onAdd: handleAddComment, onUpdate: handleUpdateComment, onDelete: handleDeleteComment }), page === "dashboard" && modulePageEnabled("dashboard",moduleSettings.modules,moduleSettings.governance,eligibleCovenantCount(covenantDocs)) && !modulePageEnabled("str",moduleSettings.modules,moduleSettings.governance) && import_react.default.createElement(CommunityOverview,{stats,totalLots,documentCount:eligibleCovenantCount(covenantDocs),settings:moduleSettings,operationalStats}), page === "dashboard" && modulePageEnabled("dashboard",moduleSettings.modules,moduleSettings.governance,eligibleCovenantCount(covenantDocs)) && modulePageEnabled("str",moduleSettings.modules,moduleSettings.governance) && /* @__PURE__ */ import_react.default.createElement(
       DashboardPage,
       {
         votes,
@@ -27755,7 +27813,7 @@ const handleSaveModuleSettings = draft => {
         onRevokeAdminAccess: handleRevokeAdminAccess,
         onTransferPrimaryVoter: handleTransferPrimaryVoter
       }
-    ), page === "admin-modules" && canEditBranding(user,adminAccessGrades,adminAccessEntries) && import_react.default.createElement(import_react.default.Fragment,null,import_react.default.createElement(AdminCovenantReviewPanel,null),import_react.default.createElement(AdminModulesPage,{settings:moduleSettings,onSave:handleSaveModuleSettings,onReset:handleResetModuleSettings})), page === "admin-branding" && canEditBranding(user, adminAccessGrades, adminAccessEntries) && /* @__PURE__ */ import_react.default.createElement(
+    ), page === "admin-modules" && canEditBranding(user,adminAccessGrades,adminAccessEntries) && import_react.default.createElement(import_react.default.Fragment,null,import_react.default.createElement(AdminCovenantReviewPanel,null),import_react.default.createElement(AdminModulesPage,{settings:moduleSettings,onSave:handleSaveModuleSettings,onReset:handleResetModuleSettings,documentCount:eligibleCovenantCount(covenantDocs)})), page === "admin-branding" && canEditBranding(user, adminAccessGrades, adminAccessEntries) && /* @__PURE__ */ import_react.default.createElement(
       AdminBrandingPage,
       {
         brandingSettings,
