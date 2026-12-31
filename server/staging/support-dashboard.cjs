@@ -6,7 +6,7 @@ function validSummary(s) {
     && s.contactedLots<=s.totalLots && s.notContactedLots===s.totalLots-s.contactedLots
     && (s.registry===undefined || (!!s.registry && registryKeys.every(k=>Number.isSafeInteger(s.registry[k])&&s.registry[k]>=0) && s.registry.primaryAssignedLots<=s.totalLots))
 }
-function renderDashboard(summary) {
+function renderDashboard(summary,{adminEnabled=false}={}) {
   if(!validSummary(summary))throw Error('Invalid operational summary')
   const {totalLots,contactedLots,notContactedLots}=summary
   const coverage=totalLots?Math.round(contactedLots/totalLots*1000)/10:null
@@ -22,7 +22,7 @@ function renderDashboard(summary) {
 <header><div>CommunityPortal</div><span>Development · Test HOA</span></header>
 <main><h1>Community dashboard</h1><p class="muted">Operational overview · Synthetic records only</p>
 <div class="notice" role="status"><strong>Database connected.</strong> These operational counts were retrieved from the development database for this verified session.</div>
-<nav class="toolbar" aria-label="Dashboard actions"><a class="primary" href="/dashboard">Refresh dashboard</a><a href="/session">Return to session</a><form method="post" action="/session/logout"><button type="submit">Sign out</button></form></nav>
+<nav class="toolbar" aria-label="Dashboard actions"><a class="primary" href="/dashboard">Refresh dashboard</a><a href="/session">Return to session</a>${adminEnabled?'<a href="/admin">Administration Center</a>':''}<form method="post" action="/session/logout"><button type="submit">Sign out</button></form></nav>
 <section class="grid" aria-label="Key lot metrics">
 <div class="tile"><strong class="value">${count(totalLots)}</strong><span class="metric">Total active lots</span></div>
 <div class="tile"><strong class="value">${count(contactedLots)}</strong><span class="metric">Lots contacted</span></div>
