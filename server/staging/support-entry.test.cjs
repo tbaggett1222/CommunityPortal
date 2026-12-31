@@ -154,7 +154,7 @@ test('membership probe checks exactly the expected identity and denies unrelated
 })
 
 test('opt-in synthetic sessions require live membership and token checks, expire and sign out',async()=>{
- let time=Date.now(),active=true,allowed=true,subject='1004',challenge,tokenCount=0,issuedToken,revoked=[],logs=[],checks=0,operationsCalls=0,summary={totalLots:3,contactedLots:1,notContactedLots:2,registry:{approvedRegistrations:2,pendingRegistrations:1,revokedRegistrations:1,primaryAssignedLots:2,secondaryAssignments:1}},operationsFail=false,registryWrites=0,registryReads=0
+ let time=Date.now(),active=true,allowed=true,subject='1004',challenge,tokenCount=0,issuedToken,revoked=[],logs=[],checks=0,operationsCalls=0,summary={totalLots:3,contactedLots:1,notContactedLots:2,registry:{approvedRegistrations:2,pendingRegistrations:1,revokedRegistrations:1,primaryAssignedLots:2,secondaryAssignments:1}},operationsFail=false,registryWrites=0,registryReads=0,reviewCalls=0
  const sessionEnv={...env,PORTAL_SUPPORT_SESSION_TEST:'yes',PORTAL_SUPPORT_MEMBERSHIP_PROBE:'yes'}
  assert.equal(config(env).sessionTest,false)
  assert.equal(config({...sessionEnv,PORTAL_SUPPORT_MEMBERSHIP_PROBE:'no'}).sessionTest,false)
@@ -162,6 +162,7 @@ test('opt-in synthetic sessions require live membership and token checks, expire
  assert.equal(cfg.sessionTest,true)
  const json=v=>new Response(JSON.stringify(v),{headers:{'Content-Type':'application/json'}})
  const server=createBootstrapHost(createProbe(cfg,{now:()=>time,logger:v=>logs.push(v),
+  reviewCheck:async identity=>{reviewCalls++;assert.equal(identity.subject,'1004');return {...require('./support-review-check.cjs').verified,privateDetail:'DO-NOT-EXPOSE'}},
   databaseInfo:Object.freeze({provider:'Neon PostgreSQL',environment:'Development',host:'example-db.test',database:'communityportal_dev',port:5432,apiOrigin:origin,registryConfigured:true}),
   membershipCheck:async identity=>{checks++;assert.equal(identity.subject,'1004');return allowed},
   registryCheck:async(identity,command)=>{assert.equal(identity.subject,'1004');if(command){registryWrites++;assert.deepEqual(command,{action:'approve',actor:'00000000-0000-4000-8000-000000000013',lot:null,access:null});return {updated:true}}registryReads++;return {residents:[{actor:'00000000-0000-4000-8000-000000000013',status:'pending'}],lots:['synthetic-01'],assignments:[],audit:[]}},
@@ -211,6 +212,17 @@ test('opt-in synthetic sessions require live membership and token checks, expire
   assert.ok(!JSON.stringify(check).includes(issuedToken))
   assert.equal(checks,2)
   assert.match(check.body,/Open development dashboard/);assert.match(check.body,/Manage test residents and lots/)
+  assert.match(check.body,/Test secure review API/)
+  assert.equal((await request('/api/covenant-review/status')).status,401)
+  assert.equal(reviewCalls,0)
+  const review=await request('/api/covenant-review/status','GET',cookie)
+  assert.equal(review.status,200);assert.equal(JSON.parse(review.body).queue,'verified')
+  assert.doesNotMatch(review.body,/DO-NOT-EXPOSE/)
+  assert.equal((await request('/api/covenant-review/status?tenant=other','GET',cookie)).status,404)
+  assert.equal((await request('/api/covenant-review/run','POST',cookie)).status,404)
+  assert.equal((await request('/admin/review','GET',cookie)).status,200)
+  assert.equal(reviewCalls,2)
+
   const operations=await request('/session/operations','GET',cookie);assert.equal(operations.status,200);assert.match(operations.body,/Total active lots: 3/);assert.equal(operationsCalls,1)
   assert.equal((await request('/session/operations?tenant=communityportal-dev-denied','GET',cookie)).status,404);assert.equal(operationsCalls,1)
   const dashboard=await request('/dashboard','GET',cookie)
@@ -266,6 +278,7 @@ test('opt-in synthetic sessions require live membership and token checks, expire
   assert.equal((await request('/session','GET',cookie)).status,401)
   assert.equal((await request('/admin/registry','GET',cookie)).status,401)
   assert.equal((await request('/admin/database','GET',cookie)).status,401)
+  assert.equal((await request('/api/covenant-review/status','GET',cookie)).status,401);assert.equal(reviewCalls,2)
   assert.equal((await request('/session/operations','GET',cookie)).status,401);assert.equal((await request('/dashboard','GET',cookie)).status,401);assert.equal(operationsCalls,8)
   cookie=await login();allowed=false
   assert.equal((await request('/dashboard','GET',cookie)).status,401);assert.equal(operationsCalls,8)
@@ -334,4 +347,27 @@ test('database information allowlists verified development metadata, never crede
  const html=renderDatabaseInfo(info,{summary:null,registryStatus:'failed',checkedAt:'2026-12-30T00:00:00Z'})
  assert.match(html,/Connection check failed/);assert.doesNotMatch(html,/SECRET-PASSWORD|postgresql:\/\/|Active lots/)
  assert.match(html,/Provider switching, credential changes, backups and restores are not enabled/)
+})
+
+test('review check validates restricted role, deduplication, claims, tenant scope and rollback',async()=>{
+ const {createReviewCheck,validReviewCheck}=require('./support-review-check.cjs')
+ const e={PORTAL_SUPPORT_REVIEW_PROBE:'yes',PORTAL_SUPPORT_DEV_ONLY:'yes',PORTAL_SUPPORT_GENERATION_ENABLED:'no',PORTAL_SUPPORT_SESSION_TEST:'yes',PORTAL_SUPPORT_MEMBERSHIP_PROBE:'yes',PORTAL_DB_ENV:'development',PORTAL_EXPECTED_DB_HOST:'example.test',PORTAL_SUPPORT_TOKEN_ISSUER:'https://id.example.test',PORTAL_SUPPORT_EXPECTED_TEST_SUBJECT:'123'}
+ const sql=[];let inserts=0,job,tenant,closed=0,unsafe=false
+ const row={role:'communityportal_dev_review_runtime',db:'communityportal_dev',owner:'owner',relrowsecurity:true,relforcerowsecurity:true,can_read:true,can_insert:true,can_update:true,rolsuper:false,rolbypassrls:false,rolcreaterole:false,rolcreatedb:false,rolinherit:false,rolreplication:false,has_membership:false,schema_create:false,excessive:false,can_read_identity:false,can_read_credentials:false}
+ const load=()=>({connectionOptions:()=>({user:row.role,database:row.db,host:'example.test',ssl:{rejectUnauthorized:true}}),Pool:class{
+  on(){}async end(){closed++}async connect(){return {release(){},async query(q,p=[]){sql.push(q)
+   if(q.includes('FROM pg_roles r JOIN'))return {rows:[{...row,excessive:unsafe}]}
+   if(q.startsWith('INSERT')){inserts++;if(inserts===1){tenant=p[0];job=p[1];return {rows:[{job_id:job}]}}return {rows:[]}}
+   if(q.startsWith('UPDATE')){assert.equal(p[0],tenant);return {rows:[{job_id:job}]}}
+   return {rows:[]}
+  }}}
+ }})
+ const probe=createReviewCheck(e,{load})
+ assert.equal(await probe({issuer:e.PORTAL_SUPPORT_TOKEN_ISSUER,subject:'bad',expiresAt:Date.now()+60000}),null)
+ assert.equal(sql.length,0)
+ const identity={issuer:e.PORTAL_SUPPORT_TOKEN_ISSUER,subject:'123',expiresAt:Date.now()+60000}
+ assert.equal(validReviewCheck(await probe(identity)),true)
+ assert.equal(inserts,2);assert.ok(sql.filter(q=>q==='ROLLBACK').length>=2);assert.equal(closed,1)
+ unsafe=true;assert.equal(await probe(identity),null);assert.equal(inserts,2);assert.equal(closed,2)
+ assert.throws(()=>createReviewCheck({...e,PORTAL_SUPPORT_GENERATION_ENABLED:'yes'},{load}))
 })
