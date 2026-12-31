@@ -34,12 +34,32 @@ function ReviewFindings({findings}) {
     (f.evidence||[]).length>0&&h("details",null,h("summary",{style:{fontSize:12,cursor:"pointer",color:C.forest}},"Source evidence ("+f.evidence.length+")"),f.evidence.map((e,j)=>h("div",{key:j,style:{fontSize:12,lineHeight:1.6,marginTop:8}},h("strong",null,e.document+" · page "+e.page+(e.section?" · "+e.section:"")),h("div",null,e.quote))))
   )));
 }
-function ReviewRiskCoverage({review,isDraft=false}) {
+function ExecutiveSummaryContent({summary,isDraft=false,reason}) {
+  const h=__REACT__.createElement;
+  const available=summary?.state==="available"&&Array.isArray(summary.segments)&&summary.segments.length>0;
+  return h("section",{style:{marginTop:14,padding:14,border:"1px solid #cbd8cc",borderRadius:8,background:"#f5f8f4",color:"#19372d",overflowWrap:"anywhere"}},
+    h("h3",{style:{fontSize:15,margin:"0 0 7px",color:"#19372d"}},"Executive summary"),
+    h("div",{style:{fontSize:12,fontWeight:700,color:"#344d40",marginBottom:6}},available?(isDraft?"Draft — not published":"Published AI-derived overview"):"Not assessed"),
+    available?h("div",null,
+      h("p",{style:{fontSize:14,lineHeight:1.7,margin:"0 0 8px",color:"#19372d"}},summary.segments.map((segment,i)=>h("span",{key:i},segment.text," ",h("span",{style:{fontSize:12,fontWeight:600,color:"#345542"}},"("+segment.citations.map(c=>"p. "+c.page+(c.section?" · "+c.section:"")).join("; ")+")")," "))),
+      h("p",{style:{fontSize:12,lineHeight:1.5,margin:0,color:"#344d40"}},"Source: "+summary.provider+" extraction findings. Selected observations, not provider consensus or an attorney-reviewed legal opinion. See the detailed findings for limitations and disagreements.")):
+      h("p",{style:{fontSize:13,lineHeight:1.6,margin:0,color:"#344d40"}},reason||summary?.reason||"No approved source-backed executive summary is available. An administrator must complete and publish the review.")
+  );
+}
+function DocumentExecutiveSummary({doc,record}) {
+  const h=__REACT__.createElement;
+  const row=record?.state==="published"&&record.review?.documents?.find(d=>d.id===doc.id);
+  const reason=record?.state==="stale"?"Source documents changed. A new review and publication are required.":!reviewApiBase()?"The secure AI review service is not connected to this deployment.":record?.state==="unavailable"?"The secure review service is unavailable or sign-in is required.":record?.state==="published"&&!row?"This document is not in the published review.":undefined;
+  return h(ExecutiveSummaryContent,{summary:row?.executiveSummary,reason});
+}
+function ReviewRiskCoverage({review,isDraft=false,record=null}) {
   const h=__REACT__.createElement;
   const cards=Object.entries(COVENANT_RISK_DOMAINS).map(([id,domain])=>({id,...domain,...(review?.risks||[]).find(r=>r.id===id)}));
   const palette={critical:C.danger,high:"#9A3412",medium:C.amber,low:C.success,unknown:C.muted};
   const stateLabel={not_assessed:"Not assessed",detail_missing:"Details incomplete",disagreement:"Provider disagreement",uncertain:"Needs clarification",candidate:isDraft?"AI finding — draft":"AI finding — reviewed for publication"};
+  const reason=!reviewApiBase()?"Secure covenant review service is not configured for this deployment.":record?.state==="unavailable"?"The secure review service could not be reached or authentication is required.":!record?"Checking for a published review…":"No approved source-backed review has been published.";
   return h("div",null,h("div",{style:S.cardTitle},"Risk of inaction — comprehensive review"),
+    !review&&!isDraft&&h("div",{style:S.alert("info")},h("strong",null,"Assessment status: "),reason," An authorized administrator must upload sources, run the automated review, inspect the evidence and publish the reviewed findings. No severity is inferred from a missing review."),
     h("p",{style:{fontSize:13,color:C.muted,lineHeight:1.6}},review?(isDraft?"Draft AI findings; not published. Review source evidence and unresolved differences.":"Published AI findings with source evidence. Risk levels are not legal determinations; unresolved differences remain visible."):"These are review categories, not findings about this HOA. No approved AI assessment is available yet. They remain unassessed until documents are reviewed."),
     cards.map(c=>h("div",{key:c.id,style:{...S.card,borderLeft:"4px solid "+(palette[c.severity]||C.border)}},
       h("span",{style:S.badge(palette[c.severity]||C.muted,C.parchmentDark)},c.coverage==="candidate"&&c.severity&&c.severity!=="unknown"?c.severity.toUpperCase()+" — AI assessment":stateLabel[c.coverage]||"Not assessed"),
@@ -51,7 +71,7 @@ function ReviewRiskCoverage({review,isDraft=false}) {
 }
 function ReviewPublishedSection({record,kind}) {
   const h=__REACT__.createElement,review=record?.state==="published"?record.review:null;
-  if(kind==="risks")return h(ReviewRiskCoverage,{review});
+  if(kind==="risks")return h(ReviewRiskCoverage,{review,record});
   if(!review)return null;
   const rows=kind==="documents"?review.documents:review.comparison;
   return h("div",null,h("div",{style:S.alert("info")},"Published source-backed AI review · "+String(record.publishedAt||"").slice(0,10)+". Independent provider findings are not legal determinations."),
@@ -71,7 +91,7 @@ function AdminCovenantReviewPanel(){
     ),
     job&&h("p",{role:"status",style:{fontSize:13}},"Review job: "+job.state),
     draft&&h("div",null,h("p",{style:{fontSize:13}},"Draft status: "+draft.review.status+" — not published."),
-      h("details",null,h("summary",null,"Review document analyses"),(draft.review.documents||[]).map(d=>h("div",{key:d.id},h("h4",null,d.title),h(ReviewFindings,{findings:d.findings})))),
+      h("details",null,h("summary",null,"Review document analyses"),(draft.review.documents||[]).map(d=>h("div",{key:d.id},h("h4",null,d.title),h(ExecutiveSummaryContent,{summary:d.executiveSummary,isDraft:true}),h(ReviewFindings,{findings:d.findings})))),
       h("details",null,h("summary",null,"Review comparison and conflicts"),(draft.review.comparison||[]).map(d=>h("div",{key:d.id},h("h4",null,d.title),h(ReviewFindings,{findings:d.findings})))),
       h("details",null,h("summary",null,"Review all risk categories"),h(ReviewRiskCoverage,{review:draft.review,isDraft:true})),
       h("label",{style:{display:"block",margin:"12px 0"}},h("input",{type:"checkbox",checked:approved,onChange:e=>setApproved(e.target.checked)})," I reviewed the source evidence, limitations and independent findings and approve publication to residents."),
