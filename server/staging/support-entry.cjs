@@ -24,7 +24,7 @@ if (require.main === module) {
   const port = Number(process.env.PORT || 10000)
   if (!Number.isInteger(port) || port < 1 || port > 65535) throw Error('Invalid port')
   let probe=null
-  try{const cfg=config(process.env);if(cfg){probe=createProbe(cfg,{membershipCheck:require('./support-membership-probe.cjs').createMembershipCheck(process.env)});void checkIntrospectionCredentials(cfg).catch(()=>console.info('CommunityPortal auth probe: startup_check_failed'))}}catch{console.error('Development login probe configuration rejected; locked mode retained.')}
+  try{const cfg=config(process.env);if(cfg){let operationsCheck=null;try{operationsCheck=require('./support-operations-probe.cjs').createOperationsCheck(process.env)}catch{console.error('Development operations check configuration rejected; operations disabled.')}probe=createProbe(cfg,{operationsCheck,membershipCheck:require('./support-membership-probe.cjs').createMembershipCheck(process.env)});void checkIntrospectionCredentials(cfg).catch(()=>console.info('CommunityPortal auth probe: startup_check_failed'))}}catch{console.error('Development login probe configuration rejected; locked mode retained.')}
   if(probe)void require('./support-db-probe.cjs').checkDatabaseConnections(process.env).catch(()=>console.error('CommunityPortal database probe: unexpected_failure'))
   const server = createBootstrapHost(probe)
   server.listen(port, '0.0.0.0')
