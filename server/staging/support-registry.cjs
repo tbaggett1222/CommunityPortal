@@ -33,7 +33,7 @@ function createRegistryCheck(env,{load=()=>({Pool:require('pg').Pool,connectionO
  }
 }
 const esc=v=>String(v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))
-function renderRegistry(data,csrf){
+function renderRegistry(data,csrf,adminEnabled=false){
  if(!data||!Array.isArray(data.residents)||!Array.isArray(data.lots)||!Array.isArray(data.assignments)||!Array.isArray(data.audit)||!/^[A-Za-z0-9_-]{43}$/.test(csrf))throw Error('Invalid registry')
  if(data.residents.some(r=>!uuid.test(r.actor)||!statuses.includes(r.status))||data.lots.some(l=>!lot.test(l))||data.assignments.some(a=>!uuid.test(a.actor)||!lot.test(a.lot)||!accesses.includes(a.access)))throw Error('Invalid registry data')
  const residentLabel=a=>'Test resident '+a.slice(-4),accessLabel=a=>a==='primary_voter'?'Primary designation':'Secondary resident'
@@ -47,6 +47,6 @@ function renderRegistry(data,csrf){
  const assign=approved.length&&data.lots.length?'<form method="post" action="/admin/registry">'+input('csrf',csrf)+input('action','assign')+select('actor',approved.map(r=>[r.actor,residentLabel(r.actor)]),'Approved registration')+select('lot',data.lots.map(l=>[l,l]),'Active lot')+select('access',accesses.map(a=>[a,accessLabel(a)]),'Designation')+button('Save assignment')+'</form>':'<p>No approved residents or active lots available.</p>'
  const audit=data.audit.map(a=>'<tr><td>'+esc(a.action)+'</td><td>'+esc(residentLabel(String(a.actor)))+'</td><td>'+esc(a.lot||'—')+'</td><td>'+esc(a.at)+'</td></tr>').join('')
  const table=(heads,rows)=>'<div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;text-align:left;font-size:14px"><thead><tr>'+heads.map(h=>'<th style="padding:8px;background:#173528;color:#fff">'+h+'</th>').join('')+'</tr></thead><tbody>'+rows+'</tbody></table></div>'
- return '<p><strong>Synthetic test records only.</strong> Approval does not activate login or grant ballot eligibility. Revocation deactivates all assignments for that registration.</p><a href="/dashboard">Dashboard</a> <a href="/session">Session</a><h2>Registrations</h2>'+table(['Resident','Status','Action'],regs)+'<h2>Active lot assignments</h2>'+table(['Lot','Resident','Designation','Action'],assignments||'<tr><td colspan="4">No active assignments</td></tr>')+'<h2>Assign an approved resident</h2>'+assign+'<h2>Recent audit activity</h2>'+table(['Action','Resident','Lot','Time'],audit||'<tr><td colspan="4">No changes yet</td></tr>')
+ return '<p><strong>Synthetic test records only.</strong> Approval does not activate login or grant ballot eligibility. Revocation deactivates all assignments for that registration.</p><a href="/dashboard">Dashboard</a> <a href="/session">Session</a>'+(adminEnabled?' <a href="/admin">Administration Center</a>':'')+'<h2>Registrations</h2>'+table(['Resident','Status','Action'],regs)+'<h2>Active lot assignments</h2>'+table(['Lot','Resident','Designation','Action'],assignments||'<tr><td colspan="4">No active assignments</td></tr>')+'<h2>Assign an approved resident</h2>'+assign+'<h2>Recent audit activity</h2>'+table(['Action','Resident','Lot','Time'],audit||'<tr><td colspan="4">No changes yet</td></tr>')
 }
 module.exports={createRegistryCheck,validCommand,renderRegistry}
