@@ -24,10 +24,12 @@ function createOperationsCheck(env,{load=()=>({Pool:require('pg').Pool,connectio
     has_table_privilege(current_user,c.oid,'SELECT') AS can_read,
     has_table_privilege(current_user,c.oid,'INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER') AS can_write,
     has_table_privilege(current_user,'public.communityportal_memberships','SELECT') AS can_read_identity,
-    has_table_privilege(current_user,'public.communityportal_support_credentials','SELECT') AS can_read_credentials
+    has_table_privilege(current_user,'public.communityportal_support_credentials','SELECT') AS can_read_credentials,
+    (SELECT count(*)=2 AND bool_and(t.relrowsecurity AND t.relforcerowsecurity AND pg_get_userbyid(t.relowner)<>current_user AND has_table_privilege(current_user,t.oid,'SELECT') AND NOT has_table_privilege(current_user,t.oid,'INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER'))
+      FROM pg_class t WHERE t.oid IN ('public.communityportal_resident_profiles'::regclass,'public.communityportal_lot_assignments'::regclass)) AS registry_safe
     FROM pg_roles r JOIN pg_class c ON c.oid='public.communityportal_lots'::regclass WHERE r.rolname=current_user`)
    const row=result.rows[0]
-   if(result.rows.length!==1||row.role!==ROLE||row.db!=='communityportal_dev'||row.owner===ROLE||row.relrowsecurity!==true||row.relforcerowsecurity!==true||row.can_read!==true||
+   if(result.rows.length!==1||row.role!==ROLE||row.db!=='communityportal_dev'||row.owner===ROLE||row.relrowsecurity!==true||row.relforcerowsecurity!==true||row.can_read!==true||row.registry_safe!==true||
      ['rolsuper','rolbypassrls','rolcreaterole','rolcreatedb','rolinherit','rolreplication','has_membership','schema_create','can_write','can_read_identity','can_read_credentials'].some(k=>row[k]!==false))throw Error('Operations role verification failed')
    const read=createOperationalSummary({pool:data,findMembership:createMembershipRepository(members),now})
    return await read({identity:verified,tenantId:TENANT})
