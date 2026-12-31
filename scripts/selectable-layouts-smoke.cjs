@@ -19,12 +19,24 @@ const root=path.resolve(__dirname,'..'),files={'/':'index.html','/app.js':'app.j
     assert.equal(await hub.locator('header #personal-layout').count(),1)
     assert.equal(await hub.locator('header #personal-layout').evaluate(el=>{const r=el.getBoundingClientRect();return r.left>=0&&r.right<=innerWidth&&r.top>=0&&r.bottom<=innerHeight}),true)
     assert.equal(await nav.getAttribute('data-portal-layout'),role==='resident'?'horizontal':'workspace')
-    for(const layout of ['executive','horizontal','workspace']){
+    for(const layout of ['executive','horizontal','workspace','compact']){
      await page.locator('#personal-layout').selectOption(layout)
      assert.equal(await nav.getAttribute('data-portal-layout'),layout)
      assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1),false)
-     assert.equal(await hub.getByRole('heading',{name:'Finance & Billing',exact:true}).count(),role==='resident'?0:1)
-     assert.equal(await hub.getByRole('button',{name:'Database & Backup',exact:true}).count(),role==='full_admin'?1:0)
+     if(layout==='compact'){
+      await hub.getByRole('button',{name:'Open Governance & CC&Rs module'}).click()
+      await hub.getByRole('region',{name:'Governance & CC&Rs workspace'}).waitFor()
+      await hub.getByRole('button',{name:'All modules'}).click()
+      assert.equal(await hub.getByRole('button',{name:'Open Administration Center module'}).count(),role==='resident'?0:1)
+      if(role!=='resident'){
+       await hub.getByRole('button',{name:'Open Administration Center module'}).click()
+       assert.equal(await hub.getByRole('button',{name:'Database & Backup',exact:false}).count(),role==='full_admin'?1:0)
+       await hub.getByRole('button',{name:'All modules'}).click()
+      }
+     }else{
+      assert.equal(await hub.getByRole('heading',{name:'Finance & Billing',exact:true}).count(),role==='resident'?0:1)
+      assert.equal(await hub.getByRole('button',{name:'Database & Backup',exact:true}).count(),role==='full_admin'?1:0)
+     }
      await page.reload();await hub.waitFor()
      assert.equal(await nav.getAttribute('data-portal-layout'),layout)
     }

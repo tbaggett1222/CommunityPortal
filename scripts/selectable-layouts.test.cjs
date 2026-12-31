@@ -10,7 +10,7 @@ for(const file of ['app.js','src/App.tsx']){
  const block=raw.slice(raw.indexOf('/* MANAGEMENT_HOME_START */'),raw.indexOf('/* MANAGEMENT_HOME_END */'))
  const memory=new Map()
  const context={React:component(),import_react:{default:component()},C:{forest:'#193C30',white:'#fff',border:'#ccc',parchmentDark:'#eee',muted:'#666',stone:'#aaa'},S:{badge:()=>({}),btn:()=>({}),navItem:()=>({}),sidebarTop:{},sidebarUser:{},sidebarNav:{},sidebarBottom:{},select:{}},Icon:new Proxy({},{get:()=>()=>null}),getUserLotDisplay:()=>'Lot 1',accessRoleLabel:()=>'Resident',localStorage:{getItem:k=>memory.get(k)||null,setItem:(k,v)=>memory.set(k,v),removeItem:k=>memory.delete(k)}}
- const api=vm.runInNewContext(block+';({normalizePortalLayouts,resolvePortalLayout,portalLayoutPreferenceKey,readPortalLayoutSetting,writePortalLayoutSetting,portalNavigationGroups,ManagementHome,PortalLayoutNav,LayoutPreference,LayoutAdminSettings})',context)
+ const api=vm.runInNewContext(block+';({normalizePortalLayouts,resolvePortalLayout,portalLayoutPreferenceKey,readPortalLayoutSetting,writePortalLayoutSetting,portalNavigationGroups,ManagementHome,PortalLayoutNav,LayoutPreference,LayoutAdminSettings,managementHomeTiles,compactModuleView,CompactModuleLauncher})',context)
  const brand={portalTitle:'Synthetic HOA',platformName:'CommunityPortal'},user={userId:'alpha',name:'Synthetic Resident',isAdmin:false}
  test(file+' defaults, invalid values, override precedence and administrator enforcement',()=>{
   const d=api.normalizePortalLayouts(null);assert.equal(d.admin,'workspace');assert.equal(d.resident,'horizontal')
@@ -18,6 +18,7 @@ for(const file of ['app.js','src/App.tsx']){
   assert.equal(api.resolvePortalLayout({allowPersonal:false},false,'executive'),'horizontal')
   assert.equal(api.resolvePortalLayout({},true,'executive'),'executive')
   assert.equal(api.resolvePortalLayout({resident:'workspace'},false,''),'workspace')
+  assert.equal(api.resolvePortalLayout({resident:'compact'},false,''),'compact');assert.equal(api.resolvePortalLayout({},true,'compact'),'compact');assert.equal(api.resolvePortalLayout({allowPersonal:false},false,'compact'),'horizontal')
   assert.match(raw,/if\(!canEditBranding\(user,adminAccessGrades,adminAccessEntries\)\)return \{error:"Full admin access required\."\}/)
   assert.match(raw,/if\(!layoutSettings.allowPersonal\|\|!user/)
  })
@@ -29,7 +30,7 @@ for(const file of ['app.js','src/App.tsx']){
   api.writePortalLayoutSetting(a,null);assert.equal(api.readPortalLayoutSetting(a),null)
   assert.equal(api.LayoutPreference({settings:{allowPersonal:false},user}),null)
   const pref=api.LayoutPreference({settings:{allowPersonal:true},user,personal:'workspace',onChange:()=>{}})
-  assert.equal(nodes(pref,'select')[0].props.value,'workspace');assert.equal(nodes(pref,'option').length,4)
+  assert.equal(nodes(pref,'select')[0].props.value,'workspace');assert.equal(nodes(pref,'option').length,5);assert.ok(nodes(pref,'option').some(o=>o.props.value==='compact'))
   const editor=api.LayoutAdminSettings({settings:{},onSave:()=>({message:'saved'})});assert.equal(nodes(editor,'select').length,2)
  })
  test(file+' embeds visible view control beside the community heading rather than relying on the toolbar',()=>{
@@ -42,6 +43,32 @@ for(const file of ['app.js','src/App.tsx']){
   assert.equal(nodes(header,'option')[0].children[0],'Default: Horizontal Navigation')
   assert.match(raw,/width:isMobile\|\|horizontalLayout\?"100%":0,maxWidth:"100%",minWidth:0/)
   assert.match(raw,/layoutControl[:=]/)
+ })
+ test(file+' compact launcher uses uniform module tiles and only authorized drill-down actions',()=>{
+  const clicks=[],selections=[]
+  const residentTiles=api.managementHomeTiles(nav,[],false)
+  const adminTiles=api.managementHomeTiles(nav,admin,true)
+  const render=(tiles,selectedId)=>api.compactModuleView({tiles,selectedId,onSelect:id=>selections.push(id),navigateToPage:id=>clicks.push(id)})
+  const resident=render(residentTiles,null)
+  const buttons=nodes(resident,'button')
+  assert.equal(buttons.length,4);assert.ok(buttons.every(b=>b.props.style.minHeight===138))
+  assert.ok(buttons.every(b=>!b.props['aria-label'].includes('Administration')))
+  const governance=buttons.find(b=>b.props['aria-label']==='Open Governance & CC&Rs module')
+  governance.props.onClick();assert.equal(selections.pop(),'governance');assert.equal(clicks.length,0)
+  const detail=render(residentTiles,'governance')
+  assert.equal(detail.props['aria-label'],'Governance & CC&Rs workspace')
+  for(const b of nodes(detail,'button'))b.props.onClick()
+  assert.ok(clicks.includes('documents'));assert.ok(clicks.every(id=>nav.some(n=>n.id===id)))
+  assert.equal(selections.pop(),null)
+  const planned=nodes(render(adminTiles,null),'article')
+  assert.equal(planned.length,3);assert.ok(planned.every(t=>nodes(t,'button').length===0))
+  const stale=render(residentTiles,'administration')
+  assert.equal(stale.props['aria-label'],'Compact module launcher')
+  const adminDetail=render(adminTiles,'administration')
+  assert.ok(nodes(adminDetail,'button').some(b=>nodes(b,'span').some(span=>span.children.includes('admin-database'))))
+  assert.equal(api.portalNavigationGroups(nav,'compact')[0].items.length,2)
+  const home=api.ManagementHome({brandingSettings:brand,navItems:nav,adminSections:[],isAdmin:false,navigateToPage:()=>{},layout:'compact'})
+  assert.equal(nodes(home,api.CompactModuleLauncher).length,1)
  })
  test(file+' all layouts preserve route permissions, and horizontal and workspace nav remain distinct',()=>{
   for(const layout of ['executive','horizontal','workspace']){

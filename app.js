@@ -25873,7 +25873,8 @@ function AdminModulesPage({settings,onSave,onReset}) {
 const PORTAL_LAYOUT_OPTIONS = [
   {id:"executive",label:"Executive Dashboard"},
   {id:"horizontal",label:"Horizontal Navigation"},
-  {id:"workspace",label:"Integrated Workspace"}
+  {id:"workspace",label:"Integrated Workspace"},
+  {id:"compact",label:"Compact Module Launcher"}
 ];
 const PORTAL_LAYOUT_KEY="cp_layout_settings_v1";
 function validPortalLayout(value){return PORTAL_LAYOUT_OPTIONS.some(option=>option.id===value);}
@@ -25919,6 +25920,7 @@ function LayoutAdminSettings({settings,onSave}){
     message&&h("p",{role:failed?"alert":"status",style:{color:failed?C.danger:C.forest,fontSize:13}},message));
 }
 function portalNavigationGroups(items,layout){
+  if(layout==="compact")return [{label:"",items:items.filter(item=>["hub","profile","admin-votes"].includes(item.id))}];
   if(layout!=="workspace")return [{label:"",items}];
   const groups=[{label:"Community",ids:["hub","home","dashboard","profile","comments"]},{label:"Governance",ids:["documents","comparison","proposed","risks","str"]},{label:"Management",ids:["admin-votes"]}];
   const result=groups.map(g=>({label:g.label,items:g.ids.flatMap(id=>items.filter(item=>item.id===id))})).filter(g=>g.items.length);
@@ -25970,10 +25972,31 @@ function managementHomeTiles(navItems, adminSections, isAdmin) {
     return [{...tile,actions,unavailable:actions.length===0}];
   });
 }
+function compactModuleView({tiles,selectedId,onSelect,navigateToPage}){
+  const h=import_react.default.createElement;
+  const selected=tiles.find(tile=>tile.id===selectedId&&!tile.unavailable);
+  const glyph=tile=>h("span",{"aria-hidden":true,style:{width:48,height:48,display:"grid",placeItems:"center",borderRadius:12,background:C.parchmentDark,color:C.forest}},h("span",{style:{display:"grid",placeItems:"center",transform:"scale(1.65)"}},h(Icon[tile.icon])));
+  if(selected)return h("section",{"aria-label":selected.title+" workspace",style:{background:C.white,border:"1px solid "+C.border,borderRadius:12,padding:20,minWidth:0}},
+    h("button",{type:"button",style:{...S.btn("outline"),minHeight:44,marginBottom:14},onClick:()=>onSelect(null)},"← All modules"),
+    h("div",{style:{display:"flex",alignItems:"center",gap:12,marginBottom:18}},glyph(selected),h("div",{style:{minWidth:0}},h("h2",{style:{margin:0,color:C.forest,fontSize:20}},selected.title),h("p",{style:{margin:"4px 0 0",color:C.muted,fontSize:13}},selected.limited||selected.description))),
+    h("div",{style:{display:"grid",gridTemplateColumns:"repeat(auto-fill,minmax(min(100%,220px),1fr))",gap:10}},
+      ...selected.actions.map(action=>h("button",{key:action.id,type:"button",style:{...S.btn("outline"),minHeight:48,padding:"12px 14px",width:"100%",whiteSpace:"normal",overflowWrap:"anywhere",justifyContent:"space-between",textAlign:"left"},onClick:()=>navigateToPage(action.id)},h("span",null,action.label),h("span",{"aria-hidden":true},"→")))));
+  return h("div",{"aria-label":"Compact module launcher",style:{display:"grid",gridTemplateColumns:"repeat(auto-fill,minmax(min(100%,max(145px,30%)),1fr))",gap:14,gridAutoRows:"1fr",maxWidth:900,width:"100%",margin:"0 auto"}},
+    ...tiles.map(tile=>{
+      const tileStyle={background:C.white,border:"1px solid "+C.border,borderRadius:12,padding:"18px 10px",minWidth:0,minHeight:138,boxSizing:"border-box",width:"100%",display:"flex",flexDirection:"column",alignItems:"center",justifyContent:"center",gap:10,textAlign:"center",fontFamily:"inherit",color:C.forest};
+      const contents=[glyph(tile),h("span",{key:"label",style:{fontSize:15,fontWeight:700,lineHeight:1.35,overflowWrap:"anywhere"}},tile.title)];
+      if(tile.unavailable)return h("article",{key:tile.id,"aria-label":tile.title+" — planned",style:{...tileStyle,background:C.parchmentDark}},...contents,h("span",{style:{fontSize:11,color:C.muted}},"Planned — not available"));
+      return h("button",{key:tile.id,type:"button","aria-label":"Open "+tile.title+" module",style:{...tileStyle,cursor:"pointer"},onClick:()=>onSelect(tile.id)},...contents);
+    }));
+}
+function CompactModuleLauncher({tiles,navigateToPage}){
+  const [selectedId,setSelectedId]=import_react.default.useState(null);
+  return compactModuleView({tiles,selectedId,onSelect:setSelectedId,navigateToPage});
+}
 function ManagementHome({brandingSettings,navItems,adminSections,isAdmin,navigateToPage,layout,totalLots,stats,sharedDataErr,layoutControl}) {
   const h=import_react.default.createElement;
   const tiles=managementHomeTiles(navItems,adminSections,isAdmin);
-  const executive=layout==="executive", horizontal=layout==="horizontal", workspace=layout==="workspace";
+  const executive=layout==="executive", horizontal=layout==="horizontal", workspace=layout==="workspace", compact=layout==="compact";
   const showMetrics=executive&&navItems.some(item=>item.id==="dashboard")&&stats&&Number.isFinite(totalLots);
   const activeTiles=layout?tiles.filter(tile=>!tile.unavailable):tiles;
   const plannedTiles=layout?tiles.filter(tile=>tile.unavailable):[];
@@ -25982,14 +26005,14 @@ function ManagementHome({brandingSettings,navItems,adminSections,isAdmin,navigat
       h("div",{style:{minWidth:0,flex:"1 1 240px"}},
         h("div",{style:{fontSize:13,color:C.muted,marginBottom:5}},brandingSettings.platformName),
         h("h1",{id:"management-home-heading",style:{fontFamily:"Georgia,serif",fontSize:28,lineHeight:1.2,color:C.forest,margin:"0 0 8px",overflowWrap:"anywhere"}},brandingSettings.portalTitle),
-        h("p",{style:{fontSize:14,margin:0,color:C.muted}}, horizontal?"Welcome to your community.":executive?"Community overview":workspace?"Community workspace":"Choose a community workspace."),
+        h("p",{style:{fontSize:14,margin:0,color:C.muted}}, horizontal?"Welcome to your community.":executive?"Community overview":workspace?"Community workspace":compact?"Choose a module":"Choose a community workspace."),
         layoutControl&&h("div",{style:{marginTop:14,display:"flex",flexWrap:"wrap",alignItems:"center",gap:8,minWidth:0}},layoutControl)),
       h("span",{style:{...S.badge(C.forest,C.parchmentDark),minHeight:24}},isAdmin?"Administrator":"Resident")),
     showMetrics&&h("div",{"aria-label":"Community overview metrics",style:{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(min(100%,145px),1fr))",gap:10}},
       ...[["Total lots",totalLots],["Registered users",stats.registeredUsers],["Engaged users",stats.engagedUsers],["Votes recorded",stats.totalVotesCast]].map(([label,value])=>h("div",{key:label,style:{...S.card,padding:16,margin:0,borderTop:"3px solid "+C.forest}},h("div",{style:{fontSize:26,fontWeight:700,color:C.forest}},Number.isFinite(value)?value:"—"),h("div",{style:{color:C.muted,fontSize:12}},label))),
       h("p",{style:{gridColumn:"1 / -1",margin:0,fontSize:12,color:C.muted}},sharedDataErr?"Browser records only; shared sync unavailable.":"Counts from the existing portal records; shared sync status is shown above.")),
-    layout&&h("h2",{style:{fontFamily:"Georgia,serif",fontSize:19,margin:0,color:C.forest}},horizontal?"Community services":workspace?"Your workspaces":"Management & community"),
-    h("div",{"aria-label":"Community modules",style:{display:"grid",gridTemplateColumns:workspace?"repeat(auto-fit,minmax(min(100%,340px),1fr))":"repeat(auto-fit,minmax(min(100%,300px),1fr))",gap:14,alignItems:"start"}},
+    layout&&!compact&&h("h2",{style:{fontFamily:"Georgia,serif",fontSize:19,margin:0,color:C.forest}},horizontal?"Community services":workspace?"Your workspaces":"Management & community"),
+    compact?h(CompactModuleLauncher,{tiles,navigateToPage}):h("div",{"aria-label":"Community modules",style:{display:"grid",gridTemplateColumns:workspace?"repeat(auto-fit,minmax(min(100%,340px),1fr))":"repeat(auto-fit,minmax(min(100%,300px),1fr))",gap:14,alignItems:"start"}},
       ...activeTiles.map(tile=>h("article",{key:tile.id,"aria-labelledby":"module-"+tile.id,style:{background:C.white,border:"1px solid "+C.border,borderRadius:12,padding:18,minWidth:0,display:"flex",flexDirection:"column",gap:10}},
         h("div",{style:{display:"flex",alignItems:"flex-start",gap:12}},
           h("span",{"aria-hidden":true,style:{width:38,height:38,flexShrink:0,display:"grid",placeItems:"center",borderRadius:9,background:C.parchmentDark,color:C.forest}},h(Icon[tile.icon])),
@@ -26000,7 +26023,7 @@ function ManagementHome({brandingSettings,navItems,adminSections,isAdmin,navigat
           h("div",{style:{display:"flex",flexDirection:"column",gap:7,marginTop:"auto",paddingTop:7}},
             tile.limited&&h("p",{style:{margin:0,color:C.muted,fontSize:12,lineHeight:1.4}},tile.limited),
             h("div",{style:{display:"flex",flexWrap:"wrap",gap:7}},...tile.actions.map(action=>h("button",{key:action.id,type:"button",style:{...S.btn("outline"),fontSize:12,minHeight:44,padding:"8px 12px",maxWidth:"100%",textAlign:"left",whiteSpace:"normal",overflowWrap:"anywhere"},onClick:()=>navigateToPage(action.id)},action.label))))))),
-    plannedTiles.length>0&&h("section",{"aria-label":"Planned modules",style:{...S.card,padding:16,margin:0}},
+    !compact&&plannedTiles.length>0&&h("section",{"aria-label":"Planned modules",style:{...S.card,padding:16,margin:0}},
       h("h2",{style:{fontSize:16,margin:"0 0 8px",color:C.forest}},"Planned modules"),
       h("div",{style:{display:"flex",flexWrap:"wrap",gap:8}},...plannedTiles.map(tile=>h("article",{key:tile.id,"aria-labelledby":"module-"+tile.id,style:{border:"1px solid "+C.border,borderRadius:8,padding:"10px 14px",flex:"1 1 210px"}},h("h3",{id:"module-"+tile.id,style:{margin:0,fontSize:14,color:C.forest}},tile.title),h("p",{style:{margin:"4px 0",fontSize:12,color:C.muted}},tile.description),h("span",{style:S.badge(C.muted,C.parchmentDark)},"Planned — not available"))))),
     isAdmin&&h("aside",{style:{background:C.parchmentDark,border:"1px solid "+C.border,borderRadius:10,padding:"14px 18px",display:"flex",alignItems:"flex-start",gap:12}},
@@ -27681,7 +27704,7 @@ const handleSaveModuleSettings = draft => {
       "admin-docs": "Admin document upload"
     };
     const isMobile = viewportWidth <= MOBILE_BREAKPOINT_PX;
-  const horizontalLayout=selectedLayout==="horizontal"&&!isMobile;
+  const horizontalLayout=(selectedLayout==="horizontal"||selectedLayout==="compact")&&!isMobile;
   const saveLayoutSettings=(value)=>{
     if(!canEditBranding(user,adminAccessGrades,adminAccessEntries))return {error:"Full admin access required."};
     const normalized=normalizePortalLayouts(value);
