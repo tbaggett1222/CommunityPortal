@@ -154,7 +154,7 @@ test('membership probe checks exactly the expected identity and denies unrelated
 })
 
 test('opt-in synthetic sessions require live membership and token checks, expire and sign out',async()=>{
- let time=Date.now(),active=true,allowed=true,subject='1004',challenge,tokenCount=0,issuedToken,revoked=[],logs=[],checks=0,operationsCalls=0
+ let time=Date.now(),active=true,allowed=true,subject='1004',challenge,tokenCount=0,issuedToken,revoked=[],logs=[],checks=0,operationsCalls=0,summary={totalLots:3,contactedLots:1,notContactedLots:2},operationsFail=false
  const sessionEnv={...env,PORTAL_SUPPORT_SESSION_TEST:'yes',PORTAL_SUPPORT_MEMBERSHIP_PROBE:'yes'}
  assert.equal(config(env).sessionTest,false)
  assert.equal(config({...sessionEnv,PORTAL_SUPPORT_MEMBERSHIP_PROBE:'no'}).sessionTest,false)
@@ -163,7 +163,7 @@ test('opt-in synthetic sessions require live membership and token checks, expire
  const json=v=>new Response(JSON.stringify(v),{headers:{'Content-Type':'application/json'}})
  const server=createBootstrapHost(createProbe(cfg,{now:()=>time,logger:v=>logs.push(v),
   membershipCheck:async identity=>{checks++;assert.equal(identity.subject,'1004');return allowed},
-  operationsCheck:async identity=>{operationsCalls++;assert.equal(identity.subject,'1004');return {totalLots:3,contactedLots:1,notContactedLots:2}},
+  operationsCheck:async identity=>{operationsCalls++;assert.equal(identity.subject,'1004');if(operationsFail)throw Error('sensitive internal error');return summary},
   fetchImpl:async(url,opts)=>{
    const form=new URLSearchParams(opts.body)
    if(url.endsWith('/token')){
@@ -200,7 +200,7 @@ test('opt-in synthetic sessions require live membership and token checks, expire
  try{
   assert.match((await request('/')).body,/Test secure session/)
   assert.equal((await request('/session')).status,401)
-  assert.equal((await request('/session/operations')).status,401);assert.equal(operationsCalls,0)
+  assert.equal((await request('/session/operations')).status,401);assert.equal((await request('/dashboard')).status,401);assert.equal(operationsCalls,0)
   assert.equal((await request('/auth/session/login','POST','','https://evil.example.test')).status,403)
   let cookie=await login()
   assert.equal(revoked.length,0)
@@ -208,22 +208,43 @@ test('opt-in synthetic sessions require live membership and token checks, expire
   assert.equal(check.status,200);assert.match(check.body,/Development session active/)
   assert.ok(!JSON.stringify(check).includes(issuedToken))
   assert.equal(checks,2)
+  assert.match(check.body,/Open development dashboard/)
   const operations=await request('/session/operations','GET',cookie);assert.equal(operations.status,200);assert.match(operations.body,/Total active lots: 3/);assert.equal(operationsCalls,1)
   assert.equal((await request('/session/operations?tenant=communityportal-dev-denied','GET',cookie)).status,404);assert.equal(operationsCalls,1)
+  const dashboard=await request('/dashboard','GET',cookie)
+  assert.equal(dashboard.status,200);assert.match(dashboard.body,/Community dashboard/)
+  assert.match(dashboard.body,/33\.3%/);assert.match(dashboard.body,/1 of 3 active lots contacted/)
+  assert.match(dashboard.body,/Not connected in this development stage/)
+  assert.equal(dashboard.headers['cache-control'],'no-store');assert.match(dashboard.headers['content-security-policy'],/default-src 'none'/)
+  assert.doesNotMatch(dashboard.body,/localStorage|synthetic-session-token|<script/)
+  assert.equal(operationsCalls,2)
+  assert.equal((await request('/dashboard?tenant=communityportal-dev-denied','GET',cookie)).status,404)
+  assert.equal((await request('/dashboard','POST',cookie)).status,404);assert.equal(operationsCalls,2)
+  summary={totalLots:5,contactedLots:2,notContactedLots:3}
+  assert.match((await request('/dashboard','GET',cookie)).body,/2 of 5 active lots contacted/);assert.equal(operationsCalls,3)
+  summary={totalLots:0,contactedLots:0,notContactedLots:0}
+  assert.match((await request('/dashboard','GET',cookie)).body,/No active lots are available/)
+  assert.equal(operationsCalls,4)
+  summary={totalLots:3,contactedLots:4,notContactedLots:0}
+  const invalid=await request('/dashboard','GET',cookie);assert.equal(invalid.status,403);assert.doesNotMatch(invalid.body,/Community dashboard/)
+  operationsFail=true
+  const failed=await request('/dashboard','GET',cookie);assert.equal(failed.status,503);assert.doesNotMatch(failed.body,/sensitive internal error|Community dashboard/)
+  assert.equal(operationsCalls,6);operationsFail=false;summary={totalLots:3,contactedLots:1,notContactedLots:2}
+
   assert.equal((await request('/session/logout','POST',cookie,'https://evil.example.test')).status,403)
   const logout=await request('/session/logout','POST',cookie)
   assert.equal(logout.status,200);assert.match(logout.body,/revocation was accepted/)
   assert.equal(revoked.length,1)
   assert.equal((await request('/session','GET',cookie)).status,401)
-  assert.equal((await request('/session/operations','GET',cookie)).status,401);assert.equal(operationsCalls,1)
+  assert.equal((await request('/session/operations','GET',cookie)).status,401);assert.equal((await request('/dashboard','GET',cookie)).status,401);assert.equal(operationsCalls,6)
   cookie=await login();allowed=false
-  assert.equal((await request('/session','GET',cookie)).status,401)
+  assert.equal((await request('/dashboard','GET',cookie)).status,401);assert.equal(operationsCalls,6)
   allowed=true
   assert.equal((await request('/session','GET',cookie)).status,401)
   cookie=await login();active=false
-  assert.equal((await request('/session','GET',cookie)).status,401)
+  assert.equal((await request('/dashboard','GET',cookie)).status,401);assert.equal(operationsCalls,6)
   active=true;cookie=await login();time+=301000
-  assert.equal((await request('/session','GET',cookie)).status,401)
+  assert.equal((await request('/dashboard','GET',cookie)).status,401);assert.equal(operationsCalls,6)
   const bad=await start();subject='1005'
   const rejected=await callback(bad)
   assert.equal(rejected.headers.location,'/auth/result')
