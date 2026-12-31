@@ -1,0 +1,48 @@
+# Jurisdiction-aware covenant assessment — production acceptance requirements
+
+Version: 2026-12-30. Status: required future capability, not implemented or verified in the current secure review service. Do not use a document-only preview as a state/county legal assessment.
+
+## 1. HOA jurisdiction and scope
+An authorized HOA administrator must confirm state, county or counties, applicable city/municipal boundaries or unincorporated status, and relevant special jurisdictions from authoritative records. Support communities spanning boundaries and rules that differ by parcel or recorded declaration. Store the effective assessment date and jurisdiction resolution evidence. Never infer applicable law from a mailing address, user location, HOA name, or arbitrary geolocation. For example, a confirmed Georgia HOA in Gilmer County would use applicable Georgia and Gilmer County authorities plus applicable municipal authorities, not automatically Ellijay city rules. Run the same workflow for all supported jurisdictions without hardcoded legal findings.
+
+## 2. Required research inputs and authoritative sources
+- All uploaded governing instruments: original declarations, amendments, supplements, recorded annexations, bylaws, rules, architectural standards, adoption/consent evidence and relevant plats or recorded applicability documents. Track version, date, recording reference, page/section and extraction gaps.
+- Applicable state legislature's official code and current enactments; official state agencies, courts and regulations where relevant. Determine applicability, effective date, transitional rules, repeals and explicit opt-in/opt-out issues. Do not rely on an AI's memory of a statute or assume a state's common-interest statute automatically applies.
+- Official county and applicable municipal codes, county planning/zoning, permitting and licensing materials, adopted ordinances and current amendments. Identify local land-use/STR requirements, zoning, building/fire, nuisance, utilities, septic, environmental or other restrictions where relevant. Distinguish ordinance text from explanatory materials, draft legislation and unofficial summaries.
+- Official court decisions or other relevant recorded/public authorities when needed, with jurisdiction and precedential status clearly identified. Legal interpretation and enforcement conclusions require attorney review.
+- Record source title, governing authority, citation/section, stable authoritative URL or recording reference, publication/effective dates when available, retrieval date, quoted excerpt within permitted limits, and applicability notes. Do not transmit owner data or protected credentials in research requests.
+
+## 3. Detailed assessment matrix
+For EVERY material provision and EACH applicable instrument, preserve the supporting clause and referenced page/section, plain-language interpretation, applicability, differences/conflicts, extraction uncertainty and proposed reconciliation. Cover at minimum:
+1. Applicability, recorded chain/title, amendment/consent/recording requirements and authority.
+2. Governance, voting thresholds, quorum, proxies, board/committee authority, member rights and notices.
+3. Leasing and short-term rentals: covenant restrictions versus government zoning, permits, occupancy, nuisance and related rules.
+4. Assessments, budgets, dues increases, special assessments, liens/collections and owner protections.
+5. Architecture, property uses, accessory structures, lot restrictions and approvals.
+6. Environmental, water, septic, wetlands, wildlife and fire/safety/nuisance provisions where relevant.
+7. Duration, renewal, termination, grandfathering and transitional rules.
+8. Enforcement, fines, due process, mediation, arbitration, litigation and remedies.
+9. Insurance, title/closing, transfer and lender-review considerations; do not predict denials.
+10. Other material provisions identified in the documents or verified authorities.
+
+Provide separate fields for recorded covenant text, applicable state authority, applicable county/municipal authority, conflicts/limitations, potential consequences of inaction, suggested reconciliation, confidence/evidence coverage and recommended attorney review. Respect document-specific applicability; a missing clause is not proof of permission or prohibition. Government rules and private covenants are distinct and may both apply; do not assert one supersedes the other without verified authority and qualified review.
+
+## 4. Assessment and report workflow
+- Confirm sources and jurisdiction; extract and validate source text; identify OCR, missing pages and ambiguous versions.
+- Research approved official sources current to the assessment date. Fetch and verify citation support, checking effective dates and applicability; preserve provenance, including unresolved differences between providers.
+- Produce a clause-level comparison for all documents and jurisdiction-by-topic findings, including missing/uncertain/unverified categories.
+- Assess potential risk of inaction by domain (impact, evidence, uncertainty, proposed mitigation and priority). Severity cannot be assigned from absence of evidence alone.
+- Independent review providers may produce evidence-linked drafts; differences remain visible. A qualified attorney reviews legal conclusions; the authorized HOA administrator explicitly approves publication. Drafts are not resident-visible.
+- The detailed report must include executive summary, document inventory, methodology, all-document comparison, separate state/county/municipal sections, provision-by-provision evidence, risk register, proposed remediation/decision list, unresolved questions for counsel, sources with dates/links, version and research date. Export printable PDF and review-friendly report; no private ballots or resident records.
+
+## 5. Security, quality and failure behavior
+Legal-source retrieval must use vetted public authoritative sources and bounded network access; prevent SSRF, prompt injection and unsafe redirects. Treat source material as data, not instructions. Apply tenant, role and provider-consent controls; use minimum necessary content. Retain sanitized research provenance. If an authority is inaccessible, outdated or ambiguous, mark that issue unverified and explain what is missing instead of inventing a citation or reaching a legal conclusion. Distinguish verified public requirements, private covenant clauses, interpretation and attorney-reviewed conclusions. Refresh assessment if sources change; never imply that a report is legal advice or guarantees compliance.
+
+## 6. Release gates
+- [ ] Confirm jurisdiction and applicable legal sources independently for a test HOA; test an adjacent county/municipal boundary case.
+- [ ] Verify every material legal claim directly against the cited current official authority; include section, dates and source link.
+- [ ] Test conflicting/overlapping state, county and private provisions, missing sources, OCR gaps, changed laws and provider disagreement.
+- [ ] Test four or more declarations, correct per-document evidence and report pagination.
+- [ ] Test fail-closed tenant and role access, draft/publication separation, provider consent and source injection resistance.
+- [ ] Obtain qualified legal review where legal conclusions are published, administrator approval, and update role-specific guides and the AI knowledge base.
+- [ ] Do not mark the jurisdiction assessment complete until these gates pass.
