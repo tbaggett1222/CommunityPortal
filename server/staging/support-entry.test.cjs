@@ -154,7 +154,7 @@ test('membership probe checks exactly the expected identity and denies unrelated
 })
 
 test('opt-in synthetic sessions require live membership and token checks, expire and sign out',async()=>{
- let time=Date.now(),active=true,allowed=true,subject='1004',challenge,tokenCount=0,issuedToken,revoked=[],logs=[],checks=0
+ let time=Date.now(),active=true,allowed=true,subject='1004',challenge,tokenCount=0,issuedToken,revoked=[],logs=[],checks=0,operationsCalls=0
  const sessionEnv={...env,PORTAL_SUPPORT_SESSION_TEST:'yes',PORTAL_SUPPORT_MEMBERSHIP_PROBE:'yes'}
  assert.equal(config(env).sessionTest,false)
  assert.equal(config({...sessionEnv,PORTAL_SUPPORT_MEMBERSHIP_PROBE:'no'}).sessionTest,false)
@@ -163,6 +163,7 @@ test('opt-in synthetic sessions require live membership and token checks, expire
  const json=v=>new Response(JSON.stringify(v),{headers:{'Content-Type':'application/json'}})
  const server=createBootstrapHost(createProbe(cfg,{now:()=>time,logger:v=>logs.push(v),
   membershipCheck:async identity=>{checks++;assert.equal(identity.subject,'1004');return allowed},
+  operationsCheck:async identity=>{operationsCalls++;assert.equal(identity.subject,'1004');return {totalLots:3,contactedLots:1,notContactedLots:2}},
   fetchImpl:async(url,opts)=>{
    const form=new URLSearchParams(opts.body)
    if(url.endsWith('/token')){
@@ -199,6 +200,7 @@ test('opt-in synthetic sessions require live membership and token checks, expire
  try{
   assert.match((await request('/')).body,/Test secure session/)
   assert.equal((await request('/session')).status,401)
+  assert.equal((await request('/session/operations')).status,401);assert.equal(operationsCalls,0)
   assert.equal((await request('/auth/session/login','POST','','https://evil.example.test')).status,403)
   let cookie=await login()
   assert.equal(revoked.length,0)
@@ -206,11 +208,14 @@ test('opt-in synthetic sessions require live membership and token checks, expire
   assert.equal(check.status,200);assert.match(check.body,/Development session active/)
   assert.ok(!JSON.stringify(check).includes(issuedToken))
   assert.equal(checks,2)
+  const operations=await request('/session/operations','GET',cookie);assert.equal(operations.status,200);assert.match(operations.body,/Total active lots: 3/);assert.equal(operationsCalls,1)
+  assert.equal((await request('/session/operations?tenant=communityportal-dev-denied','GET',cookie)).status,404);assert.equal(operationsCalls,1)
   assert.equal((await request('/session/logout','POST',cookie,'https://evil.example.test')).status,403)
   const logout=await request('/session/logout','POST',cookie)
   assert.equal(logout.status,200);assert.match(logout.body,/revocation was accepted/)
   assert.equal(revoked.length,1)
   assert.equal((await request('/session','GET',cookie)).status,401)
+  assert.equal((await request('/session/operations','GET',cookie)).status,401);assert.equal(operationsCalls,1)
   cookie=await login();allowed=false
   assert.equal((await request('/session','GET',cookie)).status,401)
   allowed=true
@@ -242,4 +247,24 @@ test('session feature fails closed without membership verification',async()=>{
   })
   assert.equal(response.statusCode,404);response.resume()
  }finally{server.closeAllConnections();await new Promise(r=>server.close(r))}
+})
+
+const {createOperationsCheck}=require('./support-operations-probe.cjs')
+test('operational probe verifies distinct restricted development credentials and refuses unsafe role before read',async()=>{
+ const host='ep-broad-glade-blln9o1k.c-17.us-east-1.aws.neon.tech'
+ const conf={...env,PORTAL_SUPPORT_SESSION_TEST:'yes',PORTAL_SUPPORT_MEMBERSHIP_PROBE:'yes',PORTAL_SUPPORT_OPERATIONS_PROBE:'yes',PORTAL_DB_ENV:'development',PORTAL_EXPECTED_DB_HOST:host}
+ const roles=['communityportal_dev_identity_reader','communityportal_dev_operations_reader']
+ let unsafe=false,closed=0,reads=0
+ const deps={load:()=>({
+  Pool:class{constructor(opts){this.opts=opts}on(){}async end(){closed++}async query(){assert.equal(this.opts.user,roles[1]);return {rows:[{role:roles[1],db:'communityportal_dev',owner:'migration-owner',relrowsecurity:true,relforcerowsecurity:true,can_read:true,rolsuper:false,rolbypassrls:false,rolcreaterole:false,rolcreatedb:false,rolinherit:false,rolreplication:false,has_membership:false,schema_create:false,can_write:unsafe,can_read_identity:false,can_read_credentials:false}]}}},
+  connectionOptions:(_env,key)=>({user:key.includes('IDENTITY')?roles[0]:roles[1],host,database:'communityportal_dev',ssl:{rejectUnauthorized:true}}),
+  createMembershipRepository:()=>async()=>null,
+  createOperationalSummary:()=>async({tenantId})=>{assert.equal(tenantId,'communityportal-dev-test');reads++;return {totalLots:3,contactedLots:1,notContactedLots:2}}
+ })}
+ assert.equal(createOperationsCheck({...conf,PORTAL_SUPPORT_OPERATIONS_PROBE:'no'},deps),null)
+ assert.throws(()=>createOperationsCheck({...conf,PORTAL_SUPPORT_GENERATION_ENABLED:'yes'},deps))
+ const run=createOperationsCheck(conf,deps),verified={issuer,subject:'1004',expiresAt:Date.now()+120000}
+ assert.equal(await run({...verified,subject:'wrong'}),null);assert.equal(reads,0)
+ assert.deepEqual(await run(verified),{totalLots:3,contactedLots:1,notContactedLots:2});assert.equal(reads,1);assert.equal(closed,2)
+ unsafe=true;await assert.rejects(run(verified),/role verification failed/);assert.equal(reads,1);assert.equal(closed,4)
 })
