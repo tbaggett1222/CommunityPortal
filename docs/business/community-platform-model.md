@@ -99,3 +99,29 @@ met. No hardcoded campaign milestone, completed legal review or formal
 adoption is inferred from upload or account counts. Community-wide metrics
 are not campaign-specific; shared data refresh status is shown and the secure
 campaign data path remains a production prerequisite.
+
+## Navigation and construction lifecycle preview
+Keep the Integrated Workspace as the home screen. The persistent left navigation
+and clickable community branding offer direct module access; a Community Home
+breadcrumb always returns to the tile grid. The menu collapses on desktop and
+opens on mobile. Browser Back and Forward restore an allowed page only; routes
+are checked against current visible modules and authorization. Refresh starts at
+Community Home as before.
+
+Architectural Review separates Overview, Build applications, Active builds,
+Completed builds, Recommended builders, and ACC documents. The development
+tracker stores only generated synthetic build IDs, statuses, timestamps, and a
+fixed test-builder list in the current browser; never enter real owner or builder
+information. Residents cannot use the synthetic administration tracker.
+Transitions enforce submission, review, revisions/resubmission, approval,
+construction, final inspection and completion. Declines and withdrawals are
+terminal; corrective work returns a final inspection to construction. A
+status history is recorded. The demo builder directory is not a real endorsement.
+
+Production requires authenticated per-HOA application intake, private scanned
+attachments, owner-scoped status, ACC reviewer assignment, versioned decisions
+and reasons, due dates, inspections and corrective actions, audit logs, verified
+builder licensing/insurance, retention, and backup/recovery. Publish only
+permitted guidelines and explicitly approved builder listings. Do not treat
+synthetic approvals or timestamps as official. No database changes or migration
+are performed in this preview.
