@@ -59,7 +59,7 @@ async function checkIntrospectionCredentials(cfg,{fetchImpl=fetch,logger=code=>c
  const result=await verify('invalid-probe-'+rand())
  if(result)log('unexpected_active_token')
 }
-function createProbe(cfg,{fetchImpl=fetch,now=Date.now,membershipCheck=null,operationsCheck=null,registryCheck=null,databaseInfo=null,reviewCheck=null,storageCheck=null,roleCheck=null,logger=code=>console.info("CommunityPortal auth probe: "+code)}={}){
+function createProbe(cfg,{fetchImpl=fetch,now=Date.now,membershipCheck=null,operationsCheck=null,registryCheck=null,databaseInfo=null,reviewCheck=null,storageCheck=null,roleCheck=null,documentWorkspace=null,logger=code=>console.info("CommunityPortal auth probe: "+code)}={}){
  // Only fixed stage labels; no request data, IDs, provider messages or tokens.
  const log=code=>{try{logger(code)}catch{}}
  const tx=new Map(),results=new Map(),sessions=new Map()
@@ -121,6 +121,34 @@ function createProbe(cfg,{fetchImpl=fetch,now=Date.now,membershipCheck=null,oper
     return page(res,ok?200:503,'Secure review API — development',ok?'<p><strong>Database connection verified.</strong> The restricted review queue accepted a synthetic job, rejected a duplicate, isolated the other tenant and completed the job. All test changes were rolled back. No document data or AI calls were used.</p><p>Document storage, provider execution and publication are not enabled.</p><a href="/admin/review">Retest secure queue</a> <a href="/api/covenant-review/status">View API result</a> <a href="/session">Return</a>':'<p>Review connection unavailable. No AI or document operation was performed.</p><a href="/session">Return</a>')
    }
 
+   if(view==='documents'||view==='documents-write'||view==='documents-file'){
+    const {renderWorkspace}=require('./support-document-workspace.cjs')
+    if(view==='documents-write'){
+     if(record.exp<=now()+30000||req.headers.origin!==cfg.origin||!/^application\/x-www-form-urlencoded(?:;.*)?$/i.test(req.headers['content-type']||''))return page(res,403,'Invalid request','')
+     let raw='',size=0
+     for await(const chunk of req){size+=chunk.length;if(size>512)return page(res,413,'Request too large','');raw+=chunk.toString('utf8')}
+     const f=new URLSearchParams(raw),keys=[...f.keys()]
+     if(keys.length!==2||new Set(keys).size!==2||keys.some(k=>!['csrf','category'].includes(k))||!equal(f.get('csrf'),record.documentCsrf))return page(res,403,'Invalid form','<a href="/admin/documents">Return</a>')
+     record.documentCsrf=null
+     const result=await documentWorkspace(identity,{action:'create',category:f.get('category')})
+     if(record.exp<=now()||sessions.get(key)!==record)return denied()
+     return result?.created===true?redirect(res,'/admin/documents'):page(res,503,'Fixture unavailable','<p>No file was made available for review. Check development configuration.</p><a href="/admin/documents">Return</a>')
+    }
+    if(view==='documents-file'){
+     const match=req.url.match(/^\/admin\/documents\/file\/(synthetic-doc-[a-f0-9-]{36})\/([a-f0-9-]{36})(\?download=1)?$/)
+     if(!match)return page(res,404,'File unavailable','')
+     const result=await documentWorkspace(identity,{action:'open',id:match[1],versionId:match[2]})
+     if(record.exp<=now()||sessions.get(key)!==record)return denied()
+     if(!Buffer.isBuffer(result?.bytes))return page(res,404,'File unavailable','')
+     res.setHeader('Content-Type','application/pdf');res.setHeader('Content-Disposition',(match[3]?'attachment':'inline')+'; filename="synthetic-document.pdf"')
+     res.setHeader('Content-Security-Policy',"sandbox; default-src 'none'; frame-ancestors 'none'")
+     res.writeHead(200);return res.end(result.bytes)
+    }
+    const data=await documentWorkspace(identity,{action:'list'})
+    if(record.exp<=now()||sessions.get(key)!==record)return denied()
+    record.documentCsrf=rand()
+    return page(res,data?200:503,'Secure document workspace — development',renderWorkspace(data,record.documentCsrf))
+   }
    if(view==='roles'){
     let result=null
     try{result=await roleCheck(identity)}catch{}
@@ -176,7 +204,7 @@ function createProbe(cfg,{fetchImpl=fetch,now=Date.now,membershipCheck=null,oper
     }
     return page(res,200,'Test HOA operational summary','<p>Synthetic development records only.</p><p>Total active lots: '+summary.totalLots+'</p><p>Contacted lots: '+summary.contactedLots+'</p><p>Not contacted: '+summary.notContactedLots+'</p><a href="/session">Return to session</a>')
    }
-   return page(res,200,'Development session active','<p>Test identity and active test HOA membership verified. Access to the other test HOA remains denied.</p><p>No real HOA data or AI are available. This short session expires automatically.</p><a href="/session">Recheck session</a> '+(operationsCheck?'<a href="/dashboard">Open development dashboard</a> <a href="/session/operations">View test HOA summary</a> ':'')+(databaseInfo?'<a href="/admin">Administration Center</a> ':'')+(registryCheck?'<a href="/admin/registry">Manage test residents and lots</a> ':'')+(reviewCheck?'<a href="/admin/review">Test secure review API</a> ':'')+(storageCheck?'<a href="/admin/storage">View private storage test</a> ':'')+(roleCheck?'<a href="/admin/roles">Test roles and permissions</a> ':'')+'<form method="post" action="/session/logout" style="display:inline"><button>Sign out</button></form>')
+   return page(res,200,'Development session active','<p>Test identity and active test HOA membership verified. Access to the other test HOA remains denied.</p><p>No real HOA data or AI are available. This short session expires automatically.</p><a href="/session">Recheck session</a> '+(operationsCheck?'<a href="/dashboard">Open development dashboard</a> <a href="/session/operations">View test HOA summary</a> ':'')+(databaseInfo?'<a href="/admin">Administration Center</a> ':'')+(registryCheck?'<a href="/admin/registry">Manage test residents and lots</a> ':'')+(reviewCheck?'<a href="/admin/review">Test secure review API</a> ':'')+(storageCheck?'<a href="/admin/storage">View private storage test</a> ':'')+(roleCheck?'<a href="/admin/roles">Test roles and permissions</a> ':'')+(documentWorkspace?'<a href="/admin/documents">Secure document workspace</a> ':'')+'<form method="post" action="/session/logout" style="display:inline"><button>Sign out</button></form>')
   }catch{void revokeSession(key,record);return denied()}
   finally{record.busy=false}
  }
@@ -204,6 +232,9 @@ function createProbe(cfg,{fetchImpl=fetch,now=Date.now,membershipCheck=null,oper
    return page(res,200,'CommunityPortal Development','<p>Verify secure sign-in with the test account. No HOA records or live AI services are available.</p><form method="post" action="/auth/login"><button>Test ZITADEL sign-in</button></form>'+ (sessionEnabled?'<p>Or test a short server-side session using the same test identity.</p><form method="post" action="/auth/session/login"><button>Test secure session</button></form>':''),cfg.issuer)
   }
   if(sessionEnabled&&req.method==='GET'&&req.url==='/session')return sessionPage(req,res)
+  if(sessionEnabled&&typeof documentWorkspace==='function'&&req.url==='/admin/documents'&&req.method==='GET')return sessionPage(req,res,'documents')
+  if(sessionEnabled&&typeof documentWorkspace==='function'&&req.url==='/admin/documents'&&req.method==='POST')return sessionPage(req,res,'documents-write')
+  if(sessionEnabled&&typeof documentWorkspace==='function'&&req.method==='GET'&&req.url.startsWith('/admin/documents/file/'))return sessionPage(req,res,'documents-file')
   if(sessionEnabled&&typeof roleCheck==='function'&&req.method==='GET'&&req.url==='/admin/roles')return sessionPage(req,res,'roles')
   if(sessionEnabled&&typeof storageCheck==='function'&&req.method==='GET'&&req.url==='/admin/storage')return sessionPage(req,res,'storage')
   if(sessionEnabled&&typeof reviewCheck==='function'&&req.method==='GET'&&req.url==='/admin/review')return sessionPage(req,res,'review')

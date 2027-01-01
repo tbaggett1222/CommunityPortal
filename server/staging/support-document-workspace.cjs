@@ -1,0 +1,137 @@
+// Development integration only. No request-provided bytes, real documents, or AI.
+// Known fixtures use the same private catalog, intake, and scanner orchestration as real documents.
+const {randomUUID,createHash}=require('node:crypto')
+const {createDocumentCatalog,version}=require('../data/document-catalog.cjs')
+const {createDocumentIntake,createDocumentScanner,createPrivateS3Store}=require('../data/document-intake.cjs')
+const {objectKey}=require('../data/stored-covenants.cjs')
+const {canAccessDocument}=require('../data/document-categories.cjs')
+const {createRoleAccess}=require('../security/role-policy.cjs')
+const {syntheticPdf}=require('./support-document-storage.cjs')
+const TENANT='communityportal-dev-test',OTHER='communityportal-dev-denied',ROLE='communityportal_dev_document_runtime'
+const ORIGIN='https://br-calm-river-blkx24oo.storage.c-17.us-east-1.aws.neon.tech'
+const FIXTURES=Object.freeze({ccr:'Synthetic CC&R',acc_guidelines:'Synthetic ACC guidelines',contractor_invoice:'Synthetic contractor invoice'})
+const PREFIX='synthetic-doc-'
+const fixtureId=id=>typeof id==='string'&&/^synthetic-doc-[a-f0-9-]{36}$/.test(id)
+const sha=b=>createHash('sha256').update(b).digest('hex')
+const body=syntheticPdf(),hash=sha(body)
+const e=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))
+function validateRecord(row){
+ if(!row||row.tenantId!==TENANT||!fixtureId(row.id)||!Object.hasOwn(FIXTURES,row.category)||row.title!==FIXTURES[row.category]||row.sha256!==hash||row.sizeBytes!==body.length||!['upload_pending','scan_pending','clean','rejected'].includes(row.state))throw Error('Fixture unavailable')
+ version(row.versionId)
+ return row
+}
+async function verifyRuntime(pool){
+ const r=await pool.query(`SELECT current_user AS role,current_database() AS db,
+ r.rolsuper,r.rolbypassrls,r.rolcreaterole,r.rolcreatedb,r.rolinherit,r.rolreplication,
+ EXISTS(SELECT 1 FROM pg_auth_members m WHERE m.member=r.oid) AS has_membership,
+ c.relrowsecurity,c.relforcerowsecurity,pg_get_userbyid(c.relowner) AS owner,
+ has_schema_privilege(current_user,'public','CREATE') AS schema_create,
+ has_table_privilege(current_user,c.oid,'SELECT') AS can_read,
+ has_table_privilege(current_user,c.oid,'INSERT') AS can_insert,
+ has_table_privilege(current_user,c.oid,'UPDATE') AS can_update,
+ has_table_privilege(current_user,c.oid,'DELETE,TRUNCATE,REFERENCES,TRIGGER') AS excessive,
+ has_table_privilege(current_user,'public.communityportal_memberships','SELECT') AS identity_read,
+ has_table_privilege(current_user,'public.communityportal_review_jobs','SELECT') AS comparison_read,
+ has_table_privilege(current_user,'public.communityportal_single_covenant_jobs','SELECT') AS single_read,
+ has_table_privilege(current_user,'public.communityportal_document_selection','SELECT,INSERT,UPDATE') AS selection_access
+ FROM pg_roles r JOIN pg_class c ON c.oid='public.communityportal_document_versions'::regclass WHERE r.rolname=current_user`)
+ const v=r.rows[0]
+ if(r.rows.length!==1||v.role!==ROLE||v.db!=='communityportal_dev'||v.owner===ROLE||['relrowsecurity','relforcerowsecurity','can_read','can_insert','can_update'].some(k=>v[k]!==true)||['rolsuper','rolbypassrls','rolcreaterole','rolcreatedb','rolinherit','rolreplication','has_membership','schema_create','excessive','identity_read','comparison_read','single_read','selection_access'].some(k=>v[k]!==false))throw Error('Unsafe document database role')
+}
+function createFixtureWorkspace({authorize,catalog,storage,list,now=Date.now}){
+ const intake=createDocumentIntake({authorize,catalogForTenant:async t=>{if(t!==TENANT)throw Error('Wrong tenant');return catalog},storage})
+ // NOT a malware scanner. The fixture is generated on this server and byte-for-byte matched.
+ // No external or user-controlled file may use this test path.
+ const scan=createDocumentScanner({catalogForTenant:async t=>{if(t!==TENANT)throw Error('Wrong tenant');return catalog},storage,scanBytes:async({bytes,sha256})=>bytes.equals(body)&&sha256===hash?'clean':'rejected'})
+ async function can(identity,kind,operation){
+  if(identity.tenantId!==TENANT||!Object.hasOwn(FIXTURES,kind)||!await canAccessDocument({authorize,...identity,category:kind,operation}))throw Error('Not authorized')
+  if(kind==='ccr'&&operation==='write'&&!await authorize({...identity,action:'unity.write'}))throw Error('Not authorized')
+ }
+ return async(identity,command={action:'list'})=>{
+  if(identity.tenantId!==TENANT||identity.expiresAt<=now())throw Error('Not authorized')
+  if(command.action==='list'){
+   if(!await authorize({...identity,action:'documents.read'}))throw Error('Not authorized')
+   const rows=await list(),visible=[]
+   for(const row of rows){validateRecord(row);try{await can(identity,row.category,'read');visible.push({id:row.id,versionId:row.versionId,title:row.title,category:row.category,state:row.state})}catch{}}
+   const allowed=[]
+   for(const kind of Object.keys(FIXTURES)){try{await can(identity,kind,'write');allowed.push(kind)}catch{}}
+   return {records:visible,allowed}
+  }
+  if(command.action==='create'){
+   const kind=command.category
+   await can(identity,kind,'write')
+   // Bounded persistent synthetic records. Failed/pending versions count too.
+   if((await list()).length>=12)throw Error('Synthetic fixture limit reached')
+   const id=PREFIX+randomUUID()
+   const saved=validateRecord(await intake({...identity,id,title:FIXTURES[kind],category:kind,bytes:body}))
+   const cleared=validateRecord(await scan({tenantId:TENANT,id,versionId:saved.versionId,signal:AbortSignal.timeout(15000)}))
+   if(cleared.state!=='clean')throw Error('Fixture integrity failed')
+   return {created:true}
+  }
+  if(command.action==='open'){
+   if(!fixtureId(command.id)||!await authorize({...identity,action:'documents.read'}))throw Error('Not authorized')
+   const row=validateRecord(await catalog.get(command.id,version(command.versionId)))
+   if(row.id!==command.id||row.versionId!==command.versionId||row.state!=='clean')throw Error('Fixture unavailable')
+   await can(identity,row.category,'read')
+   const stream=await storage.openObject({key:objectKey(TENANT,row.id,row.versionId),signal:AbortSignal.timeout(15000)})
+   let size=0;const chunks=[]
+   for await(const b of stream){const part=Buffer.from(b);size+=part.length;if(size>body.length)throw Error('Fixture integrity failed');chunks.push(part)}
+   const bytes=Buffer.concat(chunks)
+   if(!bytes.equals(body)||identity.expiresAt<=now())throw Error('Fixture integrity failed')
+   return {bytes}
+  }
+  throw Error('Unknown action')
+ }
+}
+function createDocumentWorkspace(env,{load=()=>({...require('@aws-sdk/client-s3'),Pool:require('pg').Pool,connectionOptions:require('./connection.cjs').connectionOptions,readRoles:require('../data/role-membership-repository.cjs').createRoleMembershipRepository,createMembershipCheck:require('./support-membership-probe.cjs').createMembershipCheck}),now=Date.now}={}){
+ if(env.PORTAL_SUPPORT_DOCUMENT_WORKSPACE!=='yes')return null
+ if(env.PORTAL_SUPPORT_DEV_ONLY!=='yes'||env.PORTAL_SUPPORT_GENERATION_ENABLED!=='no'||env.PORTAL_SUPPORT_SESSION_TEST!=='yes'||env.PORTAL_SUPPORT_MEMBERSHIP_PROBE!=='yes'||env.PORTAL_DB_ENV!=='development'||env.PORTAL_SUPPORT_DOCUMENT_STORAGE_ORIGIN!==ORIGIN||!env.PORTAL_SUPPORT_DOCUMENT_STORAGE_ACCESS_KEY||!env.PORTAL_SUPPORT_DOCUMENT_STORAGE_SECRET_KEY)throw Error('Development fixture configuration required')
+ const {Pool,connectionOptions,readRoles,createMembershipCheck,S3Client,PutObjectCommand,GetObjectCommand}=load()
+ if(typeof createMembershipCheck(env)!=='function')throw Error('Restricted membership required')
+ const opts=connectionOptions(env,'PORTAL_SUPPORT_DOCUMENT_DATABASE_URL'),identityOpts=connectionOptions(env,'PORTAL_SUPPORT_IDENTITY_DATABASE_URL')
+ if(opts.user!==ROLE||opts.database!=='communityportal_dev'||opts.host!==env.PORTAL_EXPECTED_DB_HOST||opts.ssl?.rejectUnauthorized!==true||identityOpts.user!=='communityportal_dev_identity_reader')throw Error('Restricted document and identity roles required')
+ const client=new S3Client({endpoint:ORIGIN,region:'us-east-1',forcePathStyle:true,maxAttempts:1,requestChecksumCalculation:'WHEN_REQUIRED',responseChecksumValidation:'WHEN_REQUIRED',credentials:{accessKeyId:env.PORTAL_SUPPORT_DOCUMENT_STORAGE_ACCESS_KEY,secretAccessKey:env.PORTAL_SUPPORT_DOCUMENT_STORAGE_SECRET_KEY}})
+ const boundedClient={send:(command,options={})=>client.send(command,{...options,abortSignal:options.abortSignal?AbortSignal.any([options.abortSignal,AbortSignal.timeout(15000)]):AbortSignal.timeout(15000)})}
+ const storage=createPrivateS3Store({client:boundedClient,bucket:'uploads',PutObjectCommand,GetObjectCommand})
+ let busy=false
+ return async(verified,command)=>{
+  if(verified?.issuer!==env.PORTAL_SUPPORT_TOKEN_ISSUER||verified?.subject!==env.PORTAL_SUPPORT_EXPECTED_TEST_SUBJECT||!Number.isSafeInteger(verified.expiresAt)||verified.expiresAt<=now()||busy)return null
+  busy=true
+  let docPool,identityPool
+  try{
+   docPool=new Pool({...opts,max:1,application_name:'communityportal-documents-dev'})
+   identityPool=new Pool({...identityOpts,max:1,application_name:'communityportal-doc-identity-dev'})
+   docPool.on('error',()=>{});identityPool.on('error',()=>{})
+   await verifyRuntime(docPool)
+   const lookup=readRoles(identityPool),q={issuer:verified.issuer,subject:verified.subject}
+   const snap=await lookup({...q,tenantId:TENANT})
+   if(!snap?.member||!snap.policy||await lookup({...q,tenantId:OTHER})!==null)return null
+   const actor=Object.freeze({id:snap.member.actorId}),identity={actor,tenantId:TENANT,expiresAt:verified.expiresAt}
+   const access=createRoleAccess({now,currentMembership:async i=>{
+    if(i.actor!==actor||i.tenantId!==TENANT)return null
+    const current=await lookup({...q,tenantId:TENANT})
+    return current?.member?{...current.member,sessionExpiresAt:verified.expiresAt}:null
+   },readPolicy:async t=>t===TENANT?(await lookup({...q,tenantId:TENANT}))?.policy:null,
+   checkFeature:async i=>i.tenantId===TENANT&&['documents.read','documents.write','documents.governance.read','documents.governance.write','documents.finance.read','documents.finance.write','unity.write'].includes(i.action),checkScope:async()=>false})
+   const catalog=createDocumentCatalog({pool:docPool,tenantId:TENANT})
+   async function list(){
+    const c=await docPool.connect()
+    try{await c.query('BEGIN READ ONLY');await c.query("SELECT set_config('portal.tenant_id',$1,true)",[TENANT])
+     const r=await c.query(`SELECT tenant_id AS "tenantId",document_id AS id,version_id AS "versionId",title,category,state,sha256,size_bytes AS "sizeBytes" FROM public.communityportal_document_versions WHERE tenant_id=$1 AND document_id LIKE 'synthetic-doc-%' ORDER BY created_at DESC LIMIT 13`,[TENANT])
+     await c.query('COMMIT');return r.rows
+    }catch(e){try{await c.query('ROLLBACK')}catch{}throw e}finally{c.release()}
+   }
+   return await createFixtureWorkspace({authorize:access.authorize,catalog,storage,list,now})(identity,command)
+  }catch{return null}finally{
+   await Promise.allSettled([docPool?.end(),identityPool?.end()]);busy=false
+  }
+ }
+}
+function renderWorkspace(data,csrf){
+ if(!data)return '<p>Document workspace unavailable. Check the restricted database role and private storage configuration.</p><a href="/session">Return</a>'
+ const options=data.allowed.map(k=>'<option value="'+e(k)+'">'+e(FIXTURES[k])+'</option>').join('')
+ const form=options?'<form method="post" action="/admin/documents"><input type="hidden" name="csrf" value="'+e(csrf)+'"><label>Sample document <select name="category">'+options+'</select></label> <button>Create and verify synthetic PDF</button></form>':''
+ const rows=data.records.map(r=>'<li><strong>'+e(r.title)+'</strong> — '+e(r.state==='clean'?'Fixture verified':r.state)+' '+(r.state==='clean'?'<a href="/admin/documents/file/'+e(r.id)+'/'+e(r.versionId)+'">Review PDF</a> <a href="/admin/documents/file/'+e(r.id)+'/'+e(r.versionId)+'?download=1">Download</a>':'')+'</li>').join('')
+ return '<p>Development fixtures only. The server generates known PDFs, stores immutable versions privately, and compares retrieved bytes. This is not malware scanning; real uploads and AI are disabled.</p>'+form+'<h2>Test document library</h2>'+(rows?'<ul>'+rows+'</ul>':'<p>No test documents yet.</p>')+'<a href="/session">Return</a>'
+}
+module.exports={createDocumentWorkspace,createFixtureWorkspace,renderWorkspace,verifyRuntime}
