@@ -1,0 +1,73 @@
+const test=require('node:test'),assert=require('node:assert/strict')
+const {randomUUID}=require('node:crypto'),{Readable}=require('node:stream')
+const {createFixtureWorkspace,createDocumentWorkspace,renderWorkspace}=require('./support-document-workspace.cjs')
+const {syntheticPdf}=require('./support-document-storage.cjs')
+const tenantId='communityportal-dev-test',identity={actor:{id:'synthetic-admin'},tenantId,expiresAt:1000}
+function setup(){
+ const rows=[],objects=new Map(),calls=[]
+ const catalog={tenantId,async reserve(m){const row={...m,tenantId,versionId:randomUUID(),state:'upload_pending'};rows.push(row);return {...row}},async get(id,v){const r=rows.find(r=>r.id===id&&r.versionId===v);if(!r)throw Error('Absent');return {...r}},async markStored(id,v){const row=rows.find(r=>r.id===id&&r.versionId===v);row.state='scan_pending';return {...row}},async recordScan(id,v,verdict){const row=rows.find(r=>r.id===id&&r.versionId===v);row.state=verdict;return {...row}}}
+ const storage={async putImmutable({key,body}){calls.push('put');if(objects.has(key))throw Error('Immutable');objects.set(key,Buffer.from(body))},async openObject({key}){calls.push('get');if(!objects.has(key))throw Error('Absent');return Readable.from([objects.get(key)])}}
+ let allowed=true,finance=true
+ const authorize=async({tenantId:t,action})=>allowed&&t===tenantId&&(finance||!action.includes('finance'))
+ const workspace=createFixtureWorkspace({authorize,catalog,storage,list:async()=>rows,now:()=>0})
+ return {workspace,rows,objects,calls,revoke:()=>allowed=false,denyFinance:()=>finance=false}
+}
+test('known CC&R, ACC and invoice flow through real intake and fixture scanner adapters',async()=>{
+ const s=setup()
+ for(const category of ['ccr','acc_guidelines','contractor_invoice'])assert.deepEqual(await s.workspace(identity,{action:'create',category}),{created:true})
+ assert.equal(s.rows.length,3);assert.ok(s.rows.every(r=>r.state==='clean'))
+ const result=await s.workspace(identity);assert.equal(result.records.length,3)
+ for(const row of s.rows){assert.deepEqual((await s.workspace(identity,{action:'open',id:row.id,versionId:row.versionId})).bytes,syntheticPdf())}
+ assert.deepEqual(s.calls,['put','get','put','get','put','get','get','get','get'])
+ assert.match(renderWorkspace(result,'abc'),/Review PDF/);assert.match(renderWorkspace(result,'abc'),/real uploads and AI are disabled/)
+})
+test('unauthorized cross-tenant and finance access never reads private bytes',async()=>{
+ const s=setup();await s.workspace(identity,{action:'create',category:'contractor_invoice'})
+ const row=s.rows[0],request={action:'open',id:row.id,versionId:row.versionId}
+ s.denyFinance();const n=s.calls.length
+ await assert.rejects(s.workspace(identity,request));await assert.rejects(s.workspace({...identity,tenantId:'other'},request));await assert.rejects(s.workspace(identity,{action:'create',category:'tax'}))
+ assert.equal(s.calls.length,n);assert.equal((await s.workspace(identity)).records.length,0)
+ s.revoke();await assert.rejects(s.workspace(identity,{action:'create',category:'ccr'}))
+})
+test('tampered or quarantined PDF is never returned',async()=>{
+ const s=setup();await s.workspace(identity,{action:'create',category:'ccr'})
+ const row=s.rows[0],request={action:'open',id:row.id,versionId:row.versionId},key=[...s.objects.keys()][0]
+ row.state='scan_pending';await assert.rejects(s.workspace(identity,request));row.state='clean'
+ s.objects.set(key,Buffer.alloc(syntheticPdf().length,65));await assert.rejects(s.workspace(identity,request),/integrity/)
+})
+test('workspace opt-in and explicit isolated storage required',()=>{
+ assert.equal(createDocumentWorkspace({}, {load(){throw Error('should not load')}}),null)
+ assert.throws(()=>createDocumentWorkspace({PORTAL_SUPPORT_DOCUMENT_WORKSPACE:'yes'}),/Development/)
+})
+test('mounted document routes require authenticated membership and same-origin one-use CSRF',async()=>{
+ const http=require('node:http'),{createProbe,config}=require('./support-auth-probe.cjs'),{createBootstrapHost}=require('./support-entry.cjs')
+ const origin='https://dev.example.test',issuer='https://issuer.example.test',time=Date.now()
+ const cfg=config({PORTAL_SUPPORT_DEV_ONLY:'yes',PORTAL_SUPPORT_GENERATION_ENABLED:'no',PORTAL_SUPPORT_IDENTITY_PROVIDER:'zitadel',PORTAL_SUPPORT_TOKEN_ISSUER:issuer,PORTAL_SUPPORT_INTROSPECTION_URL:issuer+'/oauth/v2/introspect',PORTAL_SUPPORT_ALLOWED_ORIGIN:origin,PORTAL_SUPPORT_TOKEN_AUDIENCE:'1001',PORTAL_SUPPORT_INTROSPECTION_CLIENT_ID:'1002',PORTAL_SUPPORT_TOKEN_CLIENT_ID:'1003',PORTAL_SUPPORT_EXPECTED_TEST_SUBJECT:'1004',PORTAL_SUPPORT_INTROSPECTION_SECRET:'fake-test-only',PORTAL_SUPPORT_SESSION_TEST:'yes',PORTAL_SUPPORT_MEMBERSHIP_PROBE:'yes'})
+ let allowed=true;const calls=[]
+ const json=v=>new Response(JSON.stringify(v),{headers:{'Content-Type':'application/json'}})
+ const server=createBootstrapHost(createProbe(cfg,{now:()=>time,logger:()=>{},membershipCheck:async()=>allowed,documentWorkspace:async(identity,cmd)=>{
+  calls.push(cmd.action);assert.equal(identity.subject,'1004')
+  return cmd.action==='list'?{records:[],allowed:['ccr']}:cmd.action==='create'?{created:true}:{bytes:syntheticPdf()}
+ },fetchImpl:async url=>url.endsWith('/token')?json({access_token:'fake-token',token_type:'Bearer'}):url.endsWith('/introspect')?json({active:true,iss:issuer,sub:cfg.subject,client_id:cfg.client,aud:[cfg.project],exp:Math.floor(time/1000)+600,scope:'openid '+cfg.scope}):new Response(null,{status:200})}))
+ await new Promise(r=>server.listen(0,'127.0.0.1',r))
+ const request=(path,method='GET',cookie='',body='',source=origin)=>new Promise((resolve,reject)=>{
+  const req=http.request('http://127.0.0.1:'+server.address().port+path,{method,headers:{Host:'dev.example.test',Origin:source,Cookie:cookie,'Content-Type':'application/x-www-form-urlencoded'}},res=>{const chunks=[];res.on('data',c=>chunks.push(c));res.on('end',()=>resolve({status:res.statusCode,headers:res.headers,body:Buffer.concat(chunks).toString()}))})
+  req.on('error',reject);req.end(body)
+ })
+ try{
+  assert.equal((await request('/admin/documents')).status,401);assert.equal(calls.length,0)
+  const start=await request('/auth/session/login','POST'),url=new URL(start.headers.location)
+  const login=await request('/auth/callback?code=fake-code&state='+url.searchParams.get('state'),'GET',start.headers['set-cookie'][0].split(';')[0])
+  const cookie=login.headers['set-cookie'].find(c=>c.startsWith('__Host-portal-dev-session=')).split(';')[0]
+  const page=await request('/admin/documents','GET',cookie);assert.equal(page.status,200)
+  const csrf=page.body.match(/name="csrf" value="([^"]+)"/)[1],form='csrf='+encodeURIComponent(csrf)+'&category=ccr'
+  assert.equal((await request('/admin/documents','POST',cookie,form,'https://evil.example.test')).status,403)
+  assert.equal((await request('/admin/documents','POST',cookie,form+'&file=private')).status,403)
+  assert.equal((await request('/admin/documents','POST',cookie,form)).status,303)
+  assert.equal((await request('/admin/documents','POST',cookie,form)).status,403)
+  assert.deepEqual(calls,['list','create'])
+  const id='synthetic-doc-00000000-0000-4000-8000-000000000001',v='00000000-0000-4000-8000-000000000002'
+  assert.equal((await request('/admin/documents/file/'+id+'/'+v+'?download=1','GET',cookie)).headers['content-type'],'application/pdf')
+  allowed=false;assert.equal((await request('/admin/documents','GET',cookie)).status,401)
+ }finally{server.closeAllConnections();await new Promise(r=>server.close(r))}
+})
