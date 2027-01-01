@@ -2,13 +2,17 @@
 const {randomUUID}=require('node:crypto')
 const {validId,version}=require('./document-catalog.cjs')
 const STAGES=Object.freeze({
- submitted:Object.freeze(['under_review','withdrawn']),
- under_review:Object.freeze(['revision_requested','approved','declined','withdrawn']),
+ submitted:Object.freeze(['under_review','incomplete_submission','withdrawn']),
+ under_review:Object.freeze(['incomplete_submission','revision_requested','approved','declined','withdrawn']),
+ incomplete_submission:Object.freeze(['submitted','withdrawn']),
  revision_requested:Object.freeze(['submitted','withdrawn']),
  approved:Object.freeze(['construction','withdrawn']),
- construction:Object.freeze(['inspection']),
- inspection:Object.freeze(['construction','completed']),
- completed:Object.freeze([]),declined:Object.freeze([]),withdrawn:Object.freeze([])
+ construction:Object.freeze(['inspection','incomplete_requirements','non_compliant','site_requirements_outstanding']),
+ inspection:Object.freeze(['construction','incomplete_requirements','non_compliant','site_requirements_outstanding','completed']),
+ incomplete_requirements:Object.freeze(['construction','non_compliant','site_requirements_outstanding']),
+ non_compliant:Object.freeze(['construction','incomplete_requirements','site_requirements_outstanding']),
+ site_requirements_outstanding:Object.freeze(['inspection']),
+ completed:Object.freeze(['site_requirements_outstanding']),declined:Object.freeze([]),withdrawn:Object.freeze([])
 })
 const TYPES=['new_build','addition','exterior_change']
 function str(value,max,min=1){
