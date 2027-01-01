@@ -1,0 +1,30 @@
+{
+  "owner": {
+    "label": "HOA member / owner",
+    "actions": ["home.read","governance.published.read","records.published.read","connect.read","connect.write","vote.read","vote.cast","acc.submit","acc.read_own","acc.update_own","profile.read_own"]
+  },
+  "board": {
+    "label": "HOA Board member",
+    "actions": ["home.read","governance.published.read","governance.assessment.read","unity.read","documents.read","documents.governance.read","documents.internal.read","documents.finance.read","documents.operations.read","acc.read_all","acc.policy.read","connect.read","vote.read","reports.read"]
+  },
+  "acc": {
+    "label": "ACC committee member",
+    "actions": ["home.read","governance.published.read","acc.read_all","acc.review","acc.policy.read","documents.read","documents.governance.read"]
+  },
+  "finance": {
+    "label": "Finance committee member",
+    "actions": ["home.read","documents.read","documents.write","documents.finance.read","documents.finance.write","finance.read","finance.manage"]
+  },
+  "maintenance": {
+    "label": "Maintenance committee member",
+    "actions": ["home.read","documents.read","documents.write","documents.operations.read","documents.operations.write","maintenance.read","maintenance.manage"]
+  },
+  "attorney": {
+    "label": "HOA attorney",
+    "actions": ["home.read","governance.published.read","legal.assigned.read"]
+  },
+  "hoa_admin": {
+    "label": "HOA administrator",
+    "actions": ["home.read","permissions.read","permissions.configure","modules.configure","governance.published.read","governance.assessment.read","governance.assess","governance.compare","governance.consolidate","unity.read","unity.write","documents.read","documents.write","documents.governance.read","documents.governance.write","documents.internal.read","documents.internal.write","documents.finance.read","documents.finance.write","documents.operations.read","documents.operations.write","acc.read_all","acc.policy.read","acc.policy.configure","connect.read","connect.write","vote.read","reports.read","ai.run","support.read","support.configure","support.run","support.live","residents.manage"]
+  }
+}

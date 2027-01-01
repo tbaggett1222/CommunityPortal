@@ -1,0 +1,18 @@
+:root{color-scheme:light;--ink:#193b2e;--muted:#52635a;--border:#d8d5cd;--paper:#f6f3ed}
+*{box-sizing:border-box}body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.5 system-ui,sans-serif}
+main{max-width:1220px;margin:0 auto;padding:28px}
+header,section{background:white;border:1px solid var(--border);border-radius:12px;padding:24px}
+h1,h2{font-family:Georgia,serif;line-height:1.2;margin:0 0 12px}h1{font-size:clamp(28px,4vw,38px)}h2{font-size:24px}
+p{color:var(--muted);margin:8px 0 18px}header p{margin:0}
+.back{display:inline-block;color:var(--ink);font-weight:650;margin:0 0 16px;text-decoration:none}
+.notice{background:#eaf2f9;border:1px solid #8eaac1;color:#204968;padding:14px;border-radius:8px;margin:18px 0}
+.layout{display:grid;grid-template-columns:minmax(250px,1fr) minmax(0,2fr);gap:18px;margin-bottom:18px;align-items:start}
+fieldset{margin:0 0 16px;border:1px solid var(--border);border-radius:8px;padding:12px}
+legend{font-weight:650}label{display:flex;align-items:center;gap:10px;padding:10px;border-bottom:1px solid #eee}label:last-child{border:0}
+input{accent-color:var(--ink);width:18px;height:18px;flex:none}
+button{font:inherit;cursor:pointer;color:white;background:var(--ink);border:1px solid var(--ink);border-radius:8px;padding:10px 16px;min-height:44px}
+.pages{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin-bottom:24px}
+.tile{border:1px solid var(--border);border-radius:8px;padding:14px;background:#fff}.tile.available{background:#edf4ee;border-color:#a5b9a9}.tile strong{display:block}.tile small{color:#55665c}
+.table-scroll{overflow-x:auto}table{width:100%;border-collapse:collapse;text-align:left}th,td{padding:10px 8px;border-bottom:1px solid #e5e6e3}th{background:#f2f4f0}td:last-child{width:38%}
+.allowed{color:#1b6342;font-weight:650}.denied{color:#5f6762}button:focus-visible,a:focus-visible,input:focus-visible{outline:3px solid #a07e40;outline-offset:3px}
+@media(max-width:750px){main{padding:14px}.layout{grid-template-columns:1fr}header,section{padding:18px}}
