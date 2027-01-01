@@ -6587,7 +6587,7 @@ function PortalLayoutNav({layout,horizontal,sidebarStyle,brandingSettings,user,n
     const active=page===item.id||(item.id==="admin-votes"&&activeAdminSection);
     return h("button",{key:item.id,type:"button","aria-current":active?"page":undefined,onClick:()=>navigateToPage(item.id),style:{...S.navItem(active),border:"none",borderLeft:horizontal?"none":S.navItem(active).borderLeft,borderRadius:horizontal?6:0,textAlign:"left",width:horizontal?"auto":"100%",minHeight:44,whiteSpace:"normal",flexShrink:0,maxWidth:"100%",overflowWrap:"anywhere",padding:horizontal?"8px 12px":"10px 16px"}},item.icon,item.label);
   };
-  const brand=h("div",{style:{...S.sidebarTop,borderBottom:horizontal?"none":S.sidebarTop.borderBottom,padding:horizontal?"14px 20px 8px":S.sidebarTop.padding,display:"flex",alignItems:"center",gap:10,minWidth:0}},
+  const brand=h("button",{type:"button","aria-label":"Return to Community Home",onClick:()=>navigateToPage("hub"),style:{...S.sidebarTop,background:"transparent",color:C.white,border:"none",width:"100%",textAlign:"left",cursor:"pointer",font:"inherit",borderBottom:horizontal?"none":S.sidebarTop.borderBottom,padding:horizontal?"14px 20px 8px":S.sidebarTop.padding,display:"flex",alignItems:"center",gap:10,minWidth:0}},
     brandingSettings.logoUrl&&h("img",{src:brandingSettings.logoUrl,alt:"Community logo",style:{width:42,height:42,objectFit:"contain",background:C.white,padding:4,borderRadius:6}}),
     h("div",{style:{minWidth:0,overflowWrap:"anywhere"}},h("div",{style:S.sidebarLogo},brandingSettings.portalTitle),h("div",{style:S.sidebarSub},brandingSettings.portalSubtitle==="Covenant Unification"?"Community Management":brandingSettings.portalSubtitle),brandingSettings.platformName!=="CommunityPortal"&&h("div",{style:{fontSize:11,color:C.stone}},brandingSettings.platformName)));
   const account=h("div",{style:{...S.sidebarUser,borderBottom:horizontal?"none":S.sidebarUser.borderBottom,padding:horizontal?"8px 20px":S.sidebarUser.padding,overflowWrap:"anywhere"}},
@@ -6603,6 +6603,13 @@ function PortalLayoutNav({layout,horizontal,sidebarStyle,brandingSettings,user,n
     [h("div",{key:"brand"},brand,account),nav,h("div",{key:"footer",style:S.sidebarBottom},signOut,footer)]);
 }
 
+function portalHistoryRoute(allowed,candidate){return allowed.has(candidate)?candidate:"hub";}
+function PortalBreadcrumbs({page,title,navigateToPage}){
+ const h=React.createElement;
+ return h("nav",{"aria-label":"Breadcrumb",style:{display:"flex",alignItems:"center",gap:8,flexWrap:"wrap",minWidth:0}},
+  page==="hub"?h("span",{"aria-current":"page",style:S.topbarTitle},"Community Home"):h("button",{type:"button",onClick:()=>navigateToPage("hub"),style:{...S.btn("outline"),minHeight:44}},"Community Home"),
+  page!=="hub"&&h("span",{"aria-hidden":true},"/"),page!=="hub"&&h("span",{"aria-current":"page",style:S.topbarTitle},title));
+}
 function managementHomeTiles(navItems, adminSections, isAdmin) {
   const available = new Map([...navItems, ...adminSections].map(item => [item.id,item.label]));
   const links = ids => ids.filter(id => available.has(id)).map(id => ({id,label:available.get(id)}));
@@ -6611,7 +6618,7 @@ function managementHomeTiles(navItems, adminSections, isAdmin) {
     {id:"governance",title:"Governance & CC&Rs",icon:"doc",description:"Documents, assessment and optional comparison",ids:["home","documents","comparison","risks"],requiresAny:["documents","comparison","risks"]},
     {id:"unification",title:"Covenant Unification",icon:"compare",description:"Compare covenants, risks, owner feedback and campaign status",ids:["proposed"]},
     {id:"voting",title:"Voting & Community Feedback",icon:"vote",description:"Community initiatives, surveys and ballots",ids:["voting"]},
-    {id:"architecture",title:"Architectural Review",icon:"home",description:"ACC guidelines and building requirements",ids:["architecture"],planned:true},
+    {id:"architecture",title:"Architectural Review",icon:"home",description:"Build applications, construction progress and ACC documents",ids:["architecture"],planned:true},
     {id:"records",title:"Records Management",icon:"database",description:"Document library and version history",ids:["records"],planned:true,limited:"Private document library; secure upload connection pending."},
     {id:"finance",title:"Finance & Billing",icon:"doc",description:"Invoices, dues, expenses, budgets and taxes.",ids:[],planned:true},
     {id:"operations",title:"Maintenance & Operations",icon:"warn",description:"Work orders, contractors, inspections and maintenance records.",ids:[],planned:true},
@@ -6647,7 +6654,7 @@ function architecturalFileType(doc){
  if(/\.(docx?|rtf)$/.test(name))return "application/octet-stream";
  return "";
 }
-function ArchitecturalReviewPage({docs=[],isAdmin,onClassify,navigateToPage}){
+function ArchitecturalDocuments({docs=[],isAdmin,onClassify,navigateToPage}){
  const h=React.createElement;
  const [query,setQuery]=React.useState("");
  const [selected,setSelected]=React.useState("");
@@ -6694,8 +6701,56 @@ function ArchitecturalReviewPage({docs=[],isAdmin,onClassify,navigateToPage}){
    h("label",{style:{display:"grid",gap:6,marginBottom:10}},"Existing document",h("select",{style:S.select,value:selected,onChange:e=>{const id=e.target.value;setSelected(id);setCategory(portalDocumentCategory(docs.find(d=>d.id===id)));setMessage("");}},h("option",{value:""},"Select an uploaded document"),...docs.map(d=>h("option",{key:d.id,value:d.id},d.title||d.fileName||d.id)))),
    h("label",{style:{display:"grid",gap:6,marginBottom:10}},"Document type",h("select",{style:S.select,value:category,onChange:e=>setCategory(e.target.value)},...Object.entries(labels).map(([id,label])=>h("option",{key:id,value:id},label)))),
    h("div",{style:{display:"flex",gap:8,flexWrap:"wrap"}},h("button",{type:"button",style:S.btn("primary"),disabled:!selected,onClick:()=>{const result=onClassify(selected,category);setMessage(result?.error||"Document classification saved in this browser.");}},"Save document type"),h("button",{type:"button",style:S.btn("outline"),onClick:()=>navigateToPage("admin-docs")},"Upload or manage documents")),
-   message&&h("p",{role:"status"},message)),
-  h("section",{style:card},h("h2",{style:S.cardTitle},"Architectural applications"),h("p",{style:{color:C.muted,margin:0}},"Application intake, review assignments, approvals and compliance tracking will require the secure records workflow. No applications are accepted here yet.")));
+   message&&h("p",{role:"status"},message)));
+}
+
+const ACC_DEMO_KEY="cp_acc_synthetic_workflow_v1";
+const ACC_STAGES={submitted:"Submitted",under_review:"Under review",revision_requested:"Revisions requested",approved:"Approved",declined:"Declined",construction:"Under construction",inspection:"Final inspection",completed:"Completed",withdrawn:"Withdrawn"};
+const ACC_TRANSITIONS={submitted:["under_review","withdrawn"],under_review:["revision_requested","approved","declined","withdrawn"],revision_requested:["submitted","withdrawn"],approved:["construction","withdrawn"],construction:["inspection"],inspection:["construction","completed"],completed:[],declined:[],withdrawn:[]};
+const ACC_ACTIONS={submitted:"Simulate resubmission",under_review:"Begin review",revision_requested:"Request revisions",approved:"Simulate approval",declined:"Simulate decline",construction:"Mark construction started / resumed",inspection:"Request final inspection",completed:"Simulate final acceptance",withdrawn:"Withdraw test submission"};
+const ACC_BUILDERS=["Demo Builder A","Demo Builder B","Demo Builder C"];
+function newAccDemoRecord(records,now=new Date().toISOString()){
+ const n=records.reduce((max,r)=>Math.max(max,Number(r.id.substring(11))||0),0)+1;
+ return {id:"DEMO-BUILD-"+n,stage:"submitted",history:[{stage:"submitted",at:now}],builder:""};
+}
+function transitionAccDemoRecord(record,next,now=new Date().toISOString()){
+ if(!ACC_TRANSITIONS[record.stage]?.includes(next))return record;
+ return {...record,stage:next,history:[...record.history,{stage:next,at:now}]};
+}
+function loadAccDemo(){
+ try{
+  const data=JSON.parse(localStorage.getItem(ACC_DEMO_KEY)||"null");
+  const records=(Array.isArray(data?.records)?data.records:[]).filter(r=>r&&/^DEMO-BUILD-[1-9]\d*$/.test(r.id)&&Object.hasOwn(ACC_STAGES,r.stage)&&Array.isArray(r.history)&&r.history.length&&r.history[0].stage==="submitted"&&r.history.at(-1).stage===r.stage&&r.history.every((e,i)=>Object.hasOwn(ACC_STAGES,e.stage)&&/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/.test(e.at)&&(!i||ACC_TRANSITIONS[r.history[i-1].stage]?.includes(e.stage)))).map(r=>({id:r.id,stage:r.stage,history:r.history.map(e=>({stage:e.stage,at:e.at})),builder:ACC_BUILDERS.includes(r.builder)?r.builder:""}));
+  const builders=Object.fromEntries(ACC_BUILDERS.map(name=>[name,["proposed","recommended","inactive"].includes(data?.builders?.[name])?data.builders[name]:"proposed"]));
+  return {records,builders};
+ }catch{return {records:[],builders:Object.fromEntries(ACC_BUILDERS.map(name=>[name,"proposed"]))};}
+}
+function ArchitecturalReviewPage({docs=[],isAdmin,onClassify,navigateToPage}){
+ const h=React.createElement;
+ const [tab,setTab]=React.useState("overview");
+ const [demo,setDemo]=React.useState(()=>isAdmin?loadAccDemo():{records:[],builders:{}});
+ const [notice,setNotice]=React.useState("");
+ const card={...S.card,margin:0,minWidth:0};
+ const groups={applications:["submitted","under_review","revision_requested","declined","withdrawn"],active:["approved","construction","inspection"],completed:["completed"]};
+ const tabs=[["overview","Overview"],["applications","Build applications"],["active","Active builds"],["completed","Completed builds"],["builders","Recommended builders"],["documents","ACC documents"]];
+ const rows=isAdmin?demo.records:[], scoped=rows.filter(r=>groups[tab]?.includes(r.stage));
+ const persist=next=>{if(!isAdmin)return;try{localStorage.setItem(ACC_DEMO_KEY,JSON.stringify(next));setDemo(next);setNotice("Synthetic development records saved in this browser.");}catch{setNotice("Browser storage unavailable; test change was not saved.");}};
+ const updateRecord=(r,patch)=>persist({...demo,records:rows.map(item=>item.id===r.id?patch:item)});
+ const btn=(label,action,active=false)=>h("button",{type:"button",style:{...S.btn(active?"primary":"outline"),minHeight:44},onClick:action},label);
+ return h("section",{"aria-label":"Architectural Review",style:{display:"grid",gap:16,minWidth:0}},
+  h("header",{style:card},h("h1",{style:{fontFamily:"Georgia,serif",fontSize:28,color:C.forest,margin:"0 0 8px"}},"Architectural Review"),h("p",{style:{margin:0,color:C.muted}},"Build submissions, review decisions, construction progress and ACC documents")),
+  h("nav",{"aria-label":"Architectural Review sections",style:{display:"flex",gap:8,flexWrap:"wrap"}},...tabs.map(([id,label])=>h("button",{key:id,type:"button","aria-current":tab===id?"page":undefined,style:{...S.btn("primary"),minHeight:44,background:tab===id?C.forest:C.white,color:tab===id?C.white:C.forest,border:"1px solid "+C.forest},onClick:()=>{setTab(id);setNotice("");}},label))),
+  h("div",{role:"status",style:{...S.alert("info"),margin:0}},h("strong",null,"Development preview — synthetic records only. "),"Secure owner submissions, attachments, official approvals and shared construction tracking are not connected. Do not enter real owner or builder information."),
+  notice&&h("p",{role:"status",style:{margin:0}},notice),
+  tab==="overview"&&h("section",{style:card},h("h2",{style:S.cardTitle},"Construction lifecycle"),isAdmin?h("div",{style:{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(min(100%,180px),1fr))",gap:10}},...[[ "applications","Applications",rows.filter(r=>groups.applications.includes(r.stage)).length],["active","Approved / active builds",rows.filter(r=>groups.active.includes(r.stage)).length],["completed","Completed builds",rows.filter(r=>r.stage==="completed").length],["documents","ACC documents",architecturalDocumentRecords(docs).length]].map(([id,label,count])=>h("button",{key:id,type:"button",style:{...S.btn("outline"),textAlign:"left",padding:16,minHeight:88},onClick:()=>setTab(id)},h("strong",{style:{display:"block",fontSize:24}},count),label))):h("p",null,"Use ACC documents to review building standards. Secure application intake and your individual status will be available after the authenticated workflow is connected."),h("p",{style:{lineHeight:1.7,color:C.muted,margin:"16px 0 0"}},"Submission → ACC review → revisions if needed → approval → construction → final inspection → completion.")),
+  !!groups[tab]&&h("section",{style:card},h("h2",{style:S.cardTitle},tabs.find(t=>t[0]===tab)[1]),
+    !isAdmin?h("p",null,"Secure owner applications and individual project status are not available yet."):h("div",{style:{display:"grid",gap:12}},tab==="applications"&&btn("Create synthetic new-build submission",()=>persist({...demo,records:[...rows,newAccDemoRecord(rows)]}),true),!scoped.length&&h("p",{style:{color:C.muted}},"No synthetic records in this stage."),
+    ...scoped.map(r=>h("article",{key:r.id,style:{border:"1px solid "+C.border,borderRadius:8,padding:14,display:"grid",gap:10}},h("div",{style:{display:"flex",flexWrap:"wrap",gap:10,justifyContent:"space-between"}},h("strong",null,r.id," · New build"),h("span",{style:S.badge(C.forest,C.parchmentDark)},ACC_STAGES[r.stage])),
+      h("label",{style:{display:"grid",gap:5}},"Synthetic builder",h("select",{style:S.select,value:r.builder,disabled:!ACC_TRANSITIONS[r.stage].length,onChange:e=>{if(e.target.value===""||ACC_BUILDERS.includes(e.target.value))updateRecord(r,{...r,builder:e.target.value});}},h("option",{value:""},"Not assigned"),...ACC_BUILDERS.map(name=>h("option",{key:name,value:name},name)))),
+      h("div",{style:{display:"flex",flexWrap:"wrap",gap:8}},...ACC_TRANSITIONS[r.stage].map(next=>btn(ACC_ACTIONS[next],()=>updateRecord(r,transitionAccDemoRecord(r,next))))),
+      h("details",null,h("summary",null,"Status history"),h("ol",{style:{lineHeight:1.7}},...r.history.map((e,i)=>h("li",{key:i},ACC_STAGES[e.stage]," · ",new Date(e.at).toLocaleString())))))))),
+  tab==="builders"&&h("section",{style:card},h("h2",{style:S.cardTitle},"Recommended builders"),h("p",{style:{color:C.muted}},"The production directory will require approved business details, license and insurance verification, verification dates, and clear recommendation criteria. No actual builder is endorsed here."),isAdmin?h("div",{style:{display:"grid",gap:12}},...ACC_BUILDERS.map(name=>h("label",{key:name,style:{display:"grid",gap:6,border:"1px solid "+C.border,borderRadius:8,padding:12}},name,h("select",{style:S.select,value:demo.builders[name],onChange:e=>{if(["proposed","recommended","inactive"].includes(e.target.value))persist({...demo,builders:{...demo.builders,[name]:e.target.value}});}},h("option",{value:"proposed"},"Proposed (test)"),h("option",{value:"recommended"},"Recommended (test)"),h("option",{value:"inactive"},"Inactive (test)"))))):h("p",null,"No verified builder directory is published.")),
+  tab==="documents"&&h(ArchitecturalDocuments,{docs,isAdmin,onClassify,navigateToPage}));
 }
 
 function RecordsManagementPage(){
@@ -6767,6 +6822,16 @@ export default function App() {
     typeof window !== "undefined" ? window.innerWidth : 1280
   );
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const [desktopNavCollapsed,setDesktopNavCollapsed]=useState(false);
+  const allowedPortalRoutes=useRef(new Set(["hub"]));
+  useEffect(()=>{
+    if(typeof window==="undefined")return;
+    try{window.history.replaceState({...window.history.state,cpPage:"hub"},"",window.location.href);}catch{}
+    const onPop=()=>{setPage(portalHistoryRoute(allowedPortalRoutes.current,window.history.state?.cpPage));setMobileNavOpen(false);};
+    window.addEventListener("popstate",onPop);
+    return()=>window.removeEventListener("popstate",onPop);
+  },[!!user]);
+
   const [votes, setVotes] = useState(() => {
     const savedTotalLots = Number(store.get("cp_total_lots"));
     const effectiveTotalLots =
@@ -8701,6 +8766,7 @@ const handleSaveModuleSettings = draft => {
   };
 
   if (!user) {
+    allowedPortalRoutes.current=new Set(["hub"]);
     return (
       <LoginScreen
         onLogin={handleLogin}
@@ -8733,6 +8799,7 @@ const handleSaveModuleSettings = draft => {
     ...(user.isAdmin ? [{ id:"admin-votes", label:"Administration", icon:<Icon.lock/> }] : []),
   ].filter(item=>modulePageEnabled(item.id,moduleSettings.modules,moduleSettings.governance,eligibleCovenantCount(governingDocs)));
 
+  allowedPortalRoutes.current=new Set([...navItems,...adminSections].map(item=>item.id));
   const pageTitles = {
     hub:"Community Home",
     records:"Records Management",
@@ -8794,6 +8861,7 @@ const handleSaveModuleSettings = draft => {
   const closeMobileNav = () => setMobileNavOpen(false);
   const navigateToPage = (nextPage) => {
     if (!navItems.some(item=>item.id===nextPage) && !adminSections.some(item=>item.id===nextPage)) return;
+    if(nextPage!==page){try{window.history.pushState({...window.history.state,cpPage:nextPage},"",window.location.href);}catch{}}
     setPage(nextPage);
     closeMobileNav();
   };
@@ -8815,21 +8883,22 @@ const handleSaveModuleSettings = draft => {
           }}
         />
       )}
-      {React.createElement(PortalLayoutNav,{layout:selectedLayout,horizontal:horizontalLayout,sidebarStyle,brandingSettings,user,navItems,page,activeAdminSection,navigateToPage,onLogout:()=>{closeMobileNav();handleLogout();}})}
+      {(isMobile?mobileNavOpen:!desktopNavCollapsed)&&React.createElement(PortalLayoutNav,{layout:selectedLayout,horizontal:horizontalLayout,sidebarStyle,brandingSettings,user,navItems,page,activeAdminSection,navigateToPage,onLogout:()=>{closeMobileNav();handleLogout();}})}
       <div style={{...S.main,flex:"1 1 0%",width:isMobile||horizontalLayout?"100%":0,maxWidth:"100%",minWidth:0,boxSizing:"border-box"}}>
         <div style={topbarStyle}>
           <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-            {isMobile && (
+            {(
               <button
                 type="button"
                 style={{ ...S.btn("outline"), padding: "6px 9px" }}
-                onClick={() => setMobileNavOpen((prev) => !prev)}
-                aria-label={mobileNavOpen ? "Close navigation menu" : "Open navigation menu"}
+                onClick={() => isMobile?setMobileNavOpen(prev=>!prev):setDesktopNavCollapsed(prev=>!prev)}
+                aria-expanded={isMobile?mobileNavOpen:!desktopNavCollapsed}
+                aria-label={(isMobile?mobileNavOpen:!desktopNavCollapsed) ? "Close navigation menu" : "Open navigation menu"}
               >
-                {mobileNavOpen ? <Icon.close/> : <Icon.menu/>}
+                {(isMobile?mobileNavOpen:!desktopNavCollapsed) ? <Icon.close/> : <Icon.menu/>}
               </button>
             )}
-            <div style={{ ...S.topbarTitle, fontSize: isMobile ? 18 : S.topbarTitle.fontSize }}>{pageTitles[page]}</div>
+            <PortalBreadcrumbs page={page} title={pageTitles[page]} navigateToPage={navigateToPage}/>
             
           </div>
           <div style={topbarMetaStyle}>
