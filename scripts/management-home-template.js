@@ -1,7 +1,7 @@
 /* MANAGEMENT_HOME_START */
 function portalNavigationGroups(items,layout){
   
-  const groups=[{label:"Community",ids:["hub","home","dashboard","profile","comments","voting","str"]},{label:"Governance",ids:["documents","comparison","risks"]},{label:"Covenant Unification",ids:["proposed"]},{label:"Management",ids:["records","admin-votes"]}];
+  const groups=[{label:"Community",ids:["hub","home","dashboard","profile","comments","voting","str"]},{label:"Governance",ids:["documents","comparison","risks","architecture"]},{label:"Covenant Unification",ids:["proposed"]},{label:"Management",ids:["records","admin-votes"]}];
   const result=groups.map(g=>({label:g.label,items:g.ids.flatMap(id=>items.filter(item=>item.id===id))})).filter(g=>g.items.length);
   const remaining=items.filter(item=>!groups.some(g=>g.ids.includes(item.id)));
   if(remaining.length)result.push({label:"More",items:remaining});
@@ -38,7 +38,7 @@ function managementHomeTiles(navItems, adminSections, isAdmin) {
     {id:"governance",title:"Governance & CC&Rs",icon:"doc",description:"Documents, assessment and optional comparison",ids:["home","documents","comparison","risks"],requiresAny:["documents","comparison","risks"]},
     {id:"unification",title:"Covenant Unification",icon:"compare",description:"Compare covenants, risks, owner feedback and campaign status",ids:["proposed"]},
     {id:"voting",title:"Voting & Community Feedback",icon:"vote",description:"Community initiatives, surveys and ballots",ids:["voting"]},
-    {id:"architecture",title:"Architectural Review",icon:"home",description:"ACC guidelines, building requirements, applications and approvals.",ids:[],planned:true},
+    {id:"architecture",title:"Architectural Review",icon:"home",description:"ACC guidelines and building requirements",ids:["architecture"],planned:true},
     {id:"records",title:"Records Management",icon:"database",description:"Document library and version history",ids:["records"],planned:true,limited:"Private document library; secure upload connection pending."},
     {id:"finance",title:"Finance & Billing",icon:"doc",description:"Invoices, dues, expenses, budgets and taxes.",ids:[],planned:true},
     {id:"operations",title:"Maintenance & Operations",icon:"warn",description:"Work orders, contractors, inspections and maintenance records.",ids:[],planned:true},
@@ -53,6 +53,78 @@ function managementHomeTiles(navItems, adminSections, isAdmin) {
     return [{...tile,actions,unavailable:actions.length===0}];
   });
 }
+function portalDocumentCategory(doc){
+ const explicit=doc?.documentCategory;
+ if(["ccr","acc_guidelines","building_requirements"].includes(explicit))return explicit;
+ const text=[doc?.title,doc?.fileName].map(v=>String(v||"").toLowerCase().replace(/[^a-z0-9]+/g," ")).join(" ");
+ // Only unmistakable titles or filenames are routed automatically; admin can correct.
+ if(/\b(?:acc (?:guidelines?|standards?)|architectural (?:control |review |design )?(?:guidelines?|standards?))\b/.test(text))return "acc_guidelines";
+ if(/\b(?:building|construction) (?:requirements?|guidelines?|standards?)\b/.test(text))return "building_requirements";
+ return "ccr";
+}
+function governingDocumentRecords(docs){return (Array.isArray(docs)?docs:[]).filter(d=>d&&portalDocumentCategory(d)==="ccr");}
+function architecturalDocumentRecords(docs){return (Array.isArray(docs)?docs:[]).filter(d=>d&&portalDocumentCategory(d)!=="ccr");}
+function architecturalExternalUrl(raw){
+ try{const u=new URL(String(raw||""));return u.protocol==="https:"&&!u.username&&!u.password?u.href:"";}catch{return "";}
+}
+function architecturalFileType(doc){
+ const name=String(doc?.fileName||"").toLowerCase();
+ if(/\.pdf$/.test(name))return "application/pdf";
+ if(/\.(txt|md)$/.test(name))return "text/plain";
+ if(/\.(docx?|rtf)$/.test(name))return "application/octet-stream";
+ return "";
+}
+function ArchitecturalReviewPage({docs=[],isAdmin,onClassify,navigateToPage}){
+ const h=__REACT__.createElement;
+ const [query,setQuery]=__REACT__.useState("");
+ const [selected,setSelected]=__REACT__.useState("");
+ const [category,setCategory]=__REACT__.useState("acc_guidelines");
+ const [message,setMessage]=__REACT__.useState("");
+ const [viewer,setViewer]=__REACT__.useState("");
+ const [local,setLocal]=__REACT__.useState(null);
+ const [error,setError]=__REACT__.useState("");
+ const records=architecturalDocumentRecords(docs);
+ const visible=records.filter(d=>[d.title,d.fileName,d.year].some(v=>String(v||"").toLowerCase().includes(query.trim().toLowerCase())));
+ const selectedDoc=records.find(d=>d.id===viewer);
+ const card={...S.card,margin:0,minWidth:0};
+ const labels={ccr:"CC&R",acc_guidelines:"ACC Guidelines",building_requirements:"Building Requirements"};
+ const external=architecturalExternalUrl(selectedDoc?.externalUrl);
+ __REACT__.useEffect(()=>{
+  let active=true,objectUrl="";
+  setLocal(null);setError("");
+  if(!selectedDoc)return;
+  (async()=>{
+   const type=architecturalFileType(selectedDoc);
+   if(!type)throw Error("Unsupported local file format. Ask an administrator for a PDF or HTTPS link.");
+   let blob=null;
+   if(selectedDoc.fileDataUrl&&/^data:[a-z0-9.+/-]+(?:;charset=[a-z0-9-]+)?;base64,[a-z0-9+/=\s]+$/i.test(selectedDoc.fileDataUrl))blob=await (await fetch(selectedDoc.fileDataUrl)).blob();
+   else if(selectedDoc.fileAssetKey)blob=await getCovenantAssetBlob(selectedDoc.fileAssetKey);
+   if(!blob)throw Error("This original is not available in this browser.");
+   if(type==="application/pdf"&&await blob.slice(0,5).text()!=="%PDF-")throw Error("The local file is not a valid PDF.");
+   objectUrl=URL.createObjectURL(new Blob([blob],{type}));
+   if(active)setLocal({id:selectedDoc.id,url:objectUrl,preview:type!=="application/octet-stream"});
+   else URL.revokeObjectURL(objectUrl);
+  })().catch(e=>{if(active)setError(e.message||"The file is unavailable.");});
+  return()=>{active=false;if(objectUrl)URL.revokeObjectURL(objectUrl);};
+ },[selectedDoc]);
+ const link=(href,label,extra={})=>h("a",{href,style:{...S.btn("outline"),display:"inline-flex",alignItems:"center",minHeight:44,textDecoration:"none"},...extra},label);
+ return h("section",{"aria-label":"Architectural Review",style:{display:"grid",gap:16,minWidth:0}},
+  h("header",{style:card},h("h1",{style:{fontFamily:"Georgia,serif",fontSize:28,color:C.forest,margin:"0 0 8px"}},"Architectural Review"),h("p",{style:{margin:0,color:C.muted}},"ACC guidelines and building requirements"),h("p",{style:{fontSize:13,color:C.muted}},"Reference documents from the existing owner-visible upload library. The current preview uses browser storage or an HTTPS document link; secure ACC applications, approvals and private attachments are not enabled.")),
+  h("section",{style:card},h("h2",{style:S.cardTitle},"ACC document library"),
+   h("label",{style:{display:"grid",gap:6,marginBottom:12}},"Search guidelines and building requirements",h("input",{type:"search",style:S.input,value:query,onChange:e=>setQuery(e.target.value),placeholder:"Search by title, file name or year"})),
+   !visible.length&&h("p",{role:"status"},"No matching architectural documents. "+(isAdmin?"Upload or classify an existing record below.":"Ask your HOA administrator to add the guidelines.")),
+   ...visible.map(d=>h("article",{key:d.id,style:{border:"1px solid "+C.border,borderRadius:8,padding:14,marginBottom:10}},h("strong",{style:{color:C.forest,overflowWrap:"anywhere"}},d.title||"Untitled document"),h("p",{style:{fontSize:13,color:C.muted,margin:"6px 0"}},labels[portalDocumentCategory(d)]," · ",d.year||"Date not specified",d.fileName?" · "+d.fileName:""),h("button",{type:"button",style:S.btn("primary"),onClick:()=>setViewer(d.id)},"View original / download")))),
+  selectedDoc&&h("section",{style:card,"aria-label":"Selected document"},h("h2",{style:S.cardTitle},selectedDoc.title),h("p",{style:{fontSize:13,color:C.muted}},"Open the original to review or print using your document viewer. For Word documents, download and open in your preferred application."),
+   error&&h("p",{role:"status"},error),!local&&!error&&h("p",{role:"status"},"Checking local attachment…"),
+   h("div",{style:{display:"flex",flexWrap:"wrap",gap:8}},local?.id===selectedDoc.id&&local.preview&&link(local.url,"Open / print original",{target:"_blank",rel:"noopener noreferrer"}),local?.id===selectedDoc.id&&link(local.url,"Download original",{download:selectedDoc.fileName||"architectural-document"}),external&&link(external,"Open external document",{target:"_blank",rel:"noopener noreferrer"}),h("button",{type:"button",style:S.btn("outline"),onClick:()=>setViewer("")},"Close"))),
+  isAdmin&&h("section",{style:card},h("h2",{style:S.cardTitle},"Manage architectural documents"),h("p",{style:{color:C.muted,fontSize:13}},"Choose a record already published in Document tools. Classification changes its library and comparison eligibility, not the original file."),
+   h("label",{style:{display:"grid",gap:6,marginBottom:10}},"Existing document",h("select",{style:S.select,value:selected,onChange:e=>{const id=e.target.value;setSelected(id);setCategory(portalDocumentCategory(docs.find(d=>d.id===id)));setMessage("");}},h("option",{value:""},"Select an uploaded document"),...docs.map(d=>h("option",{key:d.id,value:d.id},d.title||d.fileName||d.id)))),
+   h("label",{style:{display:"grid",gap:6,marginBottom:10}},"Document type",h("select",{style:S.select,value:category,onChange:e=>setCategory(e.target.value)},...Object.entries(labels).map(([id,label])=>h("option",{key:id,value:id},label)))),
+   h("div",{style:{display:"flex",gap:8,flexWrap:"wrap"}},h("button",{type:"button",style:S.btn("primary"),disabled:!selected,onClick:()=>{const result=onClassify(selected,category);setMessage(result?.error||"Document classification saved in this browser.");}},"Save document type"),h("button",{type:"button",style:S.btn("outline"),onClick:()=>navigateToPage("admin-docs")},"Upload or manage documents")),
+   message&&h("p",{role:"status"},message)),
+  h("section",{style:card},h("h2",{style:S.cardTitle},"Architectural applications"),h("p",{style:{color:C.muted,margin:0}},"Application intake, review assignments, approvals and compliance tracking will require the secure records workflow. No applications are accepted here yet.")));
+}
+
 function RecordsManagementPage(){
  const h=__REACT__.createElement;
  return h("section",{"aria-labelledby":"records-heading",style:{display:"grid",gap:16,minWidth:0}},
