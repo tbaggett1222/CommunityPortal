@@ -57,6 +57,9 @@ for(const file of ['app.js','src/App.tsx']){
   for(const next of ["under_review","revision_requested","submitted","under_review","approved","construction","inspection","construction","inspection","completed"]) r=api.transitionAccDemoRecord(r,next)
   assert.equal(r.stage,"completed");assert.equal(r.history.length,11)
   assert.equal(api.transitionAccDemoRecord(r,"construction"),r)
+  let deficient=first;for(const next of ["incomplete_submission","submitted","under_review","approved","construction","incomplete_requirements","non_compliant","construction","inspection","non_compliant"])deficient=api.transitionAccDemoRecord(deficient,next)
+  assert.equal(deficient.stage,"non_compliant");assert.equal(api.transitionAccDemoRecord(deficient,"completed"),deficient)
+  deficient=api.transitionAccDemoRecord(deficient,"construction");deficient=api.transitionAccDemoRecord(deficient,"inspection");assert.equal(api.transitionAccDemoRecord(deficient,"completed").stage,"completed")
   assert.equal(api.transitionAccDemoRecord(api.transitionAccDemoRecord(first,"under_review"),"construction").stage,"under_review")
   assert.equal(api.portalHistoryRoute(new Set(["hub","architecture"]),"admin-docs"),"hub")
   assert.equal(api.portalHistoryRoute(new Set(["hub","architecture"]),"architecture"),"architecture")
@@ -74,8 +77,8 @@ for(const file of ['app.js','src/App.tsx']){
   const render=isAdmin=>{index=0;return view({docs:[],isAdmin,navigateToPage:()=>{}})}
   const click=(tree,label)=>{const b=nodes(tree,"button").find(x=>x.children.includes(label));assert.ok(b,label);b.props.onClick()}
   click(render(true),"Build applications");click(render(true),"Create synthetic new-build submission")
-  assert.match(stored,/DEMO-BUILD-1/);click(render(true),"Begin review");click(render(true),"Simulate approval")
-  click(render(true),"Active builds");click(render(true),"Mark construction started / resumed");click(render(true),"Request final inspection");click(render(true),"Simulate final acceptance")
+  assert.match(stored,/DEMO-BUILD-1/);click(render(true),"Mark submission incomplete");click(render(true),"Requirements & compliance");click(render(true),"Simulate resubmission");click(render(true),"Build applications");click(render(true),"Begin review");click(render(true),"Simulate approval")
+  click(render(true),"Active builds");click(render(true),"Mark construction started / resumed");click(render(true),"Mark build requirements incomplete");click(render(true),"Requirements & compliance");click(render(true),"Flag non-compliance");assert.match(JSON.stringify(render(true)),/Non-compliant build/);assert.ok(!nodes(render(true),"button").some(b=>b.children.includes("Simulate final acceptance")));click(render(true),"Mark construction started / resumed");click(render(true),"Active builds");click(render(true),"Request final inspection");click(render(true),"Flag non-compliance");click(render(true),"Mark construction started / resumed");click(render(true),"Request final inspection");click(render(true),"Simulate final acceptance")
   click(render(true),"Completed builds");assert.match(JSON.stringify(render(true)),/DEMO-BUILD-1/)
   states=[];click(render(true),"Completed builds");assert.match(JSON.stringify(render(true)),/DEMO-BUILD-1/)
   states=[];click(render(false),"Build applications");assert.doesNotMatch(JSON.stringify(render(false)),/Create synthetic|DEMO-BUILD-1/)
