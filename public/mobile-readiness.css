@@ -33,3 +33,44 @@
 }
 .portal-module-card:focus-visible { outline: 3px solid var(--portal-brand-primary, #254f40); outline-offset: 3px; }
 .portal-module-card > span[aria-hidden="true"] > svg { width: 26px; height: 26px; }
+
+/* Architectural Review only: light default workspace tiles, not the top tabs
+   or the dark cards on Community Home. Match the dashboard's button/strong
+   structure in the existing public app; no application bundle change needed. */
+#root section[aria-label="Architectural Review"] > section > div:has(> button > strong) {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, max(220px, 30%)), 1fr)) !important;
+  align-items: stretch;
+}
+#root section[aria-label="Architectural Review"] > section > div:has(> button > strong) > button {
+  background: #fff !important;
+  color: #1c3a2e !important;
+  border: 1px solid #d4d8d5 !important;
+  border-radius: 10px !important;
+  display: flex !important;
+  flex-direction: column !important;
+  justify-content: center !important;
+  align-items: center !important;
+  gap: 6px !important;
+  text-align: center;
+  min-width: 0;
+  min-height: 100px;
+  overflow-wrap: anywhere;
+}
+#root section[aria-label="Architectural Review"] > section > div:has(> button > strong) > button > strong {
+  color: #1c3a2e !important;
+}
+#root section[aria-label="Architectural Review"] > section > div:has(> button > strong) > button > span {
+  display: block;
+  color: #6b7280 !important;
+  font-size: 13px;
+  font-weight: 400;
+  margin: 0 !important;
+}
+#root section[aria-label="Architectural Review"] > section > div:has(> button > strong) > button:hover {
+  border-color: #1c3a2e !important;
+  background: #f7f4ef !important;
+}
+#root section[aria-label="Architectural Review"] > section > div:has(> button > strong) > button:focus-visible {
+  outline: 3px solid #1c3a2e;
+  outline-offset: 3px;
+}
