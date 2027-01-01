@@ -12,7 +12,7 @@ for(const file of ['app.js','src/App.tsx']){
  const themeEnd=raw.indexOf(file==='app.js'?'var normalizeThemePresetId =':'let normalizeThemePresetId =',themeStart)
  const themes=vm.runInNewContext(raw.slice(themeStart,themeEnd)+';THEME_PRESETS')
  const palette={...c.C};
- const api=vm.runInNewContext(block+';({managementHomeTiles,ManagementHome,portalDocumentCategory,governingDocumentRecords,architecturalDocumentRecords,architecturalExternalUrl,architecturalFileType,ArchitecturalReviewPage})', {...c,C:palette,URL,React:{createElement:h,useState:v=>[v,()=>{}],useEffect:()=>{}},import_react:{default:{createElement:h,useState:v=>[v,()=>{}],useEffect:()=>{}}}})
+ const api=vm.runInNewContext(block+';({managementHomeTiles,ManagementHome,portalDocumentCategory,governingDocumentRecords,architecturalDocumentRecords,architecturalExternalUrl,architecturalFileType,ArchitecturalReviewPage,ArchitecturalDocuments,newAccDemoRecord,transitionAccDemoRecord,loadAccDemo,ACC_TRANSITIONS,portalHistoryRoute,PortalBreadcrumbs})', {...c,C:palette,URL,React:{createElement:h,useState:v=>[v,()=>{}],useEffect:()=>{}},import_react:{default:{createElement:h,useState:v=>[v,()=>{}],useEffect:()=>{}}}})
  test(file+' starts at the hub and preserves existing page routing',()=>{
   assert.match(raw,/\[page, setPage\].*\("hub"\)/)
   assert.match(raw,/id:"hub", label:"Community Home"/)
@@ -43,11 +43,43 @@ for(const file of ['app.js','src/App.tsx']){
   assert.equal(api.architecturalExternalUrl('https://example.test/acc.pdf'),'https://example.test/acc.pdf')
   assert.equal(api.architecturalFileType({fileName:'a.HTML'}),'')
   assert.equal(api.architecturalFileType({fileName:'a.PDF'}),'application/pdf')
-  const tree=api.ArchitecturalReviewPage({docs,isAdmin:false,navigateToPage:()=>{}})
+  const tree=api.ArchitecturalDocuments({docs,isAdmin:false,navigateToPage:()=>{}})
   const printed=JSON.stringify(tree);assert.match(printed,/Building Requirements/);assert.doesNotMatch(printed,/2008 CC&R|Manage architectural documents/)
-  const adminTree=api.ArchitecturalReviewPage({docs,isAdmin:true,navigateToPage:()=>{}})
+  const adminTree=api.ArchitecturalDocuments({docs,isAdmin:true,navigateToPage:()=>{}})
   assert.match(JSON.stringify(adminTree),/Save document type/)
   assert.match(raw,/page === "architecture" &&/)
+ })
+ test(file+' synthetic construction lifecycle cannot bypass review or final inspection',()=>{
+  const first=api.newAccDemoRecord([]);assert.equal(first.id,"DEMO-BUILD-1")
+  assert.equal(api.newAccDemoRecord([first]).id,"DEMO-BUILD-2")
+  assert.equal(api.transitionAccDemoRecord(first,"completed"),first)
+  let r=first
+  for(const next of ["under_review","revision_requested","submitted","under_review","approved","construction","inspection","construction","inspection","completed"]) r=api.transitionAccDemoRecord(r,next)
+  assert.equal(r.stage,"completed");assert.equal(r.history.length,11)
+  assert.equal(api.transitionAccDemoRecord(r,"construction"),r)
+  assert.equal(api.transitionAccDemoRecord(api.transitionAccDemoRecord(first,"under_review"),"construction").stage,"under_review")
+  assert.equal(api.portalHistoryRoute(new Set(["hub","architecture"]),"admin-docs"),"hub")
+  assert.equal(api.portalHistoryRoute(new Set(["hub","architecture"]),"architecture"),"architecture")
+  const clicks=[];const crumb=api.PortalBreadcrumbs({page:"architecture",title:"Architectural Review",navigateToPage:id=>clicks.push(id)})
+  nodes(crumb,"button")[0].props.onClick();assert.deepEqual(clicks,["hub"])
+  assert.match(raw,/history.pushState/)
+  assert.match(raw,/addEventListener\("popstate"/)
+  assert.match(raw,/desktopNavCollapsed/)
+ })
+ test(file+' architectural preview persists only synthetic workflow and blocks resident management',()=>{
+  let stored=null,states=[],index=0
+  const react={createElement:h,useEffect:()=>{},useState:v=>{const i=index++;if(!(i in states))states[i]=typeof v==="function"?v():v;return [states[i],next=>{states[i]=typeof next==="function"?next(states[i]):next}]}}
+  const scope={...c,S:{...c.S,alert:()=>({}),select:{},card:{},cardTitle:{}},React:react,import_react:{default:react},localStorage:{getItem:()=>stored,setItem:(key,value)=>{assert.equal(key,"cp_acc_synthetic_workflow_v1");stored=value}},URL}
+  const view=vm.runInNewContext(block+';ArchitecturalReviewPage',scope)
+  const render=isAdmin=>{index=0;return view({docs:[],isAdmin,navigateToPage:()=>{}})}
+  const click=(tree,label)=>{const b=nodes(tree,"button").find(x=>x.children.includes(label));assert.ok(b,label);b.props.onClick()}
+  click(render(true),"Build applications");click(render(true),"Create synthetic new-build submission")
+  assert.match(stored,/DEMO-BUILD-1/);click(render(true),"Begin review");click(render(true),"Simulate approval")
+  click(render(true),"Active builds");click(render(true),"Mark construction started / resumed");click(render(true),"Request final inspection");click(render(true),"Simulate final acceptance")
+  click(render(true),"Completed builds");assert.match(JSON.stringify(render(true)),/DEMO-BUILD-1/)
+  states=[];click(render(true),"Completed builds");assert.match(JSON.stringify(render(true)),/DEMO-BUILD-1/)
+  states=[];click(render(false),"Build applications");assert.doesNotMatch(JSON.stringify(render(false)),/Create synthetic|DEMO-BUILD-1/)
+  click(render(false),"Recommended builders");assert.doesNotMatch(JSON.stringify(render(false)),/Demo Builder A/)
  })
  test(file+' active widgets follow all theme palettes with readable text and icons',()=>{
   const contrast=(a,b)=>{
