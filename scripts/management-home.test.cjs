@@ -1,6 +1,6 @@
 const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm'),{test}=require('node:test'),assert=require('node:assert/strict')
 const root=path.resolve(__dirname,'..')
-const all=['hub','home','documents','comparison','proposed','risks','str','voting','profile','comments','dashboard'].map(id=>({id,label:id}))
+const all=['hub','home','documents','comparison','proposed','risks','str','voting','profile','comments','dashboard','architecture'].map(id=>({id,label:id}))
 const admin=['admin-votes','admin-docs','admin-branding','admin-modules','admin-database'].map(id=>({id,label:id}))
 const h=(type,props,...children)=>({type,props:props||{},children:children.flat(Infinity).filter(x=>x!==false&&x!=null)})
 const c={React:{createElement:h},import_react:{default:{createElement:h}},C:{forest:'#1c3a2e',forestLight:'#2a5240',stone:'#c4a882',white:'#fff',border:'#ccc',parchmentDark:'#eee',muted:'#666'},S:{badge:()=>({}),btn:()=>({})},Icon:new Proxy({},{get:()=>()=>null})}
@@ -12,7 +12,7 @@ for(const file of ['app.js','src/App.tsx']){
  const themeEnd=raw.indexOf(file==='app.js'?'var normalizeThemePresetId =':'let normalizeThemePresetId =',themeStart)
  const themes=vm.runInNewContext(raw.slice(themeStart,themeEnd)+';THEME_PRESETS')
  const palette={...c.C};
- const api=vm.runInNewContext(block+';({managementHomeTiles,ManagementHome})', {...c,C:palette})
+ const api=vm.runInNewContext(block+';({managementHomeTiles,ManagementHome,portalDocumentCategory,governingDocumentRecords,architecturalDocumentRecords,architecturalExternalUrl,architecturalFileType,ArchitecturalReviewPage})', {...c,C:palette,URL,React:{createElement:h,useState:v=>[v,()=>{}],useEffect:()=>{}},import_react:{default:{createElement:h,useState:v=>[v,()=>{}],useEffect:()=>{}}}})
  test(file+' starts at the hub and preserves existing page routing',()=>{
   assert.match(raw,/\[page, setPage\].*\("hub"\)/)
   assert.match(raw,/id:"hub", label:"Community Home"/)
@@ -24,15 +24,30 @@ for(const file of ['app.js','src/App.tsx']){
  })
  test(file+' tiles respect existing enabled pages and administrator restrictions',()=>{
   const resident=api.managementHomeTiles(all,[],false)
-  assert.deepEqual(Array.from(resident,x=>x.id),['dashboard','governance','unification','voting','residents','communications'])
+  assert.deepEqual(Array.from(resident,x=>x.id),['dashboard','governance','unification','voting','architecture','residents','communications'])
   assert.ok(resident.every(t=>t.actions.every(a=>all.some(x=>x.id===a.id))))
-  assert.equal(api.managementHomeTiles(all.filter(x=>!['documents','comparison','proposed','risks','str','voting','dashboard','comments'].includes(x.id)),[],false).length,1)
+  assert.equal(api.managementHomeTiles(all.filter(x=>!['documents','comparison','proposed','risks','str','voting','dashboard','comments','architecture'].includes(x.id)),[],false).length,1)
   const limited=api.managementHomeTiles(all,admin.slice(0,2),true)
   assert.equal(limited.find(t=>t.id==='administration').actions.some(a=>a.id==='admin-database'),false)
   const full=api.managementHomeTiles([...all,{id:'records',label:'Records Management'}],admin,true)
   assert.equal(full.find(t=>t.id==='finance').unavailable,true)
   assert.equal(full.find(t=>t.id==='records').actions[0].id,'records')
   assert.equal(full.find(t=>t.id==='administration').actions.some(a=>a.id==='admin-database'),true)
+ })
+ test(file+' architectural classification separates existing uploads and preserves overrides',()=>{
+  const docs=[{id:'a',title:'2008 CC&R'},{id:'b',title:'ACC Guidelines',fileName:'ACC.pdf'},{id:'c',title:'General',fileName:'Building Requirements.pdf'},{id:'d',title:'ACC Guidelines',documentCategory:'ccr'},{id:'e',title:'Unknown',documentCategory:'acc_guidelines'}]
+  assert.deepEqual(Array.from(api.governingDocumentRecords(docs),d=>d.id),['a','d'])
+  assert.deepEqual(Array.from(api.architecturalDocumentRecords(docs),d=>d.id),['b','c','e'])
+  assert.equal(api.architecturalExternalUrl('javascript:alert(1)'),'')
+  assert.equal(api.architecturalExternalUrl('https://user:secret@example.test/file'),'')
+  assert.equal(api.architecturalExternalUrl('https://example.test/acc.pdf'),'https://example.test/acc.pdf')
+  assert.equal(api.architecturalFileType({fileName:'a.HTML'}),'')
+  assert.equal(api.architecturalFileType({fileName:'a.PDF'}),'application/pdf')
+  const tree=api.ArchitecturalReviewPage({docs,isAdmin:false,navigateToPage:()=>{}})
+  const printed=JSON.stringify(tree);assert.match(printed,/Building Requirements/);assert.doesNotMatch(printed,/2008 CC&R|Manage architectural documents/)
+  const adminTree=api.ArchitecturalReviewPage({docs,isAdmin:true,navigateToPage:()=>{}})
+  assert.match(JSON.stringify(adminTree),/Save document type/)
+  assert.match(raw,/page === "architecture" &&/)
  })
  test(file+' active widgets follow all theme palettes with readable text and icons',()=>{
   const contrast=(a,b)=>{
@@ -44,7 +59,7 @@ for(const file of ['app.js','src/App.tsx']){
    for(const theme of Object.values(themes)){
     Object.assign(palette,theme.colors)
     const tree=api.ManagementHome({brandingSettings:{portalTitle:'Synthetic HOA'},navItems:[...all,{id:'records',label:'Records Management'}],adminSections:admin,isAdmin:true,navigateToPage:()=>{}})
-    const buttons=nodes(tree,'button');assert.equal(buttons.length,8)
+    const buttons=nodes(tree,'button');assert.equal(buttons.length,9)
     for(const b of buttons){
      assert.equal(b.props.style.background,theme.colors.forest)
      const spans=nodes(b,'span'),icon=spans.find(x=>x.props['aria-hidden']),title=spans.find(x=>x.props.id===b.props['aria-labelledby']),desc=spans.find(x=>x.props.id===b.props['aria-describedby'])
@@ -66,8 +81,8 @@ for(const file of ['app.js','src/App.tsx']){
   assert.equal(nodes(planned,'button').length,0)
   const buttons=nodes(tree,'button');assert.ok(buttons.every(b=>b.props.style.minHeight>=44))
   for(const b of buttons)b.props.onClick()
-  assert.equal(buttons.length,8)
-  assert.ok(clicks.includes('documents')&&clicks.includes('admin-votes')&&clicks.includes('comments')&&clicks.includes('records')&&clicks.includes('voting')&&clicks.includes('proposed'))
+  assert.equal(buttons.length,9)
+  assert.ok(clicks.includes('architecture')&&clicks.includes('documents')&&clicks.includes('admin-votes')&&clicks.includes('comments')&&clicks.includes('records')&&clicks.includes('voting')&&clicks.includes('proposed'))
   assert.ok(clicks.every(id=>[...all,...admin,{id:'records'}].some(a=>a.id===id)))
   const grid=nodes(tree,'div').find(x=>x.props['aria-label']==='Community modules')
   assert.match(grid.props.style.gridTemplateColumns,/max\(220px,30%\)/)
