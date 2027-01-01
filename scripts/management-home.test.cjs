@@ -12,7 +12,7 @@ for(const file of ['app.js','src/App.tsx']){
  const themeEnd=raw.indexOf(file==='app.js'?'var normalizeThemePresetId =':'let normalizeThemePresetId =',themeStart)
  const themes=vm.runInNewContext(raw.slice(themeStart,themeEnd)+';THEME_PRESETS')
  const palette={...c.C};
- const api=vm.runInNewContext(block+';({managementHomeTiles,ManagementHome,portalDocumentCategory,governingDocumentRecords,architecturalDocumentRecords,architecturalExternalUrl,architecturalFileType,ArchitecturalReviewPage,ArchitecturalDocuments,newAccDemoRecord,transitionAccDemoRecord,loadAccDemo,ACC_TRANSITIONS,portalHistoryRoute,PortalBreadcrumbs})', {...c,C:palette,URL,React:{createElement:h,useState:v=>[v,()=>{}],useEffect:()=>{}},import_react:{default:{createElement:h,useState:v=>[v,()=>{}],useEffect:()=>{}}}})
+ const api=vm.runInNewContext(block+';({managementHomeTiles,ManagementHome,portalDocumentCategory,governingDocumentRecords,architecturalDocumentRecords,architecturalExternalUrl,architecturalFileType,ArchitecturalReviewPage,ArchitecturalDocuments,newAccDemoRecord,transitionAccDemoRecord,loadAccDemo,ACC_TRANSITIONS,accRequired,accNext,accPolicy,accDeadline,portalHistoryRoute,PortalBreadcrumbs})', {...c,C:palette,URL,React:{createElement:h,useState:v=>[v,()=>{}],useEffect:()=>{}},import_react:{default:{createElement:h,useState:v=>[v,()=>{}],useEffect:()=>{}}}})
  test(file+' starts at the hub and preserves existing page routing',()=>{
   assert.match(raw,/\[page, setPage\].*\("hub"\)/)
   assert.match(raw,/id:"hub", label:"Community Home"/)
@@ -53,15 +53,26 @@ for(const file of ['app.js','src/App.tsx']){
   const first=api.newAccDemoRecord([]);assert.equal(first.id,"DEMO-BUILD-1")
   assert.equal(api.newAccDemoRecord([first]).id,"DEMO-BUILD-2")
   assert.equal(api.transitionAccDemoRecord(first,"completed"),first)
-  let r=first
-  for(const next of ["under_review","revision_requested","submitted","under_review","approved","construction","inspection","construction","inspection","completed"]) r=api.transitionAccDemoRecord(r,next)
-  assert.equal(r.stage,"completed");assert.equal(r.history.length,11)
+  let r=api.transitionAccDemoRecord(first,"under_review")
+  assert.equal(api.transitionAccDemoRecord(r,"preliminary_approved"),r)
+  assert.equal(api.transitionAccDemoRecord(r,"approved"),r)
+  const advance=(record,next)=>api.transitionAccDemoRecord({...record,checked:[...record.checked,...api.accRequired(record)]},next)
+  for(const next of ["preliminary_approved","final_submitted","final_review","approved"])r=advance(r,next)
+  assert.equal(r.stage,"approved")
   assert.equal(api.transitionAccDemoRecord(r,"construction"),r)
-  let deficient=first;for(const next of ["under_review","revision_requested","submitted","under_review","approved","construction","non_compliant","construction","inspection","non_compliant"])deficient=api.transitionAccDemoRecord(deficient,next)
-  assert.equal(deficient.stage,"non_compliant");assert.equal(api.transitionAccDemoRecord(deficient,"completed"),deficient)
-  deficient=api.transitionAccDemoRecord(deficient,"construction");deficient=api.transitionAccDemoRecord(deficient,"inspection");assert.equal(api.transitionAccDemoRecord(deficient,"completed").stage,"completed")
-  const completedHome=api.transitionAccDemoRecord(r,"site_requirements_outstanding");assert.equal(completedHome.stage,"site_requirements_outstanding");assert.equal(api.transitionAccDemoRecord(completedHome,"completed"),completedHome);assert.equal(api.transitionAccDemoRecord(api.transitionAccDemoRecord(completedHome,"inspection"),"completed").stage,"completed")
-  assert.equal(api.transitionAccDemoRecord(api.transitionAccDemoRecord(first,"under_review"),"construction").stage,"under_review")
+  assert.equal(api.transitionAccDemoRecord(r,"authorized"),r)
+  r=advance(r,"authorized");r=advance(r,"construction");r=advance(r,"site_requirements_outstanding")
+  assert.equal(r.homeComplete,true);assert.ok(r.siteItems.includes("Landscaping"))
+  r=advance(r,"site_verification");assert.equal(advance(r,"completed").stage,"site_verification")
+  r=advance({...r,siteItems:[]},"completed");assert.equal(r.stage,"completed")
+  r=advance(r,"site_requirements_outstanding");assert.equal(r.homeComplete,true);assert.ok(!r.checked.includes("Final ACC inspection"))
+  let improvement=api.newAccDemoRecord([],undefined,"improvement",api.accPolicy({version:3,drivewayMonths:3}))
+  improvement=advance(improvement,"under_review");assert.equal(advance(improvement,"preliminary_approved").stage,"under_review")
+  improvement=advance(improvement,"approved");assert.equal(improvement.stage,"approved")
+  assert.equal(improvement.policy.version,3)
+  assert.equal(api.accDeadline("2026-11-30",3),"2027-02-28")
+  assert.equal(api.accDeadline("2026-02-30",3),"")
+  assert.equal(api.accDeadline("2026-11-30",0),"")
   assert.equal(api.portalHistoryRoute(new Set(["hub","architecture"]),"admin-docs"),"hub")
   assert.equal(api.portalHistoryRoute(new Set(["hub","architecture"]),"architecture"),"architecture")
   const clicks=[];const crumb=api.PortalBreadcrumbs({page:"architecture",title:"Architectural Review",navigateToPage:id=>clicks.push(id)})
@@ -73,18 +84,30 @@ for(const file of ['app.js','src/App.tsx']){
  test(file+' architectural preview persists only synthetic workflow and blocks resident management',()=>{
   let stored=null,states=[],index=0
   const react={createElement:h,useEffect:()=>{},useState:v=>{const i=index++;if(!(i in states))states[i]=typeof v==="function"?v():v;return [states[i],next=>{states[i]=typeof next==="function"?next(states[i]):next}]}}
-  const scope={...c,S:{...c.S,alert:()=>({}),select:{},card:{},cardTitle:{}},React:react,import_react:{default:react},localStorage:{getItem:()=>stored,setItem:(key,value)=>{assert.equal(key,"cp_acc_synthetic_workflow_v1");stored=value}},URL}
+  const scope={...c,S:{...c.S,alert:()=>({}),select:{},card:{},cardTitle:{}},React:react,import_react:{default:react},localStorage:{getItem:()=>stored,setItem:(key,value)=>{assert.equal(key,"cp_acc_synthetic_workflow_v2");stored=value}},URL}
   const view=vm.runInNewContext(block+';ArchitecturalReviewPage',scope)
   const render=isAdmin=>{index=0;return view({docs:[],isAdmin,navigateToPage:()=>{}})}
   const click=(tree,label)=>{const b=nodes(tree,"button").find(x=>x.children.includes(label));assert.ok(b,label);b.props.onClick()}
-  click(render(true),"Build applications");click(render(true),"Create synthetic new-build submission")
-  assert.match(stored,/DEMO-BUILD-1/);click(render(true),"Begin review");click(render(true),"Request revisions");click(render(true),"Simulate resubmission");click(render(true),"Begin review");click(render(true),"Simulate approval")
-  click(render(true),"Active builds");click(render(true),"Mark construction started / resumed");click(render(true),"Flag non-compliance");click(render(true),"Requirements & compliance");assert.match(JSON.stringify(render(true)),/Non-compliant build/);assert.ok(!nodes(render(true),"button").some(b=>b.children.includes("Simulate final acceptance")));click(render(true),"Mark construction started / resumed");click(render(true),"Active builds");click(render(true),"Request final inspection");click(render(true),"Flag non-compliance");click(render(true),"Mark construction started / resumed");click(render(true),"Request final inspection");click(render(true),"Simulate final acceptance")
-  click(render(true),"Completed builds");assert.match(JSON.stringify(render(true)),/DEMO-BUILD-1/)
-  states=[];click(render(true),"Completed builds");assert.match(JSON.stringify(render(true)),/DEMO-BUILD-1/)
-  click(render(true),"Reopen outstanding site requirements");assert.match(JSON.stringify(render(true)),/Home complete · ACC site requirements outstanding/);const landscaping=nodes(render(true),"label").find(x=>x.children.includes("Landscaping"));nodes(landscaping,"input")[0].props.onChange({target:{checked:true}});assert.match(stored,/"siteItems":\["Landscaping"\]/);click(render(true),"Requirements & compliance");assert.match(JSON.stringify(render(true)),/DEMO-BUILD-1/);assert.ok(!nodes(render(true),"button").some(b=>b.children.includes("Simulate final acceptance")));click(render(true),"Request ACC site verification");click(render(true),"Completed builds");assert.match(JSON.stringify(render(true)),/Home complete · ACC site verification pending/);assert.ok(!nodes(render(true),"button").some(b=>b.children.includes("Simulate final acceptance")));const verifyLandscaping=nodes(render(true),"label").find(x=>x.children.includes("Landscaping"));nodes(verifyLandscaping,"input")[0].props.onChange({target:{checked:false}});click(render(true),"Simulate final acceptance");
-  states=[];click(render(false),"Build applications");assert.doesNotMatch(JSON.stringify(render(false)),/Create synthetic|DEMO-BUILD-1/)
-  click(render(false),"Recommended builders");assert.doesNotMatch(JSON.stringify(render(false)),/Demo Builder A/)
+  // Re-render between checkbox changes so the test models user interactions.
+  const checkAll=()=>{while(true){const field=nodes(render(true),"fieldset").find(x=>nodes(x,"legend").some(l=>l.children.includes("Required checklist (simulate verified materials)")));const input=field&&nodes(field,"input").find(x=>!x.props.checked);if(!input)break;input.props.onChange({target:{checked:true}})}}
+  click(render(true),"ACC configuration")
+  const driveway=nodes(render(true),"label").find(l=>l.children.includes("Driveway deadline after actual occupancy"))
+  nodes(driveway,"select")[0].props.onChange({target:{value:"3"}})
+  click(render(true),"New build applications");click(render(true),"Create synthetic new-build submission")
+  assert.match(stored,/DEMO-BUILD-1/);click(render(true),"Begin review");assert.ok(!nodes(render(true),"button").some(b=>b.children.includes("Approve preliminary design (test)")))
+  checkAll();click(render(true),"Approve preliminary design (test)");click(render(true),"Submit final design (test)");click(render(true),"Begin final review");checkAll();click(render(true),"Approve design (test)");checkAll();click(render(true),"Record construction authorization (test)")
+  click(render(true),"Active builds");click(render(true),"Mark construction started / resumed");click(render(true),"Mark complete / ACC requirements open")
+  click(render(true),"Completed builds");assert.match(JSON.stringify(render(true)),/Home complete · ACC requirements outstanding/)
+  assert.match(stored,/"drivewayMonths":3/)
+  click(render(true),"Requirements & compliance");click(render(true),"Request ACC site verification");checkAll()
+  assert.ok(!nodes(render(true),"button").some(b=>b.children.includes("Simulate final acceptance")))
+  for(const label of ["Landscaping","Driveway","Other ACC site requirements"]){const item=nodes(render(true),"label").find(l=>nodes(l,"span").some(s=>s.children.includes(label)));nodes(item,"input")[0].props.onChange({target:{checked:false}})}
+  click(render(true),"Simulate final acceptance");click(render(true),"Completed builds");assert.match(JSON.stringify(render(true)),/ACC cleared/)
+  click(render(true),"Home improvements");click(render(true),"Create synthetic improvement submission");assert.match(stored,/"type":"improvement"/)
+  states=[];click(render(false),"New build applications");assert.doesNotMatch(JSON.stringify(render(false)),/Create synthetic|DEMO-BUILD-1/)
+  click(render(false),"Builder directory");assert.doesNotMatch(JSON.stringify(render(false)),/Demo Builder A/)
+  assert.ok(!nodes(render(false),"button").some(b=>b.children.includes("ACC configuration")))
+
  })
  test(file+' active widgets follow all theme palettes with readable text and icons',()=>{
   const contrast=(a,b)=>{
