@@ -55,3 +55,21 @@ tenant settings repository and trusted governing-document selector.
    records, documents, settings, initiatives, ballots and audits per HOA.
 
 No production database migration or provider calls are performed in this increment.
+
+
+## Optional Covenant Unification workspace (Falling Waters workflow)
+When the HOA administrator confirms multiple governing instruments and enables
+comparison plus Covenant Unification, a separate home tile and sidebar section
+appear (at least two distinct uploaded records are required in the preview).
+The workspace includes a record inventory, preliminary cross-document findings,
+side-by-side comparison, risks of inaction, community engagement, and an
+observable-state roadmap. Show the STR issue only when explicitly selected; this
+does not activate the separately controlled legacy preference survey. The
+general community dashboard remains neutral even when that survey is enabled.
+The displayed count of contacted lots and registered accounts is community-wide;
+legacy responses, if enabled, are separate from any formal adoption ballot.
+Updates reflect current portal state and the reported shared refresh status;
+no secure campaign-specific tracking, adopted draft, formal ballot or attorney
+approval is implied. Production requires versioned tenant configuration, scoped
+campaign progress and engagement, secure shared data, and controlled ballot
+publication; the preview does not write or migrate database records.
