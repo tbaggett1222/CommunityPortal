@@ -12,7 +12,7 @@ for(const file of ['app.js','src/App.tsx']){
  const themeEnd=raw.indexOf(file==='app.js'?'var normalizeThemePresetId =':'let normalizeThemePresetId =',themeStart)
  const themes=vm.runInNewContext(raw.slice(themeStart,themeEnd)+';THEME_PRESETS')
  const palette={...c.C};
- const api=vm.runInNewContext(block+';({managementHomeTiles,ManagementHome,portalDocumentCategory,governingDocumentRecords,architecturalDocumentRecords,architecturalExternalUrl,architecturalFileType,ArchitecturalReviewPage,ArchitecturalDocuments,newAccDemoRecord,transitionAccDemoRecord,loadAccDemo,ACC_TRANSITIONS,accRequired,accNext,accPolicy,accDeadline,portalHistoryRoute,PortalBreadcrumbs})', {...c,C:palette,URL,React:{createElement:h,useState:v=>[v,()=>{}],useEffect:()=>{}},import_react:{default:{createElement:h,useState:v=>[v,()=>{}],useEffect:()=>{}}}})
+ const api=vm.runInNewContext(block+';({managementHomeTiles,ManagementHome,portalDocumentCategory,governingDocumentRecords,architecturalDocumentRecords,architecturalExternalUrl,architecturalFileType,ArchitecturalReviewPage,ArchitecturalDocuments,newAccDemoRecord,transitionAccDemoRecord,loadAccDemo,loadAccSampleRecords,ACC_SAMPLE_CASES,ACC_TRANSITIONS,accRequired,accNext,accPolicy,accDeadline,portalHistoryRoute,PortalBreadcrumbs})', {...c,C:palette,URL,React:{createElement:h,useState:v=>[v,()=>{}],useEffect:()=>{}},import_react:{default:{createElement:h,useState:v=>[v,()=>{}],useEffect:()=>{}}}})
  test(file+' starts at the hub and preserves existing page routing',()=>{
   assert.match(raw,/\[page, setPage\].*\("hub"\)/)
   assert.match(raw,/id:"hub", label:"Community Home"/)
@@ -108,6 +108,41 @@ for(const file of ['app.js','src/App.tsx']){
   click(render(false),"Builder directory");assert.doesNotMatch(JSON.stringify(render(false)),/Demo Builder A/)
   assert.ok(!nodes(render(false),"button").some(b=>b.children.includes("ACC configuration")))
 
+ })
+ test(file+' sample project generator covers every stage without modifying manually created records',()=>{
+  const now="2027-01-01T12:00:00.000Z",manual=api.newAccDemoRecord([],now)
+  const loaded=api.loadAccSampleRecords([manual],now)
+  assert.equal(loaded.length,23);assert.equal(loaded[0],manual)
+  assert.equal(new Set(loaded.map(r=>r.id)).size,23)
+  assert.equal(new Set(loaded.slice(1).map(r=>r.sampleKey)).size,22)
+  assert.deepEqual(Array.from(new Set(loaded.slice(1).map(r=>r.stage))).sort(),Object.keys(api.ACC_TRANSITIONS).sort())
+  assert.equal(loaded.filter(r=>r.type==="improvement").length,4)
+  const within=loaded.find(r=>r.sampleKey==="new-outstanding"),overdue=loaded.find(r=>r.sampleKey==="new-overdue")
+  for(const r of [within,overdue]){assert.equal(r.homeComplete,true);assert.equal(r.coRecorded,true);assert.equal(r.stage,"site_requirements_outstanding");assert.equal(api.accNext(r).includes("completed"),false)}
+  assert.ok(api.accDeadline(within.occupancyDate,within.policy.landscapeMonths)>now.slice(0,10))
+  assert.ok(api.accDeadline(overdue.occupancyDate,overdue.policy.drivewayMonths)<now.slice(0,10))
+  assert.ok(loaded.every(r=>r.history.every((e,i)=>!i||e.at>=r.history[i-1].at&&api.ACC_TRANSITIONS[r.history[i-1].stage].includes(e.stage))))
+  const updated=loaded.map(r=>r.sampleKey==="new-submitted"?api.transitionAccDemoRecord(r,"under_review",now):r)
+  const again=api.loadAccSampleRecords(updated,now)
+  assert.equal(again.length,23);assert.equal(again.find(r=>r.sampleKey==="new-submitted").stage,"under_review")
+ })
+ test(file+' sample controls preserve manual test records and config after browser reload',()=>{
+  let stored=null,states=[],index=0,confirmed=false
+  const react={createElement:h,useState:v=>{const i=index++;if(!(i in states))states[i]=typeof v==="function"?v():v;return [states[i],next=>{states[i]=next}]}}
+  const scope={...c,S:{...c.S,alert:()=>({}),select:{},card:{},cardTitle:{}},React:react,import_react:{default:react},localStorage:{getItem:()=>stored,setItem:(_,value)=>{stored=value}},window:{confirm:()=>confirmed},URL}
+  const view=vm.runInNewContext(block+';ArchitecturalReviewPage',scope)
+  const render=isAdmin=>{index=0;return view({docs:[],isAdmin,navigateToPage:()=>{}})}
+  const click=label=>{const b=nodes(render(true),"button").find(x=>x.children.includes(label));assert.ok(b,label);b.props.onClick()}
+  click("New build applications");click("Create synthetic new-build submission");click("ACC Dashboard")
+  const original=JSON.parse(stored)
+  click("Load sample projects");assert.equal(JSON.parse(stored).records.length,23)
+  assert.deepEqual(JSON.parse(stored).policy,original.policy)
+  states=[];assert.match(JSON.stringify(render(true)),/22 \/ 22 sample projects loaded/)
+  assert.equal(nodes(render(true),"button").find(b=>b.children.includes("Sample projects loaded")).props.disabled,true)
+  click("Requirements & compliance");assert.match(JSON.stringify(render(true)),/Overdue · review required/)
+  click("ACC Dashboard");click("Remove generated samples");assert.equal(JSON.parse(stored).records.length,23)
+  confirmed=true;click("Remove generated samples");assert.deepEqual(JSON.parse(stored).records.map(({sampleKey,...r})=>r),original.records)
+  states=[];assert.doesNotMatch(JSON.stringify(render(false)),/Load sample projects|Remove generated samples|DEMO-BUILD/)
  })
  test(file+' active widgets follow all theme palettes with readable text and icons',()=>{
   const contrast=(a,b)=>{
