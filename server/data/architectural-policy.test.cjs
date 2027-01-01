@@ -2,9 +2,10 @@ const {test}=require('node:test'),assert=require('node:assert/strict')
 const {validatePolicy,createAccPolicyService,createAccPolicyRepository}=require('./architectural-policy.cjs')
 const actor={id:'00000000-0000-4000-8000-000000000001'},id='00000000-0000-4000-8000-000000000002',versionId='00000000-0000-4000-8000-000000000003',tenantId='test-hoa',identity={actor,tenantId}
 const item=(id)=>({id,label:id,reference:'Approved guideline section'})
-const policy={guideline:{documentId:id,versionId},checklist:{preliminary:[item('plans')],final:[],improvement:[],authorization:[item('permit')],inspection:[item('inspection')],site:[{...item('driveway'),deadline:{anchor:'actual_occupancy',months:3}}]}}
+const policy={approvalMode:'majority',guideline:{documentId:id,versionId},checklist:{preliminary:[item('plans')],final:[],improvement:[],authorization:[item('permit')],inspection:[item('inspection')],site:[{...item('driveway'),deadline:{anchor:'actual_occupancy',months:3}}]}}
 test('policy validates configurable checklist and dates without default rules',()=>{
  assert.deepEqual(validatePolicy(policy),policy)
+ assert.throws(()=>validatePolicy({...policy,approvalMode:'single'}),/Unsupported/)
  assert.throws(()=>validatePolicy({...policy,checklist:{...policy.checklist,authorization:[]}}),/checklist/)
  assert.throws(()=>validatePolicy({...policy,checklist:{...policy.checklist,final:[item('plans')]}}),/Duplicate/)
  assert.throws(()=>validatePolicy({...policy,checklist:{...policy.checklist,site:[{...item('driveway'),deadline:{anchor:'CO',months:3}}]}}),/deadline/)

@@ -4,6 +4,7 @@ const sections=['preliminary','final','improvement','authorization','inspection'
 function string(value,max){if(typeof value!=='string'||!value.trim()||value.length>max||/[\x00-\x1f\x7f]/.test(value))throw Error('Invalid policy text');return value.trim()}
 function validatePolicy(input){
  if(!input||typeof input!=='object'||Array.isArray(input))throw Error('Invalid policy')
+ if(input.approvalMode!=null&&input.approvalMode!=='majority')throw Error('Unsupported ACC approval mode')
  const guideline={documentId:version(input.guideline?.documentId),versionId:version(input.guideline?.versionId)}
  const checklist={}
  for(const section of sections){
@@ -21,7 +22,7 @@ function validatePolicy(input){
  }
  const ids=Object.values(checklist).flat().map(x=>x.id)
  if(new Set(ids).size!==ids.length)throw Error('Duplicate checklist id')
- return {guideline,checklist}
+ return {guideline,checklist,approvalMode:'majority'}
 }
 function createAccPolicyRepository({pool,tenantId}){
  if(!pool||typeof pool.connect!=='function'||!validId(tenantId))throw Error('Trusted tenant placement required')

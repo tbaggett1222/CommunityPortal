@@ -1,5 +1,6 @@
 -- Proposed, additive tenant-database migration. Review and test before applying.
 -- Deliberately no runtime grants, routes, seed data, or production activation.
+-- 012 and 015 are mandatory before granting any runtime project access.
 CREATE TABLE public.communityportal_acc_projects (
  tenant_id text NOT NULL CHECK (tenant_id ~ '^[A-Za-z0-9_-]{1,60}$'),
  project_id uuid NOT NULL,
@@ -7,7 +8,7 @@ CREATE TABLE public.communityportal_acc_projects (
  submitted_by uuid NOT NULL,
  project_type text NOT NULL CHECK (project_type IN ('new_build','addition','exterior_change')),
  title text NOT NULL CHECK (length(btrim(title)) BETWEEN 1 AND 200),
- stage text NOT NULL DEFAULT 'submitted' CHECK (stage IN ('submitted','under_review','revision_requested','approved','declined','construction','inspection','non_compliant','site_requirements_outstanding','completed','withdrawn')),
+ stage text NOT NULL DEFAULT 'submitted' CHECK (stage IN ('submitted','under_review','revision_requested','preliminary_approved','final_submitted','final_review','final_revision','approved','authorized','declined','construction','inspection','non_compliant','site_requirements_outstanding','site_verification','completed','withdrawn')),
  revision integer NOT NULL DEFAULT 1 CHECK (revision >= 1),
  created_at timestamptz NOT NULL DEFAULT now(),
  updated_at timestamptz NOT NULL DEFAULT now(),
@@ -48,13 +49,19 @@ BEGIN
      OR NEW.revision<>OLD.revision+1
   THEN RAISE EXCEPTION 'Invalid project revision'; END IF;
   IF NOT ((OLD.stage='submitted' AND NEW.stage IN ('under_review','withdrawn'))
-    OR (OLD.stage='under_review' AND NEW.stage IN ('revision_requested','approved','declined','withdrawn'))
+    OR (OLD.stage='under_review' AND (NEW.stage IN ('revision_requested','declined','withdrawn') OR (OLD.project_type='new_build' AND NEW.stage='preliminary_approved') OR (OLD.project_type<>'new_build' AND NEW.stage='approved')))
     OR (OLD.stage='revision_requested' AND NEW.stage IN ('submitted','withdrawn'))
-    OR (OLD.stage='approved' AND NEW.stage IN ('construction','withdrawn'))
+    OR (OLD.stage='preliminary_approved' AND NEW.stage IN ('final_submitted','withdrawn'))
+    OR (OLD.stage='final_submitted' AND NEW.stage IN ('final_review','withdrawn'))
+    OR (OLD.stage='final_review' AND NEW.stage IN ('final_revision','approved','declined','withdrawn'))
+    OR (OLD.stage='final_revision' AND NEW.stage IN ('final_submitted','withdrawn'))
+    OR (OLD.stage='approved' AND (NEW.stage IN ('authorized','withdrawn') OR (OLD.project_type='new_build' AND NEW.stage='final_revision') OR (OLD.project_type<>'new_build' AND NEW.stage='revision_requested')))
+    OR (OLD.stage='authorized' AND NEW.stage IN ('construction','withdrawn'))
     OR (OLD.stage='construction' AND NEW.stage IN ('inspection','non_compliant','site_requirements_outstanding'))
     OR (OLD.stage='inspection' AND NEW.stage IN ('construction','non_compliant','site_requirements_outstanding','completed'))
     OR (OLD.stage='non_compliant' AND NEW.stage IN ('construction','site_requirements_outstanding'))
-    OR (OLD.stage='site_requirements_outstanding' AND NEW.stage='inspection')
+    OR (OLD.stage='site_requirements_outstanding' AND NEW.stage='site_verification')
+    OR (OLD.stage='site_verification' AND NEW.stage IN ('site_requirements_outstanding','completed'))
     OR (OLD.stage='completed' AND NEW.stage='site_requirements_outstanding'))
   THEN RAISE EXCEPTION 'Invalid project transition'; END IF;
  END IF;
