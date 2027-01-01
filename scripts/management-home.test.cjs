@@ -3,12 +3,16 @@ const root=path.resolve(__dirname,'..')
 const all=['hub','home','documents','comparison','proposed','risks','str','voting','profile','comments','dashboard'].map(id=>({id,label:id}))
 const admin=['admin-votes','admin-docs','admin-branding','admin-modules','admin-database'].map(id=>({id,label:id}))
 const h=(type,props,...children)=>({type,props:props||{},children:children.flat(Infinity).filter(x=>x!==false&&x!=null)})
-const c={React:{createElement:h},import_react:{default:{createElement:h}},C:{forest:'#1c3a2e',white:'#fff',border:'#ccc',parchmentDark:'#eee',muted:'#666'},S:{badge:()=>({}),btn:()=>({})},Icon:new Proxy({},{get:()=>()=>null})}
+const c={React:{createElement:h},import_react:{default:{createElement:h}},C:{forest:'#1c3a2e',forestLight:'#2a5240',stone:'#c4a882',white:'#fff',border:'#ccc',parchmentDark:'#eee',muted:'#666'},S:{badge:()=>({}),btn:()=>({})},Icon:new Proxy({},{get:()=>()=>null})}
 function nodes(node,type){if(!node||typeof node!=='object')return [];return [...(node.type===type?[node]:[]),...(node.children||[]).flatMap(x=>nodes(x,type))]}
 for(const file of ['app.js','src/App.tsx']){
  const raw=fs.readFileSync(path.join(root,file),'utf8')
  const block=raw.slice(raw.indexOf('/* MANAGEMENT_HOME_START */'),raw.indexOf('/* MANAGEMENT_HOME_END */'))
- const api=vm.runInNewContext(block+';({managementHomeTiles,ManagementHome})', {...c})
+ const themeStart=raw.indexOf(file==='app.js'?'var THEME_PRESETS =':'let THEME_PRESETS =')
+ const themeEnd=raw.indexOf(file==='app.js'?'var normalizeThemePresetId =':'let normalizeThemePresetId =',themeStart)
+ const themes=vm.runInNewContext(raw.slice(themeStart,themeEnd)+';THEME_PRESETS')
+ const palette={...c.C};
+ const api=vm.runInNewContext(block+';({managementHomeTiles,ManagementHome})', {...c,C:palette})
  test(file+' starts at the hub and preserves existing page routing',()=>{
   assert.match(raw,/\[page, setPage\].*\("hub"\)/)
   assert.match(raw,/id:"hub", label:"Community Home"/)
@@ -29,6 +33,31 @@ for(const file of ['app.js','src/App.tsx']){
   assert.equal(full.find(t=>t.id==='finance').unavailable,true)
   assert.equal(full.find(t=>t.id==='records').actions[0].id,'records')
   assert.equal(full.find(t=>t.id==='administration').actions.some(a=>a.id==='admin-database'),true)
+ })
+ test(file+' active widgets follow all theme palettes with readable text and icons',()=>{
+  const contrast=(a,b)=>{
+   const lum=hex=>{const rgb=hex.slice(1).match(/.{2}/g).map(x=>parseInt(x,16)/255).map(x=>x<=.04045?x/12.92:((x+.055)/1.055)**2.4);return .2126*rgb[0]+.7152*rgb[1]+.0722*rgb[2]}
+   const la=lum(a),lb=lum(b);return (Math.max(la,lb)+.05)/(Math.min(la,lb)+.05)
+  };
+  const original={...palette};
+  try{
+   for(const theme of Object.values(themes)){
+    Object.assign(palette,theme.colors)
+    const tree=api.ManagementHome({brandingSettings:{portalTitle:'Synthetic HOA'},navItems:[...all,{id:'records',label:'Records Management'}],adminSections:admin,isAdmin:true,navigateToPage:()=>{}})
+    const buttons=nodes(tree,'button');assert.equal(buttons.length,8)
+    for(const b of buttons){
+     assert.equal(b.props.style.background,theme.colors.forest)
+     const spans=nodes(b,'span'),icon=spans.find(x=>x.props['aria-hidden']),title=spans.find(x=>x.props.id===b.props['aria-labelledby']),desc=spans.find(x=>x.props.id===b.props['aria-describedby'])
+     assert.equal(title.props.style.color,theme.colors.white)
+     assert.equal(icon.props.style.color,theme.colors.stone)
+     assert.ok(contrast(title.props.style.color,b.props.style.background)>=4.5,theme.id+' title')
+     assert.ok(contrast(desc.props.style.color,b.props.style.background)>=4.5,theme.id+' description')
+     assert.ok(contrast(icon.props.style.color,icon.props.style.background)>=3,theme.id+' icon')
+    }
+    const planned=nodes(tree,'article').find(x=>x.props['aria-labelledby']==='module-finance')
+    assert.equal(planned.props.style.background,theme.colors.parchmentDark);assert.equal(nodes(planned,'button').length,0)
+   }
+  }finally{Object.assign(palette,original)}
  })
  test(file+' rendered controls are navigable and planned modules have no fake buttons',()=>{
   const clicks=[];const tree=api.ManagementHome({brandingSettings:{portalTitle:'Synthetic HOA',platformName:'CommunityPortal'},navItems:[...all,{id:'records',label:'Records Management'}],adminSections:admin,isAdmin:true,navigateToPage:id=>clicks.push(id)})
