@@ -23,3 +23,35 @@ Submissions contain server-generated project UUID, verified submitter UUID, veri
 - Include ACC records and private attachment versions in tenant backup/restore exercises. Test recovery without impacting other HOAs.
 
 No schema has been applied, no role grants changed, no endpoints enabled, no external services called and no production records created by this change.
+
+## Expanded application preview and policy foundation
+
+The ACC page now has distinct New Build Applications and Home Improvements, a dark-green
+dashboard, requirements/compliance, completed projects, neutral builder directory, the
+existing reference-document library, a printable synthetic report, and administrator-only
+ACC configuration. The new preview uses a separate browser key; prior synthetic records
+remain untouched and are not imported. Test records use generated IDs and predefined
+checklist labels, not real application details or files. Templates are versioned at creation;
+later configuration changes do not rewrite existing records. The sample checklist structure
+is informed by the supplied HOA reference documents, but no actual HOA files, deadlines,
+fees, personal records or builder recommendations are seeded. Actual occupancy, CO recorded,
+physical completion and ACC clearance are distinct. Overdue means review required, not an
+automatic compliance violation.
+
+Proposed migration 012 adds an append-only tenant-scoped versioned ACC policy table.
+The unmounted policy service requires a verified guideline document version, explicit
+`acc.policy.configure` and `acc.policy.read` permissions, trusted tenant placement and
+optimistic concurrency. No default jurisdiction, rule, timeline or fee is imposed. Runtime
+grants must permit only SELECT/INSERT on policy versions. Validate SQL, RLS, access and
+concurrent publishing on synthetic tenants before deployment. The policy service is not
+connected to the browser preview or existing project repository; project-level policy
+pinning, persisted checklists and authorization gates require a follow-on migration and
+authenticated implementation.
+
+For actual intake: use the private repository with project-scoped authorization, scanner
+quarantine, versioned attachments, and verified lot assignment; do not use the legacy public
+reference upload for an owner's application. Enable secure project submissions only after
+the preceding gates, audit/recovery verification, and real authenticated UI testing.
+Review HOA-specific fees, deadline anchors, extensions, and inspection/occupancy requirements
+with each HOA before configuration. AI review remains an optional human-reviewed future
+integration with citation and privacy controls; it cannot approve an application.
