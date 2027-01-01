@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
+<title>Roles &amp; Permissions · CommunityPortal</title>
+<link rel="stylesheet" href="./role-preview.css">
+<script src="./role-preview.js" defer></script>
+</head>
+<body>
+<main>
+<a class="back" href="./">← Community Home</a>
+<header><h1>Roles &amp; Permissions</h1><p>Administration Center · Development preview</p></header>
+<p class="notice" role="note"><strong>Preview only.</strong> Fictional role selections do not change accounts, activate modules, or authorize access to HOA records.</p>
+<div class="layout">
+<section aria-labelledby="role-title">
+<h2 id="role-title">Preview as</h2>
+<p>Select one or more example roles to see their combined permissions.</p>
+<fieldset id="roles"><legend>HOA roles</legend></fieldset>
+<button type="button" id="reset">Reset preview</button>
+<p>Platform Administrator is a separate, centrally provisioned role. HOA administrators cannot grant it.</p>
+</section>
+<section aria-labelledby="page-title">
+<h2 id="page-title">Workspace visibility</h2>
+<p>Eligible workspaces; actual availability also depends on enabled modules and verified membership.</p>
+<div id="pages" class="pages" aria-live="polite"></div>
+<h2>Permission details</h2>
+<p>“Eligible” is a role capability, not proof of access to a particular record or permission to cast an actual vote.</p>
+<div class="table-scroll"><table><thead><tr><th>Capability</th><th>Preview access</th></tr></thead><tbody id="matrix"></tbody></table></div>
+</section>
+</div>
+<section><h2>Role customization</h2>
+<p>HOA administrators can propose narrower committee roles, such as an ACC observer with read-only oversight. Administrator provisioning is protected separately. Live changes and user assignments are intentionally disabled until secure authentication is integrated.</p>
+</section>
+<p id="status" role="status"></p>
+</main>
+</body>
+</html>
