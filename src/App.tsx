@@ -1832,7 +1832,7 @@ const consolidateCovenantDocs = (docs) => {
   const buckets = {};
   const order = [];
   sourceDocs.forEach((doc) => {
-    const key = covenantDocDedupKey(doc);
+    const key = portalDocumentCategory(doc)+":"+covenantDocDedupKey(doc);
     if (!buckets[key]) {
       buckets[key] = [];
       order.push(key);
@@ -2016,7 +2016,7 @@ const computeAnalysisRisk = (topicKey, values) => {
 };
 
 const buildUploadDrivenAnalysisModel = (docs) => {
-  const uploadDocs = sortCovenantDocsForDisplay(docs);
+  const uploadDocs = sortCovenantDocsForDisplay(governingDocumentRecords(docs));
   const columns = uploadDocs.map((doc, idx) => {
     const year = normalizedDocYear(doc);
     const title = String(doc?.title || "").trim() || `Uploaded document ${idx + 1}`;
@@ -2690,7 +2690,7 @@ function DocumentsPage({ docs, publishedReview }) {
       {safeDocs.length === 0 && (
         <div style={S.card}>
           <div style={{ fontSize: 13, color: C.muted, lineHeight: 1.7 }}>
-            No covenant uploads are available yet. Ask an HOA admin to upload documents in <strong>Admin Tools → Upload covenant document</strong>.
+            No covenant uploads are available yet. Ask an HOA admin to upload documents in <strong>Admin Tools → Upload owner-visible document</strong>.
           </div>
         </div>
       )}
@@ -2837,6 +2837,7 @@ function DocumentsPage({ docs, publishedReview }) {
 function AdminDocumentsPage({ user, docs, onAddDocument, onDeleteDocument, onConsolidateDocuments }) {
   const [year, setYear] = useState("");
   const [title, setTitle] = useState("");
+  const [documentKind,setDocumentKind]=React.useState("auto");
   const [preparer, setPreparer] = useState("");
   const [filed, setFiled] = useState("");
   const [ref, setRef] = useState("");
@@ -2854,6 +2855,7 @@ function AdminDocumentsPage({ user, docs, onAddDocument, onDeleteDocument, onCon
   const resetForm = () => {
     setYear("");
     setTitle("");
+    setDocumentKind("auto");
     setPreparer("");
     setFiled("");
     setRef("");
@@ -2922,12 +2924,14 @@ function AdminDocumentsPage({ user, docs, onAddDocument, onDeleteDocument, onCon
       const diagnosticsMessage = buildUploadAnalysisDiagnostics(file, extractedText);
       const analysisText = normalizeExtractedCovenantText(extractedText).slice(0, MAX_UPLOAD_ANALYSIS_TEXT_CHARS);
 
-      const autoCompareSummary = summarizeUploadedCovenant(extractedText, docs.length);
+      const documentCategory=portalDocumentCategory({title,fileName:file?.name,documentCategory:documentKind});
+      const autoCompareSummary = documentCategory==="ccr"?summarizeUploadedCovenant(extractedText, governingDocumentRecords(docs).length):[];
       const statusLabel =
         DOC_STATUS_OPTIONS.find((opt) => opt.value === status)?.label || "Uploaded for review";
 
       onAddDocument({
         id: documentId,
+        documentCategory,
         year: year.trim() || "N/A",
         title: title.trim(),
         preparer: preparer.trim() || "Uploaded by HOA admin",
@@ -2951,7 +2955,7 @@ function AdminDocumentsPage({ user, docs, onAddDocument, onDeleteDocument, onCon
         autoCompareSummary,
       });
 
-      setSuccess(fileDataUrl
+      setSuccess(documentCategory!=="ccr"?"Architectural document saved in Architectural Review.":fileDataUrl
         ? "Covenant uploaded and added to CC&R Documents with automatic comparison summary."
         : fileAssetKey
           ? "Covenant uploaded. Large file stored in browser for read-only viewing."
@@ -2969,16 +2973,17 @@ function AdminDocumentsPage({ user, docs, onAddDocument, onDeleteDocument, onCon
   return (
     <div>
       <div style={S.alert("info")}>
-        <strong>Admin tools:</strong> upload existing covenants here. New uploads appear in the CC&R Documents page with metadata and auto-generated comparison notes.
+        <strong>Admin tools:</strong> upload owner-visible documents here. ACC Guidelines and Building Requirements are organized in Architectural Review; use that page to confirm or change the document type.
       </div>
 
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))", gap: 16 }}>
         <div style={S.card}>
-          <div style={S.cardTitle}>Upload covenant document</div>
+          <div style={S.cardTitle}>Upload owner-visible document</div>
           {error && <div style={S.alert("danger")}>{error}</div>}
           {success && <div style={S.alert("success")}>{success}</div>}
           {analysisDiagnostics && <div style={S.alert("info")}>{analysisDiagnostics}</div>}
           <form onSubmit={saveDocument}>
+            {React.createElement("label",{style:{display:"grid",gap:6,marginBottom:12}},"Document type",React.createElement("select",{style:S.select,value:documentKind,onChange:e=>setDocumentKind(e.target.value)},React.createElement("option",{value:"auto"},"Detect from title / filename"),React.createElement("option",{value:"ccr"},"CC&R"),React.createElement("option",{value:"acc_guidelines"},"ACC Guidelines"),React.createElement("option",{value:"building_requirements"},"Building Requirements")))}
             <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))", gap: 12 }}>
               <div>
                 <label style={S.label}>Document year</label>
@@ -3012,7 +3017,7 @@ function AdminDocumentsPage({ user, docs, onAddDocument, onDeleteDocument, onCon
               </div>
             </div>
             <div style={{ marginTop: 12 }}>
-              <label style={S.label}>Upload covenant file (PDF, DOCX, TXT)</label>
+              <label style={S.label}>Upload document file (PDF, DOCX, TXT)</label>
               <input
                 style={{ ...S.input, padding: "7px 10px" }}
                 type="file"
@@ -3125,7 +3130,7 @@ function ComparisonPage({ docs, publishedReview }) {
   };
   const insightRows=analysis.rows.filter(row=>row.risk==="critical"||row.risk==="high").slice(0,3);
   const hasPublished=publishedReview?.state==="published"&&!!publishedReview.review;
-  if(!analysis.docs.length&&!hasPublished)return <div style={S.alert("info")}><strong>Upload-driven comparison is waiting for source files.</strong> Upload covenant documents in Admin Tools to generate a preliminary comparison.</div>;
+  if(!analysis.docs.length&&!hasPublished)return <div style={S.alert("info")}><strong>Upload-driven comparison is waiting for source files.</strong> Upload owner-visible documents in Admin Tools to generate a preliminary comparison.</div>;
   return <div>
     <CovenantReportButton docs={docs} record={publishedReview}/>
     {hasPublished&&<ReviewPublishedSection kind="comparison" record={publishedReview}/>}
@@ -3487,7 +3492,7 @@ function RisksPage({ docs }) {
     return (
       <div>
         <div style={S.alert("info")}>
-          <strong>No upload-driven risks yet.</strong> Upload covenant documents to generate risk-of-inaction and conflict signals for your HOA.
+          <strong>No upload-driven risks yet.</strong> Upload owner-visible documents to generate risk-of-inaction and conflict signals for your HOA.
         </div>
       </div>
     );
@@ -6261,11 +6266,42 @@ function toAiSettingsPreview(draft) {
   return {monthlyBudgetCents:value.monthlyBudgetCents,assignments:value.assignments};
 }
 
-function CommunityOverview({stats,totalLots,documentCount,settings,operationalStats}){
+function CommunityOverview({stats={},totalLots,documentCount,settings,operationalStats={},votes={},comments=[],navigateToPage=()=>{},publishedReview,sharedDataErr,lastSharedRefreshAt,dashboard=false}){
  const h=React.createElement;
- const counts=[["Total lots",totalLots],["Registered owners",stats.registeredUsers],["Lots contacted",operationalStats.contactedLots],["Uploaded covenant records",documentCount]];
- return h("section",{style:{display:"grid",gap:16}},h("div",{style:{...S.card,margin:0}},h("h2",{style:S.cardTitle},"Community overview"),h("div",{style:{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(min(100%,150px),1fr))",gap:12}},...counts.map(([label,value])=>h("div",{key:label,style:{border:"1px solid "+C.border,borderRadius:8,padding:16}},h("div",{style:{fontFamily:"Georgia,serif",fontSize:28,color:C.forest,fontWeight:700}},value??0),h("div",{style:{fontSize:13,color:C.muted}},label))))),
- h("div",{style:{...S.card,margin:0}},h("h2",{style:S.cardTitle},"Governance"),h("p",null,settings.governance.structure==="multiple"?"Multiple governing CC&Rs":"Single governing CC&R"),h("p",null,modulePageEnabled("comparison",settings.modules,settings.governance,documentCount)?"Comparison enabled":"Comparison not active"),h("p",{style:{color:C.muted}},"These are portal preview counts, not verified shared database statistics. General initiative tracking is not connected.")));
+ const allowed=id=>modulePageEnabled(id,settings.modules,settings.governance,documentCount);
+ const unification=allowed("proposed"),legacy=allowed("str");
+ const count=value=>Number.isFinite(value)&&value>=0?value:"Unavailable";
+ const percent=(n,d)=>Number.isFinite(n)&&Number.isFinite(d)&&d>0?Math.round(Math.min(100,Math.max(0,n/d*100))):null;
+ const card={...S.card,margin:0,minWidth:0};
+ const grid={display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(min(100%,160px),1fr))",gap:12};
+ const metric=(label,value,accent=C.forest)=>h("div",{key:label,style:{border:"1px solid "+C.border,borderTop:"3px solid "+accent,borderRadius:8,padding:14,minWidth:0}},h("div",{style:{fontFamily:"Georgia,serif",fontWeight:700,fontSize:26,color:C.forest}},count(value)),h("div",{style:{fontSize:13,color:C.muted}},label));
+ const action=(id,label)=>allowed(id)&&h("button",{type:"button",style:{...S.btn("outline"),minHeight:44},onClick:()=>navigateToPage(id)},label);
+ const bar=(label,n,d)=>{const pct=percent(n,d);return h("div",{key:label,style:{margin:"12px 0"}},h("div",{style:{display:"flex",justifyContent:"space-between",gap:8,fontSize:13}},h("span",null,label),h("strong",null,pct===null?"Unavailable":count(n)+" / "+count(d)+" · "+pct+"%")),h("div",{role:"progressbar","aria-label":label,"aria-valuemin":0,"aria-valuemax":100,"aria-valuenow":pct===null?undefined:pct,style:{height:10,background:C.parchmentDark,borderRadius:8,overflow:"hidden",marginTop:5}},h("div",{style:{height:"100%",width:(pct??0)+"%",background:C.forestLight}})));};
+ const contacted=operationalStats.contactedLots, uncontacted=operationalStats.uncontactedLots;
+ const metrics=[["Total lots",totalLots,C.forest],["Registered accounts",stats.registeredUsers,"#0f766e"],["Engaged accounts",stats.engagedUsers,"#2563eb"],legacy?["Legacy preference responses",stats.totalVotesCast,C.danger]:["Lots contacted",contacted,C.stoneDark]];
+ const outreach=[["Lots contacted",contacted,"Maintain follow-up"],["Lots not yet contacted",uncontacted,"Prioritize outreach"],["Lots with login activity",stats.loggedInLots,"Encourage resident registration"],["Lots that commented",stats.commentedLots,"Review community feedback"],...(legacy?[["Lots with legacy preference response",stats.totalVotesCast,"Invite remaining eligible owners"],["Lots marked non-eligible",operationalStats.nonEligibleLots,"Verify eligibility before any formal ballot"]]:[])];
+ const phases=[["Legal foundation",documentCount+" uploaded CC&R record(s). "+(publishedReview?.state==="published"?"Published assessment available; verify sources.":"Approved assessment not available."),"documents","Review records"],["Listening tour",count(contacted)+" lots contacted community-wide; campaign outreach is not separately tracked.","comments","Community feedback"],["Draft & deliberate","Secure unified draft and attorney review not connected.","proposed","Unification workspace"],["Formal vote","Formal adoption not connected; no legal result inferred.","voting","Voting & feedback"]];
+ return h("section",{"aria-label":dashboard?"Community dashboard":"Community overview",style:{display:"grid",gap:16,minWidth:0}},
+  h("div",{style:card},h("h1",{style:{fontFamily:"Georgia,serif",fontSize:26,color:C.forest,margin:"0 0 12px"}},dashboard?"Community Dashboard":"Community Overview"),
+   h("div",{role:"status",style:S.alert("info")},sharedDataErr?"Shared data sync unavailable. ":lastSharedRefreshAt?"Last reported shared refresh: "+lastSharedRefreshAt+". ":"Shared refresh not verified. ","Statistics reflect current portal state; secure campaign-specific tracking is not connected."),
+   h("div",{style:grid},...metrics.map(m=>metric(...m)))),
+  h("section",{style:card},h("h2",{style:S.cardTitle},"Resident registration and engagement"),
+   h("p",{style:{color:C.muted,fontSize:13}},"Account engagement includes comments or previously recorded preference responses. Lot activity counts are separate from resident accounts."),
+   h("div",{style:grid},metric("Registered accounts",stats.registeredUsers),metric("Engaged accounts",stats.engagedUsers,"#2563eb"),metric("Community comments",Array.isArray(comments)?comments.length:undefined)),
+   bar("Engaged registered accounts",stats.engagedUsers,stats.registeredUsers)),
+  h("section",{style:card},h("h2",{style:S.cardTitle},"Owner engagement & outreach"),
+   h("div",{style:grid},metric("Lots with login activity",stats.loggedInLots),metric("Lots that commented",stats.commentedLots,"#7c3aed"),metric("Lots contacted",contacted,"#0f766e"),metric("Lots not yet contacted",uncontacted,C.stoneDark)),
+   bar("Outreach coverage",contacted,totalLots),bar("Lot login coverage",stats.loggedInLots,totalLots),
+   action("comments","Community feedback")),
+  h("section",{style:card},h("h2",{style:S.cardTitle},"Governance"),
+   h("p",null,settings.governance.structure==="multiple"?"Multiple governing CC&Rs":"Single governing CC&R"),
+   h("div",{style:grid},metric("Uploaded CC&R records",documentCount),h("div",{style:{padding:14,border:"1px solid "+C.border,borderRadius:8}},h("strong",null,allowed("comparison")?"Comparison enabled":"Comparison not active"),h("div",{style:{fontSize:13,color:C.muted,marginTop:6}},publishedReview?.state==="published"?"Published assessment available":"Approved assessment not available"))),action("documents","CC&R Documents")),
+  unification&&h("section",{style:card},h("h2",{style:S.cardTitle},"Covenant Unification — campaign roadmap"),h("p",{style:{fontSize:13,color:C.muted}},"Current observable status; no milestone is marked complete without verified progress."),
+   h("div",{style:grid},...phases.map(([title,desc,id,label])=>h("article",{key:title,style:{border:"1px solid "+C.border,borderRadius:8,padding:14}},h("strong",{style:{color:C.forest}},title),h("p",{style:{fontSize:13,color:C.muted,lineHeight:1.5}},desc),action(id,label)))),
+   h("p",{style:{fontSize:13,color:C.muted}},settings.governance.unificationStrIssue?"Short-term rental policy is included as a unification issue.":"Short-term rental policy is not selected as a unification issue."),action("proposed","Open Covenant Unification")),
+  dashboard&&h("section",{style:card},h("h2",{style:S.cardTitle},"Outreach targets"),h("div",{style:{overflowX:"auto"}},h("table",{style:{...S.table,width:"100%"}},h("thead",null,h("tr",null,...["Owner group","Lots","Next action"].map(t=>h("th",{key:t,style:S.th},t)))),h("tbody",null,...outreach.map(([label,n,next])=>h("tr",{key:label},h("td",{style:S.td},label),h("td",{style:S.td},count(n)),h("td",{style:S.td},next))))))),
+  dashboard&&legacy&&h("section",{style:card},h("h2",{style:S.cardTitle},"Existing STR preference survey"),h("p",{style:{fontSize:13,color:C.muted}},"Historic preference responses only, not a formal ballot or adoption result."),
+   h("div",{style:grid},metric("Favor elimination",votes.eliminate),metric("Favor regulated rentals",votes.permit),metric("Undecided",votes.undecided)),action("str","View preference survey")));
 }
 function VotingWorkspace({settings,navigateToPage}){
  const h=React.createElement;
@@ -6538,7 +6574,7 @@ function AdminBrandingPage({ brandingSettings, onSaveBranding, onResetBranding }
 /* MANAGEMENT_HOME_START */
 function portalNavigationGroups(items,layout){
   
-  const groups=[{label:"Community",ids:["hub","home","dashboard","profile","comments","voting","str"]},{label:"Governance",ids:["documents","comparison","risks"]},{label:"Covenant Unification",ids:["proposed"]},{label:"Management",ids:["records","admin-votes"]}];
+  const groups=[{label:"Community",ids:["hub","home","dashboard","profile","comments","voting","str"]},{label:"Governance",ids:["documents","comparison","risks","architecture"]},{label:"Covenant Unification",ids:["proposed"]},{label:"Management",ids:["records","admin-votes"]}];
   const result=groups.map(g=>({label:g.label,items:g.ids.flatMap(id=>items.filter(item=>item.id===id))})).filter(g=>g.items.length);
   const remaining=items.filter(item=>!groups.some(g=>g.ids.includes(item.id)));
   if(remaining.length)result.push({label:"More",items:remaining});
@@ -6575,7 +6611,7 @@ function managementHomeTiles(navItems, adminSections, isAdmin) {
     {id:"governance",title:"Governance & CC&Rs",icon:"doc",description:"Documents, assessment and optional comparison",ids:["home","documents","comparison","risks"],requiresAny:["documents","comparison","risks"]},
     {id:"unification",title:"Covenant Unification",icon:"compare",description:"Compare covenants, risks, owner feedback and campaign status",ids:["proposed"]},
     {id:"voting",title:"Voting & Community Feedback",icon:"vote",description:"Community initiatives, surveys and ballots",ids:["voting"]},
-    {id:"architecture",title:"Architectural Review",icon:"home",description:"ACC guidelines, building requirements, applications and approvals.",ids:[],planned:true},
+    {id:"architecture",title:"Architectural Review",icon:"home",description:"ACC guidelines and building requirements",ids:["architecture"],planned:true},
     {id:"records",title:"Records Management",icon:"database",description:"Document library and version history",ids:["records"],planned:true,limited:"Private document library; secure upload connection pending."},
     {id:"finance",title:"Finance & Billing",icon:"doc",description:"Invoices, dues, expenses, budgets and taxes.",ids:[],planned:true},
     {id:"operations",title:"Maintenance & Operations",icon:"warn",description:"Work orders, contractors, inspections and maintenance records.",ids:[],planned:true},
@@ -6590,6 +6626,78 @@ function managementHomeTiles(navItems, adminSections, isAdmin) {
     return [{...tile,actions,unavailable:actions.length===0}];
   });
 }
+function portalDocumentCategory(doc){
+ const explicit=doc?.documentCategory;
+ if(["ccr","acc_guidelines","building_requirements"].includes(explicit))return explicit;
+ const text=[doc?.title,doc?.fileName].map(v=>String(v||"").toLowerCase().replace(/[^a-z0-9]+/g," ")).join(" ");
+ // Only unmistakable titles or filenames are routed automatically; admin can correct.
+ if(/\b(?:acc (?:guidelines?|standards?)|architectural (?:control |review |design )?(?:guidelines?|standards?))\b/.test(text))return "acc_guidelines";
+ if(/\b(?:building|construction) (?:requirements?|guidelines?|standards?)\b/.test(text))return "building_requirements";
+ return "ccr";
+}
+function governingDocumentRecords(docs){return (Array.isArray(docs)?docs:[]).filter(d=>d&&portalDocumentCategory(d)==="ccr");}
+function architecturalDocumentRecords(docs){return (Array.isArray(docs)?docs:[]).filter(d=>d&&portalDocumentCategory(d)!=="ccr");}
+function architecturalExternalUrl(raw){
+ try{const u=new URL(String(raw||""));return u.protocol==="https:"&&!u.username&&!u.password?u.href:"";}catch{return "";}
+}
+function architecturalFileType(doc){
+ const name=String(doc?.fileName||"").toLowerCase();
+ if(/\.pdf$/.test(name))return "application/pdf";
+ if(/\.(txt|md)$/.test(name))return "text/plain";
+ if(/\.(docx?|rtf)$/.test(name))return "application/octet-stream";
+ return "";
+}
+function ArchitecturalReviewPage({docs=[],isAdmin,onClassify,navigateToPage}){
+ const h=React.createElement;
+ const [query,setQuery]=React.useState("");
+ const [selected,setSelected]=React.useState("");
+ const [category,setCategory]=React.useState("acc_guidelines");
+ const [message,setMessage]=React.useState("");
+ const [viewer,setViewer]=React.useState("");
+ const [local,setLocal]=React.useState(null);
+ const [error,setError]=React.useState("");
+ const records=architecturalDocumentRecords(docs);
+ const visible=records.filter(d=>[d.title,d.fileName,d.year].some(v=>String(v||"").toLowerCase().includes(query.trim().toLowerCase())));
+ const selectedDoc=records.find(d=>d.id===viewer);
+ const card={...S.card,margin:0,minWidth:0};
+ const labels={ccr:"CC&R",acc_guidelines:"ACC Guidelines",building_requirements:"Building Requirements"};
+ const external=architecturalExternalUrl(selectedDoc?.externalUrl);
+ React.useEffect(()=>{
+  let active=true,objectUrl="";
+  setLocal(null);setError("");
+  if(!selectedDoc)return;
+  (async()=>{
+   const type=architecturalFileType(selectedDoc);
+   if(!type)throw Error("Unsupported local file format. Ask an administrator for a PDF or HTTPS link.");
+   let blob=null;
+   if(selectedDoc.fileDataUrl&&/^data:[a-z0-9.+/-]+(?:;charset=[a-z0-9-]+)?;base64,[a-z0-9+/=\s]+$/i.test(selectedDoc.fileDataUrl))blob=await (await fetch(selectedDoc.fileDataUrl)).blob();
+   else if(selectedDoc.fileAssetKey)blob=await getCovenantAssetBlob(selectedDoc.fileAssetKey);
+   if(!blob)throw Error("This original is not available in this browser.");
+   if(type==="application/pdf"&&await blob.slice(0,5).text()!=="%PDF-")throw Error("The local file is not a valid PDF.");
+   objectUrl=URL.createObjectURL(new Blob([blob],{type}));
+   if(active)setLocal({id:selectedDoc.id,url:objectUrl,preview:type!=="application/octet-stream"});
+   else URL.revokeObjectURL(objectUrl);
+  })().catch(e=>{if(active)setError(e.message||"The file is unavailable.");});
+  return()=>{active=false;if(objectUrl)URL.revokeObjectURL(objectUrl);};
+ },[selectedDoc]);
+ const link=(href,label,extra={})=>h("a",{href,style:{...S.btn("outline"),display:"inline-flex",alignItems:"center",minHeight:44,textDecoration:"none"},...extra},label);
+ return h("section",{"aria-label":"Architectural Review",style:{display:"grid",gap:16,minWidth:0}},
+  h("header",{style:card},h("h1",{style:{fontFamily:"Georgia,serif",fontSize:28,color:C.forest,margin:"0 0 8px"}},"Architectural Review"),h("p",{style:{margin:0,color:C.muted}},"ACC guidelines and building requirements"),h("p",{style:{fontSize:13,color:C.muted}},"Reference documents from the existing owner-visible upload library. The current preview uses browser storage or an HTTPS document link; secure ACC applications, approvals and private attachments are not enabled.")),
+  h("section",{style:card},h("h2",{style:S.cardTitle},"ACC document library"),
+   h("label",{style:{display:"grid",gap:6,marginBottom:12}},"Search guidelines and building requirements",h("input",{type:"search",style:S.input,value:query,onChange:e=>setQuery(e.target.value),placeholder:"Search by title, file name or year"})),
+   !visible.length&&h("p",{role:"status"},"No matching architectural documents. "+(isAdmin?"Upload or classify an existing record below.":"Ask your HOA administrator to add the guidelines.")),
+   ...visible.map(d=>h("article",{key:d.id,style:{border:"1px solid "+C.border,borderRadius:8,padding:14,marginBottom:10}},h("strong",{style:{color:C.forest,overflowWrap:"anywhere"}},d.title||"Untitled document"),h("p",{style:{fontSize:13,color:C.muted,margin:"6px 0"}},labels[portalDocumentCategory(d)]," · ",d.year||"Date not specified",d.fileName?" · "+d.fileName:""),h("button",{type:"button",style:S.btn("primary"),onClick:()=>setViewer(d.id)},"View original / download")))),
+  selectedDoc&&h("section",{style:card,"aria-label":"Selected document"},h("h2",{style:S.cardTitle},selectedDoc.title),h("p",{style:{fontSize:13,color:C.muted}},"Open the original to review or print using your document viewer. For Word documents, download and open in your preferred application."),
+   error&&h("p",{role:"status"},error),!local&&!error&&h("p",{role:"status"},"Checking local attachment…"),
+   h("div",{style:{display:"flex",flexWrap:"wrap",gap:8}},local?.id===selectedDoc.id&&local.preview&&link(local.url,"Open / print original",{target:"_blank",rel:"noopener noreferrer"}),local?.id===selectedDoc.id&&link(local.url,"Download original",{download:selectedDoc.fileName||"architectural-document"}),external&&link(external,"Open external document",{target:"_blank",rel:"noopener noreferrer"}),h("button",{type:"button",style:S.btn("outline"),onClick:()=>setViewer("")},"Close"))),
+  isAdmin&&h("section",{style:card},h("h2",{style:S.cardTitle},"Manage architectural documents"),h("p",{style:{color:C.muted,fontSize:13}},"Choose a record already published in Document tools. Classification changes its library and comparison eligibility, not the original file."),
+   h("label",{style:{display:"grid",gap:6,marginBottom:10}},"Existing document",h("select",{style:S.select,value:selected,onChange:e=>{const id=e.target.value;setSelected(id);setCategory(portalDocumentCategory(docs.find(d=>d.id===id)));setMessage("");}},h("option",{value:""},"Select an uploaded document"),...docs.map(d=>h("option",{key:d.id,value:d.id},d.title||d.fileName||d.id)))),
+   h("label",{style:{display:"grid",gap:6,marginBottom:10}},"Document type",h("select",{style:S.select,value:category,onChange:e=>setCategory(e.target.value)},...Object.entries(labels).map(([id,label])=>h("option",{key:id,value:id},label)))),
+   h("div",{style:{display:"flex",gap:8,flexWrap:"wrap"}},h("button",{type:"button",style:S.btn("primary"),disabled:!selected,onClick:()=>{const result=onClassify(selected,category);setMessage(result?.error||"Document classification saved in this browser.");}},"Save document type"),h("button",{type:"button",style:S.btn("outline"),onClick:()=>navigateToPage("admin-docs")},"Upload or manage documents")),
+   message&&h("p",{role:"status"},message)),
+  h("section",{style:card},h("h2",{style:S.cardTitle},"Architectural applications"),h("p",{style:{color:C.muted,margin:0}},"Application intake, review assignments, approvals and compliance tracking will require the secure records workflow. No applications are accepted here yet.")));
+}
+
 function RecordsManagementPage(){
  const h=React.createElement;
  return h("section",{"aria-labelledby":"records-heading",style:{display:"grid",gap:16,minWidth:0}},
@@ -6687,6 +6795,8 @@ export default function App() {
     const uploadDocs = toUploadDrivenDocs(saved);
     return uploadDocs.length ? uploadDocs : DEFAULT_COVENANT_DOCS;
   });
+  const governingDocs=governingDocumentRecords(covenantDocs);
+  const covenantPublishedReview=architecturalDocumentRecords(covenantDocs).length?null:publishedReview;
   const [ownerActivity, setOwnerActivity] = useState(() => normalizeLotKeyedObjectState(store.get("cp_owner_activity")).value);
   const [voteLedger, setVoteLedger] = useState(() => normalizeVoteLedgerState(store.get("cp_vote_ledger")).value);
   const [primaryVoterRegistry, setPrimaryVoterRegistry] = useState(() => {
@@ -6763,7 +6873,7 @@ export default function App() {
   const [sharedSyncNonce, setSharedSyncNonce] = useState(0);
   const allLotLabels = buildLotLabels(totalLots);
   const votesNeeded = votesNeededForLots(totalLots);
-  useEffect(()=>{if(!modulePageEnabled(page,moduleSettings.modules,moduleSettings.governance,eligibleCovenantCount(covenantDocs)))setPage("hub");},[page,moduleSettings,covenantDocs]);
+  useEffect(()=>{if(!modulePageEnabled(page,moduleSettings.modules,moduleSettings.governance,eligibleCovenantCount(governingDocs)))setPage("hub");},[page,moduleSettings,covenantDocs]);
   const uploadDrivenDocCount = covenantDocs.length;
   const uploadDrivenStatusBadge = uploadDrivenDocCount > 0
     ? {
@@ -7258,7 +7368,7 @@ const handleSaveModuleSettings = draft => {
     try {
       const saved=writeModulePreview(draft);
       setModuleSettings(saved);
-      if(!modulePageEnabled(page,saved.modules,saved.governance,eligibleCovenantCount(covenantDocs))) setPage("hub");
+      if(!modulePageEnabled(page,saved.modules,saved.governance,eligibleCovenantCount(governingDocs))) setPage("hub");
       return {message:"Saved in this browser only. No AI requests or shared records changed."};
     } catch (error) {return {error:error?.message || "Could not save configuration."};}
   };
@@ -7401,6 +7511,11 @@ const handleSaveModuleSettings = draft => {
     commentLots.forEach((lot) => trackOwner(lot, { commented: true, name: editedComment?.name || user?.name || "" }));
     queueSharedChangesSync(["comments", "ownerActivity", "userDirectory"], { mode: "replace" });
     return { message: "Comment updated." };
+  };
+  const handleClassifyDocument=(id,documentCategory)=>{
+    if(!user?.isAdmin||!["ccr","acc_guidelines","building_requirements"].includes(documentCategory)||!covenantDocs.some(d=>d.id===id))return {error:"Document or classification unavailable."};
+    setCovenantDocs(prev=>prev.map(d=>d.id===id?{...d,documentCategory}:d));
+    return {message:"Classification saved."};
   };
   const handleAddDocument = (doc) =>
     setCovenantDocs((prev) => {
@@ -8605,6 +8720,7 @@ const handleSaveModuleSettings = draft => {
     ...(canEditBranding(user,adminAccessGrades,adminAccessEntries)?[{id:"records",label:"Records Management",icon:React.createElement(Icon.database,null)}]:[]),
     { id:"hub", label:"Community Home", icon:React.createElement(Icon.dash,null) },
     { id:"home", label:brandingSettings.overviewTitle, icon:<Icon.home/> },
+    { id:"architecture", label:"Architectural Review", icon:<Icon.home/> },
     { id:"documents", label:brandingSettings.documentsLabel, icon:<Icon.doc/> },
     { id:"comparison", label:brandingSettings.comparisonLabel, icon:<Icon.compare/> },
     { id:"proposed", label:"Covenant Unification", icon:<Icon.star/> },
@@ -8615,11 +8731,12 @@ const handleSaveModuleSettings = draft => {
     { id:"comments", label:brandingSettings.commentsLabel, icon:<Icon.chat/> },
     { id:"dashboard", label:brandingSettings.dashboardLabel, icon:<Icon.dash/> },
     ...(user.isAdmin ? [{ id:"admin-votes", label:"Administration", icon:<Icon.lock/> }] : []),
-  ].filter(item=>modulePageEnabled(item.id,moduleSettings.modules,moduleSettings.governance,eligibleCovenantCount(covenantDocs)));
+  ].filter(item=>modulePageEnabled(item.id,moduleSettings.modules,moduleSettings.governance,eligibleCovenantCount(governingDocs)));
 
   const pageTitles = {
     hub:"Community Home",
     records:"Records Management",
+    architecture:"Architectural Review",
     home:brandingSettings.overviewTitle,
     documents:brandingSettings.documentsLabel !== DEFAULT_BRANDING_SETTINGS.documentsLabel ? brandingSettings.documentsLabel : "CC&R Documents",
     comparison:brandingSettings.comparisonLabel !== DEFAULT_BRANDING_SETTINGS.comparisonLabel ? brandingSettings.comparisonLabel : "Side-by-side comparison",
@@ -8758,20 +8875,21 @@ const handleSaveModuleSettings = draft => {
           )}
           {page === "hub" && <ManagementHome brandingSettings={brandingSettings} navItems={navItems} adminSections={adminSections} isAdmin={user.isAdmin} navigateToPage={navigateToPage} layout={selectedLayout} totalLots={totalLots} stats={stats} sharedDataErr={sharedDataErr}/>}
           {page === "records" && canEditBranding(user,adminAccessGrades,adminAccessEntries) && <RecordsManagementPage/>}
-          {page === "home" && <CommunityOverview stats={stats} totalLots={totalLots} documentCount={eligibleCovenantCount(covenantDocs)} settings={moduleSettings} operationalStats={operationalStats}/>}
-          {page === "admin-modules" && canEditBranding(user,adminAccessGrades,adminAccessEntries) && <><AdminCovenantReviewPanel/><AdminModulesPage settings={moduleSettings} onSave={handleSaveModuleSettings} onReset={handleResetModuleSettings} documentCount={eligibleCovenantCount(covenantDocs)}/></>}
+          {page === "architecture" && <ArchitecturalReviewPage docs={covenantDocs} isAdmin={user.isAdmin} onClassify={handleClassifyDocument} navigateToPage={navigateToPage}/>}
+          {page === "home" && <CommunityOverview stats={stats} totalLots={totalLots} documentCount={eligibleCovenantCount(governingDocs)} settings={moduleSettings} operationalStats={operationalStats} votes={votes} comments={comments} navigateToPage={navigateToPage} publishedReview={covenantPublishedReview} sharedDataErr={sharedDataErr} lastSharedRefreshAt={lastSharedRefreshAt}/>}
+          {page === "admin-modules" && canEditBranding(user,adminAccessGrades,adminAccessEntries) && <><AdminCovenantReviewPanel/><AdminModulesPage settings={moduleSettings} onSave={handleSaveModuleSettings} onReset={handleResetModuleSettings} documentCount={eligibleCovenantCount(governingDocs)}/></>}
           
           {page === "admin-branding" && canEditBranding(user,adminAccessGrades,adminAccessEntries) && <AdminBrandingPage brandingSettings={brandingSettings} onSaveBranding={handleSaveBranding} onResetBranding={handleResetBranding}/>}
-          {page === "documents" && modulePageEnabled("documents",moduleSettings.modules,moduleSettings.governance,eligibleCovenantCount(covenantDocs)) && <><ReviewPublishedSection kind="documents" record={publishedReview}/><DocumentsPage docs={covenantDocs} publishedReview={publishedReview}/></>}
-          {page === "comparison" && modulePageEnabled("comparison",moduleSettings.modules,moduleSettings.governance,eligibleCovenantCount(covenantDocs)) && <ComparisonPage docs={covenantDocs} publishedReview={publishedReview}/>}
-          {page === "proposed" && modulePageEnabled("proposed",moduleSettings.modules,moduleSettings.governance,eligibleCovenantCount(covenantDocs)) && <ConsolidationWorkspace settings={moduleSettings} navigateToPage={navigateToPage} docs={covenantDocs} stats={stats} operationalStats={operationalStats} totalLots={totalLots} publishedReview={publishedReview} comparisonAnalysis={buildUploadDrivenAnalysisModel(covenantDocs)} sharedDataErr={sharedDataErr} lastSharedRefreshAt={lastSharedRefreshAt}/>}
-          {page === "risks" && modulePageEnabled("risks",moduleSettings.modules,moduleSettings.governance,eligibleCovenantCount(covenantDocs)) && !modulePageEnabled("comparison",moduleSettings.modules,moduleSettings.governance,eligibleCovenantCount(covenantDocs)) && <CovenantAssessmentWorkspace documentCount={eligibleCovenantCount(covenantDocs)} navigateToPage={navigateToPage}/>}
-          {page === "risks" && modulePageEnabled("risks",moduleSettings.modules,moduleSettings.governance,eligibleCovenantCount(covenantDocs)) && modulePageEnabled("comparison",moduleSettings.modules,moduleSettings.governance,eligibleCovenantCount(covenantDocs)) && <><CovenantReportButton docs={covenantDocs} record={publishedReview}/><ReviewPublishedSection kind="risks" record={publishedReview}/>{publishedReview?.state!=="published"&&<RisksPage docs={covenantDocs}/>}</>}
+          {page === "documents" && modulePageEnabled("documents",moduleSettings.modules,moduleSettings.governance,eligibleCovenantCount(governingDocs)) && <><ReviewPublishedSection kind="documents" record={covenantPublishedReview}/><DocumentsPage docs={governingDocs} publishedReview={covenantPublishedReview}/></>}
+          {page === "comparison" && modulePageEnabled("comparison",moduleSettings.modules,moduleSettings.governance,eligibleCovenantCount(governingDocs)) && <ComparisonPage docs={governingDocs} publishedReview={covenantPublishedReview}/>}
+          {page === "proposed" && modulePageEnabled("proposed",moduleSettings.modules,moduleSettings.governance,eligibleCovenantCount(governingDocs)) && <ConsolidationWorkspace settings={moduleSettings} navigateToPage={navigateToPage} docs={governingDocs} stats={stats} operationalStats={operationalStats} totalLots={totalLots} publishedReview={covenantPublishedReview} comparisonAnalysis={buildUploadDrivenAnalysisModel(governingDocs)} sharedDataErr={sharedDataErr} lastSharedRefreshAt={lastSharedRefreshAt}/>}
+          {page === "risks" && modulePageEnabled("risks",moduleSettings.modules,moduleSettings.governance,eligibleCovenantCount(governingDocs)) && !modulePageEnabled("comparison",moduleSettings.modules,moduleSettings.governance,eligibleCovenantCount(governingDocs)) && <CovenantAssessmentWorkspace documentCount={eligibleCovenantCount(governingDocs)} navigateToPage={navigateToPage}/>}
+          {page === "risks" && modulePageEnabled("risks",moduleSettings.modules,moduleSettings.governance,eligibleCovenantCount(governingDocs)) && modulePageEnabled("comparison",moduleSettings.modules,moduleSettings.governance,eligibleCovenantCount(governingDocs)) && <><CovenantReportButton docs={governingDocs} record={covenantPublishedReview}/><ReviewPublishedSection kind="risks" record={covenantPublishedReview}/>{covenantPublishedReview?.state!=="published"&&<RisksPage docs={governingDocs}/>}</>}
           {page === "voting" && modulePageEnabled("voting",moduleSettings.modules) && <VotingWorkspace settings={moduleSettings} navigateToPage={navigateToPage}/>}
-          {page === "str" && modulePageEnabled("str",moduleSettings.modules,moduleSettings.governance,eligibleCovenantCount(covenantDocs)) && <STRPage user={user} votes={votes} voteLedger={voteLedger} onVote={handleVote} totalLots={totalLots} votesNeeded={votesNeeded}/>}
+          {page === "str" && modulePageEnabled("str",moduleSettings.modules,moduleSettings.governance,eligibleCovenantCount(governingDocs)) && <STRPage user={user} votes={votes} voteLedger={voteLedger} onVote={handleVote} totalLots={totalLots} votesNeeded={votesNeeded}/>}
           {page === "profile" && !user.isAdmin && <ProfilePage user={user} voteLedger={voteLedger} onUpdateProfile={handleUpdateProfile} onChangeVotingPassword={handleChangeVotingPassword}/>}
-          {page === "comments" && modulePageEnabled("comments",moduleSettings.modules,moduleSettings.governance,eligibleCovenantCount(covenantDocs)) && <CommentsPage user={user} comments={comments} onAdd={handleAddComment} onUpdate={handleUpdateComment} onDelete={handleDeleteComment}/>}
-          {page === "dashboard" && modulePageEnabled("dashboard",moduleSettings.modules) && <CommunityOverview stats={stats} totalLots={totalLots} documentCount={eligibleCovenantCount(covenantDocs)} settings={moduleSettings} operationalStats={operationalStats}/>}
+          {page === "comments" && modulePageEnabled("comments",moduleSettings.modules,moduleSettings.governance,eligibleCovenantCount(governingDocs)) && <CommentsPage user={user} comments={comments} onAdd={handleAddComment} onUpdate={handleUpdateComment} onDelete={handleDeleteComment}/>}
+          {page === "dashboard" && modulePageEnabled("dashboard",moduleSettings.modules) && <CommunityOverview stats={stats} totalLots={totalLots} documentCount={eligibleCovenantCount(governingDocs)} settings={moduleSettings} operationalStats={operationalStats} votes={votes} comments={comments} navigateToPage={navigateToPage} publishedReview={covenantPublishedReview} sharedDataErr={sharedDataErr} lastSharedRefreshAt={lastSharedRefreshAt} dashboard={true}/>}
           {((page === "admin-votes" && user.isAdmin) || (page === "admin-database" && canEditBranding(user, adminAccessGrades, adminAccessEntries))) && (
             <AdminVotingPage
               key={page}
