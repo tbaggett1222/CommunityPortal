@@ -14,7 +14,7 @@ for(const file of ['app.js','src/App.tsx']){
   assert.match(raw,/const selectedLayout="workspace"/)
   assert.doesNotMatch(raw,/LayoutPreference|LayoutAdminSettings|CompactModuleLauncher|cp_personal_layout_v1|cp_layout_settings_v1/)
   const groups=api.portalNavigationGroups(nav,'workspace')
-  assert.equal(groups.length,2)
+  assert.equal(groups.length,3)
  })
  test(file+' governance card opens documents and detailed links stay in sidebar',()=>{
   const click=[],tree=api.ManagementHome({brandingSettings:brand,navItems:nav,adminSections:[],isAdmin:false,navigateToPage:id=>click.push(id)})
