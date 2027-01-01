@@ -59,7 +59,7 @@ async function checkIntrospectionCredentials(cfg,{fetchImpl=fetch,logger=code=>c
  const result=await verify('invalid-probe-'+rand())
  if(result)log('unexpected_active_token')
 }
-function createProbe(cfg,{fetchImpl=fetch,now=Date.now,membershipCheck=null,operationsCheck=null,registryCheck=null,databaseInfo=null,reviewCheck=null,storageCheck=null,logger=code=>console.info("CommunityPortal auth probe: "+code)}={}){
+function createProbe(cfg,{fetchImpl=fetch,now=Date.now,membershipCheck=null,operationsCheck=null,registryCheck=null,databaseInfo=null,reviewCheck=null,storageCheck=null,roleCheck=null,logger=code=>console.info("CommunityPortal auth probe: "+code)}={}){
  // Only fixed stage labels; no request data, IDs, provider messages or tokens.
  const log=code=>{try{logger(code)}catch{}}
  const tx=new Map(),results=new Map(),sessions=new Map()
@@ -121,6 +121,15 @@ function createProbe(cfg,{fetchImpl=fetch,now=Date.now,membershipCheck=null,oper
     return page(res,ok?200:503,'Secure review API — development',ok?'<p><strong>Database connection verified.</strong> The restricted review queue accepted a synthetic job, rejected a duplicate, isolated the other tenant and completed the job. All test changes were rolled back. No document data or AI calls were used.</p><p>Document storage, provider execution and publication are not enabled.</p><a href="/admin/review">Retest secure queue</a> <a href="/api/covenant-review/status">View API result</a> <a href="/session">Return</a>':'<p>Review connection unavailable. No AI or document operation was performed.</p><a href="/session">Return</a>')
    }
 
+   if(view==='roles'){
+    let result=null
+    try{result=await roleCheck(identity)}catch{}
+    if(record.exp<=now()||sessions.get(key)!==record)return denied()
+    const {validRoleCheck,renderRoleCheck}=require('./support-role-check.cjs')
+    const verified=validRoleCheck(result)
+    log(verified?'synthetic_roles_verified':'synthetic_roles_unavailable')
+    return page(res,verified?200:503,'Roles &amp; Permissions — development',renderRoleCheck(result))
+   }
    if(view==='storage'){
     const result=await storageCheck(identity)
     if(record.exp<=now()||sessions.get(key)!==record)return denied()
@@ -129,7 +138,7 @@ function createProbe(cfg,{fetchImpl=fetch,now=Date.now,membershipCheck=null,oper
      verified?'<p><strong>Private storage verified.</strong> A synthetic PDF was uploaded and downloaded with matching SHA-256; overwrite and anonymous access were denied.</p><p>No real documents, malware scans or AI calls were performed.</p><a href="/session">Return</a>':
      '<p>Private storage test '+(result?'partially verified. Upload: '+(result.upload===true?'passed':'unverified')+'; integrity: '+(result.integrity===true?'passed':'unverified')+'; overwrite denial: '+(result.overwriteDenied===true?'passed':'unverified')+'; anonymous access denial: '+(result.privateRead===true?'passed':'unverified'):'unavailable')+'. No real documents or AI calls were used.</p><a href="/session">Return</a>')
    }
-   if(view==='admin')return page(res,200,'Administration Center',renderAdministrationCenter({registryEnabled:!!registryCheck,databaseEnabled:!!databaseInfo}))
+   if(view==='admin')return page(res,200,'Administration Center',renderAdministrationCenter({registryEnabled:!!registryCheck,databaseEnabled:!!databaseInfo})+(roleCheck?'<p><a href="/admin/roles">Roles &amp; Permissions</a></p>':''))
    if(view==='database'){
     const [ops,registry]=await Promise.allSettled([Promise.resolve().then(()=>operationsCheck(identity)),typeof registryCheck==='function'?Promise.resolve().then(()=>registryCheck(identity)):Promise.resolve(null)])
     if(record.exp<=now()||sessions.get(key)!==record){void revokeSession(key,record);return denied()}
@@ -167,7 +176,7 @@ function createProbe(cfg,{fetchImpl=fetch,now=Date.now,membershipCheck=null,oper
     }
     return page(res,200,'Test HOA operational summary','<p>Synthetic development records only.</p><p>Total active lots: '+summary.totalLots+'</p><p>Contacted lots: '+summary.contactedLots+'</p><p>Not contacted: '+summary.notContactedLots+'</p><a href="/session">Return to session</a>')
    }
-   return page(res,200,'Development session active','<p>Test identity and active test HOA membership verified. Access to the other test HOA remains denied.</p><p>No real HOA data or AI are available. This short session expires automatically.</p><a href="/session">Recheck session</a> '+(operationsCheck?'<a href="/dashboard">Open development dashboard</a> <a href="/session/operations">View test HOA summary</a> ':'')+(databaseInfo?'<a href="/admin">Administration Center</a> ':'')+(registryCheck?'<a href="/admin/registry">Manage test residents and lots</a> ':'')+(reviewCheck?'<a href="/admin/review">Test secure review API</a> ':'')+(storageCheck?'<a href="/admin/storage">View private storage test</a> ':'')+'<form method="post" action="/session/logout" style="display:inline"><button>Sign out</button></form>')
+   return page(res,200,'Development session active','<p>Test identity and active test HOA membership verified. Access to the other test HOA remains denied.</p><p>No real HOA data or AI are available. This short session expires automatically.</p><a href="/session">Recheck session</a> '+(operationsCheck?'<a href="/dashboard">Open development dashboard</a> <a href="/session/operations">View test HOA summary</a> ':'')+(databaseInfo?'<a href="/admin">Administration Center</a> ':'')+(registryCheck?'<a href="/admin/registry">Manage test residents and lots</a> ':'')+(reviewCheck?'<a href="/admin/review">Test secure review API</a> ':'')+(storageCheck?'<a href="/admin/storage">View private storage test</a> ':'')+(roleCheck?'<a href="/admin/roles">Test roles and permissions</a> ':'')+'<form method="post" action="/session/logout" style="display:inline"><button>Sign out</button></form>')
   }catch{void revokeSession(key,record);return denied()}
   finally{record.busy=false}
  }
@@ -195,6 +204,7 @@ function createProbe(cfg,{fetchImpl=fetch,now=Date.now,membershipCheck=null,oper
    return page(res,200,'CommunityPortal Development','<p>Verify secure sign-in with the test account. No HOA records or live AI services are available.</p><form method="post" action="/auth/login"><button>Test ZITADEL sign-in</button></form>'+ (sessionEnabled?'<p>Or test a short server-side session using the same test identity.</p><form method="post" action="/auth/session/login"><button>Test secure session</button></form>':''),cfg.issuer)
   }
   if(sessionEnabled&&req.method==='GET'&&req.url==='/session')return sessionPage(req,res)
+  if(sessionEnabled&&typeof roleCheck==='function'&&req.method==='GET'&&req.url==='/admin/roles')return sessionPage(req,res,'roles')
   if(sessionEnabled&&typeof storageCheck==='function'&&req.method==='GET'&&req.url==='/admin/storage')return sessionPage(req,res,'storage')
   if(sessionEnabled&&typeof reviewCheck==='function'&&req.method==='GET'&&req.url==='/admin/review')return sessionPage(req,res,'review')
   if(sessionEnabled&&typeof reviewCheck==='function'&&req.method==='GET'&&req.url==='/api/covenant-review/status')return sessionPage(req,res,'review-api')
