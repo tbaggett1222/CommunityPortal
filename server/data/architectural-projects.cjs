@@ -7,11 +7,12 @@ const STAGES=Object.freeze({
  incomplete_submission:Object.freeze(['submitted','withdrawn']),
  revision_requested:Object.freeze(['submitted','withdrawn']),
  approved:Object.freeze(['construction','withdrawn']),
- construction:Object.freeze(['inspection','incomplete_requirements','non_compliant']),
- inspection:Object.freeze(['construction','incomplete_requirements','non_compliant','completed']),
- incomplete_requirements:Object.freeze(['construction','non_compliant']),
- non_compliant:Object.freeze(['construction','incomplete_requirements']),
- completed:Object.freeze([]),declined:Object.freeze([]),withdrawn:Object.freeze([])
+ construction:Object.freeze(['inspection','incomplete_requirements','non_compliant','site_requirements_outstanding']),
+ inspection:Object.freeze(['construction','incomplete_requirements','non_compliant','site_requirements_outstanding','completed']),
+ incomplete_requirements:Object.freeze(['construction','non_compliant','site_requirements_outstanding']),
+ non_compliant:Object.freeze(['construction','incomplete_requirements','site_requirements_outstanding']),
+ site_requirements_outstanding:Object.freeze(['inspection']),
+ completed:Object.freeze(['site_requirements_outstanding']),declined:Object.freeze([]),withdrawn:Object.freeze([])
 })
 const TYPES=['new_build','addition','exterior_change']
 function str(value,max,min=1){
