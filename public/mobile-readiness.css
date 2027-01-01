@@ -24,6 +24,12 @@
 }
 
 /* Consolidated workspace cards: keyboard and pointer affordances. */
-.portal-module-card:hover { box-shadow: 0 3px 12px rgba(26,57,42,.10); }
+.portal-module-card { transition: box-shadow 160ms ease; }
+@media (hover: hover) {
+  .portal-module-card:hover { box-shadow: 0 5px 14px rgba(0,0,0,.20); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .portal-module-card { transition: none; }
+}
 .portal-module-card:focus-visible { outline: 3px solid var(--portal-brand-primary, #254f40); outline-offset: 3px; }
 .portal-module-card > span[aria-hidden="true"] > svg { width: 26px; height: 26px; }
