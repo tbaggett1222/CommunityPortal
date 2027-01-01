@@ -2,7 +2,7 @@
 CREATE TABLE public.communityportal_acc_policies (
  tenant_id text NOT NULL CHECK (tenant_id ~ '^[A-Za-z0-9_-]{1,60}$'),
  policy_version integer NOT NULL CHECK (policy_version >= 1),
- policy jsonb NOT NULL CHECK (jsonb_typeof(policy) = 'object'),
+ policy jsonb NOT NULL CHECK (jsonb_typeof(policy) = 'object' AND (policy->>'approvalMode') IS NOT DISTINCT FROM 'majority'),
  created_by uuid NOT NULL,
  created_at timestamptz NOT NULL DEFAULT now(),
  PRIMARY KEY (tenant_id,policy_version)
