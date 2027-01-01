@@ -2,12 +2,15 @@
 const {randomUUID}=require('node:crypto')
 const {validId,version}=require('./document-catalog.cjs')
 const STAGES=Object.freeze({
- submitted:Object.freeze(['under_review','withdrawn']),
- under_review:Object.freeze(['revision_requested','approved','declined','withdrawn']),
+ submitted:Object.freeze(['under_review','incomplete_submission','withdrawn']),
+ under_review:Object.freeze(['incomplete_submission','revision_requested','approved','declined','withdrawn']),
+ incomplete_submission:Object.freeze(['submitted','withdrawn']),
  revision_requested:Object.freeze(['submitted','withdrawn']),
  approved:Object.freeze(['construction','withdrawn']),
- construction:Object.freeze(['inspection']),
- inspection:Object.freeze(['construction','completed']),
+ construction:Object.freeze(['inspection','incomplete_requirements','non_compliant']),
+ inspection:Object.freeze(['construction','incomplete_requirements','non_compliant','completed']),
+ incomplete_requirements:Object.freeze(['construction','non_compliant']),
+ non_compliant:Object.freeze(['construction','incomplete_requirements']),
  completed:Object.freeze([]),declined:Object.freeze([]),withdrawn:Object.freeze([])
 })
 const TYPES=['new_build','addition','exterior_change']
