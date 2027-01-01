@@ -1,0 +1,16 @@
+#root .single-section-review{margin-top:20px;color:#19372d;min-width:0}
+#root .single-section-review h3{font:700 20px/1.3 Georgia,serif;margin:0 0 8px}
+#root .single-section-review p{color:#555f58;font-size:14px;line-height:1.55;margin:8px 0 13px}
+#root .single-section-scroll{max-width:100%;overflow:auto;border:1px solid #d4d8d1;border-radius:8px}
+#root .single-section-scroll:focus-visible{outline:2px solid #34634b;outline-offset:2px}
+#root .single-section-review table{width:100%;min-width:720px;border-collapse:collapse;table-layout:fixed;font-size:14px;text-align:left}
+#root .single-section-review th,#root .single-section-review td{padding:12px;vertical-align:top;line-height:1.5;overflow-wrap:anywhere}
+#root .single-section-review thead th{color:#fff;background:#19372d;font-weight:650}
+#root .single-section-review thead th:first-child{width:25%}
+#root .single-section-review thead th:nth-child(2){width:15%}
+#root .single-section-review thead th:nth-child(3){width:27%}
+#root .single-section-review thead th:nth-child(4){width:14%}
+#root .single-section-review tbody tr{border-top:1px solid #d4d8d1}
+#root .single-section-review tbody tr:nth-child(even){background:#f5f3ee}
+#root .single-section-review tbody th{font-weight:650}
+#root .single-section-unknown{color:#606860;font-weight:600}
