@@ -73,3 +73,29 @@ no secure campaign-specific tracking, adopted draft, formal ballot or attorney
 approval is implied. Production requires versioned tenant configuration, scoped
 campaign progress and engagement, secure shared data, and controlled ballot
 publication; the preview does not write or migrate database records.
+
+## Architectural Review & Falling Waters-style dashboards
+The Architectural Review tile is now available in the existing preview for
+owner-visible ACC guidelines and building requirements. Clearly labeled legacy
+uploads appear automatically; an administrator can confirm or override their
+type without deleting or uploading the original again. Document tools offers
+an explicit type selector for new uploads. The governing-document inventory,
+counts, preliminary comparison and report inputs exclude architectural
+records. When architectural records exist, unmatched published assessment data
+is withheld rather than represented as a verified analysis of the new scope.
+Local PDF/text originals may be opened in a new tab and printed using the
+document viewer; supported Word documents may be downloaded. HTTPS fallback
+links may be opened. The current static library stores data in this browser;
+do not upload restricted applications, invoices or private records. No
+malware scan or secure cross-device publication is implied. ACC application
+intake and approvals remain future secure workflow features.
+
+Community Overview and Community Dashboard follow the Falling Waters
+management dashboard pattern: registration, engagement, lot activity,
+outreach coverage and governance. The dashboard adds outreach targets and
+existing STR preference counts only when explicitly enabled. The unification
+roadmap is shown only when its two-record and administrator opt-in gates are
+met. No hardcoded campaign milestone, completed legal review or formal
+adoption is inferred from upload or account counts. Community-wide metrics
+are not campaign-specific; shared data refresh status is shown and the secure
+campaign data path remains a production prerequisite.
