@@ -4,12 +4,15 @@ const fs=require('node:fs')
 const path=require('node:path')
 const vm=require('node:vm')
 const root=path.resolve(__dirname,'..')
+const rawHomeRoute=code=>code.slice(code.lastIndexOf('page === "home" &&'),code.lastIndexOf('page === "home" &&')+280)
+const h=(type,props,...children)=>({type,props,children:children.flat(Infinity).filter(x=>x!=null&&x!==false)})
+const nodes=(n,type)=>n&&typeof n==="object"?[...(n.type===type?[n]:[]),...n.children.flatMap(c=>nodes(c,type))]:[]
 for(const [label,file] of [['standalone','app.js'],['React source','src/App.tsx']]){
   const code=fs.readFileSync(path.join(root,file),'utf8')
   if(label==='standalone')new vm.Script(code)
   const start=code.indexOf('const MODULE_PREVIEW_STORAGE'),end=code.indexOf('function AdminModulesPage',start)
   assert.ok(start>=0&&end>start)
-  const f=vm.runInNewContext(code.slice(start,end)+';({defaultModulePreview,normalizeModulePreview,validateModulePreview,modulePageEnabled,toAiSettingsPreview,catalogModels,recommendedModel,isCatalogModel,normalizeGovernancePreview,eligibleCovenantCount})')
+  const f=vm.runInNewContext(code.slice(start,end)+';({defaultModulePreview,normalizeModulePreview,validateModulePreview,modulePageEnabled,toAiSettingsPreview,catalogModels,recommendedModel,isCatalogModel,normalizeGovernancePreview,eligibleCovenantCount,ConsolidationWorkspace})',{React:{createElement:h},import_react:{default:{createElement:h}},C:{forest:"#18372c"},S:{card:{},btn:()=>({}),alert:()=>({})}})
   test(label+' preserves existing modules and blocks hidden routes',()=>{
     const d=f.defaultModulePreview()
     assert.equal(d.modules.core,true);assert.equal(d.modules.ai,false)
@@ -36,6 +39,33 @@ for(const [label,file] of [['standalone','app.js'],['React source','src/App.tsx'
     d.governance.assessment=false;assert.equal(gate('risks'),false);assert.equal(gate('documents'),true)
     assert.equal(f.eligibleCovenantCount([{id:'one'},{id:'one'},{id:'two'},{}]),2)
     assert.equal(f.normalizeModulePreview({modules:{unity:true,vote:true}}).governance.legacyCampaign,false)
+  })
+  test(label+' dedicated unification dashboard follows current records and optional issues',()=>{
+    const settings=f.defaultModulePreview()
+    assert.equal(settings.governance.unificationStrIssue,false)
+    settings.governance=f.normalizeGovernancePreview({structure:'multiple',comparison:true,consolidation:true,unificationStrIssue:true})
+    assert.equal(settings.governance.unificationStrIssue,true)
+    assert.equal(f.normalizeGovernancePreview({...settings.governance,consolidation:false}).unificationStrIssue,false)
+    const args={settings,docs:[{id:'a',title:'First'},{id:'a',title:'First'},{id:'b',title:'Second'},{id:'c',title:'Third'},{id:'d',title:'Fourth'}],stats:{registeredUsers:7,totalVotesCast:3},operationalStats:{contactedLots:5},totalLots:20,sharedDataErr:'offline'}
+    const clicks=[]
+    let tree=f.ConsolidationWorkspace({...args,navigateToPage:id=>clicks.push(id)})
+    let printed=JSON.stringify(tree)
+    assert.match(printed,/Fourth/);assert.match(printed,/Short-term rental/);assert.match(printed,/Shared sync unavailable/)
+    assert.match(printed,/No approved assessment available/);assert.doesNotMatch(printed,/Lots with legacy preference response/)
+    const values=nodes(tree,'strong').map(n=>n.children[0])
+    assert.deepEqual(Array.from(values),[4,20,5,7])
+    for(const b of nodes(tree,'button'))b.props.onClick()
+    assert.ok(clicks.includes('comparison')&&clicks.includes('risks')&&clicks.includes('comments'))
+    assert.ok(!clicks.includes('str'))
+    settings.governance.unificationStrIssue=false;settings.governance.legacyCampaign=true
+    settings.modules.connect=false;settings.governance.assessment=false
+    tree=f.ConsolidationWorkspace({...args,navigateToPage:id=>clicks.push(id)})
+    printed=JSON.stringify(tree)
+    assert.doesNotMatch(printed,/Short-term rental \(STR\) policy/)
+    assert.match(printed,/Lots with legacy preference response/)
+    const labels=nodes(tree,'button').map(b=>b.children[0])
+    assert.ok(labels.includes('Open legacy preference survey'));assert.ok(!labels.includes('Risk of inaction')&&!labels.includes('Community comments'))
+    assert.doesNotMatch(rawHomeRoute(code),/modulePageEnabled\("str"/)
   })
   test(label+' hybrid task routes validate and export without credentials',()=>{
     const d=f.defaultModulePreview()
