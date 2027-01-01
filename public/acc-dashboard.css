@@ -1,0 +1,52 @@
+/* Scoped to the integrated synthetic ACC dashboard only. */
+#root .acc-dashboard{--acc-ink:#193b2e;--acc-muted:#58665e;--acc-border:#d9ded7;display:grid;gap:16px;margin:8px 0 18px;color:var(--acc-ink);min-width:0}
+#root .acc-dashboard *{box-sizing:border-box}
+#root .acc-dashboard h3{font:700 19px/1.3 Georgia,serif;color:var(--acc-ink);margin:0 0 5px}
+#root .acc-dashboard p{color:var(--acc-muted);font-size:13px;line-height:1.45;margin:0 0 8px}
+#root .acc-dashboard small{display:block;font-size:12px;color:var(--acc-muted);line-height:1.45;overflow-wrap:anywhere}
+#root .acc-dash-heading{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+#root .acc-dash-heading p{margin:0}
+#root .acc-dash-metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+#root .acc-dashboard button{font:inherit;cursor:pointer;min-width:0;white-space:normal;color:var(--acc-ink);background:white;overflow-wrap:anywhere}
+#root .acc-dash-kpi{border:1px solid var(--acc-border);border-radius:10px;min-height:126px;text-align:left;display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:7px;padding:15px}
+#root .acc-dash-kpi:hover,#root .acc-dash-kpi[aria-pressed="true"]{border-color:#739681;background:#f0f6f0}
+#root .acc-dash-kpi.acc-dash-caution{border-color:#dcbf83;background:#fffbf2}
+#root .acc-dash-kpi.acc-dash-caution .acc-dash-number{color:#986719}
+#root .acc-dash-label{font-weight:700;font-size:14px;line-height:1.3}
+#root .acc-dash-number{font:700 36px/1 Georgia,serif;font-variant-numeric:tabular-nums}
+#root .acc-dash-note{font-size:12px;color:var(--acc-muted);line-height:1.3}
+#root .acc-dash-columns{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;align-items:start}
+#root .acc-dash-panel{background:#fff;border:1px solid var(--acc-border);border-radius:10px;padding:15px;min-width:0;display:grid;gap:8px}
+#root .acc-dash-panel[hidden]{display:none!important}
+#root .acc-dash-panel h3{margin-bottom:0}
+#root .acc-dash-action{min-height:44px;padding:9px 12px;border:1px solid #759085;border-radius:7px;font-weight:650!important;font-size:13px!important}
+#root .acc-dash-action:hover{background:#eef4ee}
+#root .acc-dash-stage{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(25px,1fr) 25px;align-items:center;gap:8px;min-height:37px;padding:4px 0;border:0;text-align:left;font-size:12px!important}
+#root .acc-dash-stage:hover{background:#f6f7f4}
+#root .acc-dash-track{display:block;background:#e8ede7;border-radius:4px;height:9px;overflow:hidden}
+#root .acc-dash-fill{display:block;height:100%;background:#4c7a62;border-radius:4px}
+#root .acc-dash-stage-count{text-align:right;font-weight:700;font-variant-numeric:tabular-nums}
+#root .acc-dash-row,#root .acc-dash-watch{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;padding:8px 0;border:0;border-bottom:1px solid #e9ece7;text-align:left;min-width:0}
+#root .acc-dash-row>div,#root .acc-dash-watch>div{flex:1;min-width:120px}
+#root .acc-dash-row strong,#root .acc-dash-watch strong{font-size:13px;display:block;line-height:1.35}
+#root .acc-dash-watch:hover{background:#f6f7f4}
+#root .acc-dash-status{display:inline-block;font-size:11px;font-weight:650;padding:5px 8px;border-radius:6px;line-height:1.3}
+#root .acc-dash-status.is-open{background:#fff2d4;color:#774c08}
+#root .acc-dash-status.is-overdue{background:#fee8e5;color:#9c2f29}
+#root .acc-dash-empty{padding:12px;background:#f5f7f4;border-radius:7px}
+#root .acc-dash-filter-list{max-height:420px;overflow:auto}
+#root .acc-dashboard button:focus-visible{outline:3px solid #3f7455;outline-offset:2px}
+#root section[aria-label="Architectural Review"] section[data-acc-dashboard-ready] [data-acc-native-metric]{display:none!important}
+#root section[aria-label="Architectural Review"] section[data-acc-dashboard-ready] > div[data-acc-utilities]{grid-template-columns:repeat(4,minmax(0,1fr))!important;gap:10px!important}
+#root section[aria-label="Architectural Review"] section[data-acc-dashboard-ready] > div[data-acc-utilities] > button{min-height:78px!important;padding:12px!important}
+@media(max-width:1050px){
+ #root .acc-dash-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}
+ #root section[aria-label="Architectural Review"] section[data-acc-dashboard-ready] > div[data-acc-utilities]{grid-template-columns:repeat(2,minmax(0,1fr))!important}
+}
+@media(max-width:700px){
+ #root .acc-dash-columns{grid-template-columns:minmax(0,1fr)}
+ #root .acc-dash-kpi{min-height:112px;padding:11px}
+ #root .acc-dash-number{font-size:30px}
+}
+@media(max-width:360px){#root .acc-dash-metrics{grid-template-columns:minmax(0,1fr)}}
+@media print{#root .acc-dashboard button{color:#193b2e!important;break-inside:avoid}#root .acc-dash-panel{break-inside:avoid}}
