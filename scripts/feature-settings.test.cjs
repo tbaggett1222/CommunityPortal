@@ -12,7 +12,7 @@ for(const [label,file] of [['standalone','app.js'],['React source','src/App.tsx'
   if(label==='standalone')new vm.Script(code)
   const start=code.indexOf('const MODULE_PREVIEW_STORAGE'),end=code.indexOf('function AdminModulesPage',start)
   assert.ok(start>=0&&end>start)
-  const f=vm.runInNewContext(code.slice(start,end)+';({defaultModulePreview,normalizeModulePreview,validateModulePreview,modulePageEnabled,toAiSettingsPreview,catalogModels,recommendedModel,isCatalogModel,normalizeGovernancePreview,eligibleCovenantCount,ConsolidationWorkspace})',{React:{createElement:h},import_react:{default:{createElement:h}},C:{forest:"#18372c"},S:{card:{},btn:()=>({}),alert:()=>({})}})
+  const f=vm.runInNewContext(code.slice(start,end)+';({defaultModulePreview,normalizeModulePreview,validateModulePreview,modulePageEnabled,toAiSettingsPreview,catalogModels,recommendedModel,isCatalogModel,normalizeGovernancePreview,eligibleCovenantCount,ConsolidationWorkspace,CommunityOverview})',{React:{createElement:h},import_react:{default:{createElement:h}},C:{forest:"#18372c"},S:{card:{},btn:()=>({}),alert:()=>({})}})
   test(label+' preserves existing modules and blocks hidden routes',()=>{
     const d=f.defaultModulePreview()
     assert.equal(d.modules.core,true);assert.equal(d.modules.ai,false)
@@ -66,6 +66,22 @@ for(const [label,file] of [['standalone','app.js'],['React source','src/App.tsx'
     const labels=nodes(tree,'button').map(b=>b.children[0])
     assert.ok(labels.includes('Open legacy preference survey'));assert.ok(!labels.includes('Risk of inaction')&&!labels.includes('Community comments'))
     assert.doesNotMatch(rawHomeRoute(code),/modulePageEnabled\("str"/)
+  })
+  test(label+' overview and dashboard show real engagement and only activated campaign',()=>{
+    const settings=f.defaultModulePreview()
+    const args={settings,stats:{registeredUsers:12,engagedUsers:5,loggedInLots:10,commentedLots:3,totalVotesCast:2},totalLots:20,documentCount:3,operationalStats:{contactedLots:8,uncontactedLots:12},comments:[{}],votes:{eliminate:1,permit:1,undecided:0}}
+    const normal=f.CommunityOverview(args), normalText=JSON.stringify(normal)
+    assert.match(normalText,/Registered accounts/);assert.match(normalText,/Engaged accounts/);assert.match(normalText,/8 \/ 20 · 40%/)
+    assert.doesNotMatch(normalText,/Covenant Unification — campaign roadmap|Legacy preference responses|Existing STR preference survey/)
+    settings.governance={structure:'multiple',comparison:true,consolidation:true,assessment:true,unificationStrIssue:true,legacyCampaign:false}
+    const clicks=[];const dashboard=f.CommunityOverview({...args,dashboard:true,navigateToPage:id=>clicks.push(id)})
+    let printed=JSON.stringify(dashboard);assert.match(printed,/Outreach targets/);assert.match(printed,/Covenant Unification — campaign roadmap/);assert.match(printed,/Short-term rental policy is included/);assert.doesNotMatch(printed,/Existing STR preference survey/)
+    for(const b of nodes(dashboard,'button'))b.props.onClick()
+    assert.ok(clicks.includes('proposed'))
+    settings.governance.legacyCampaign=true
+    printed=JSON.stringify(f.CommunityOverview({...args,dashboard:true}))
+    assert.match(printed,/Existing STR preference survey/);assert.match(printed,/Historic preference responses only/)
+    assert.doesNotMatch(JSON.stringify(f.CommunityOverview({...args,documentCount:1})),/Covenant Unification — campaign roadmap/)
   })
   test(label+' hybrid task routes validate and export without credentials',()=>{
     const d=f.defaultModulePreview()
