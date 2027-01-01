@@ -29,6 +29,7 @@ test('one covenant review with verified state, county and city sources; never cr
  assert.equal(r.summary.state,'available');assert.equal(r.status,'ready_for_review');assert.equal(r.compliance.determination,'not_determined');assert.equal(r.compliance.status,'review_required')
  assert.deepEqual(s.calls.map(c=>c.task),['extraction','conflicts','missing_provisions','risk_review','legal_research','legal_research','legal_research'])
  assert.equal(r.compliance.legalSources.length,3);assert.equal(r.published,false)
+ assert.equal(r.sectionTable.rows.length,1);assert.equal(r.sectionTable.rows[0].coverage,'source_observations');assert.equal(r.sectionTable.published,false)
 })
 test('unverified legal sources remain not assessed; internal document findings can still be produced',async()=>{
  const b=structuredClone(bundle);b.authorities[0].text='tampered'

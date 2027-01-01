@@ -3,6 +3,7 @@
 const {createHash}=require('node:crypto')
 const {validateInput,parseResults}=require('./orchestrator.cjs')
 const {TOPICS,RISK_TOPICS,PROFILE_ID}=require('./covenant-profile.cjs')
+const {buildSingleSectionTable}=require('./single-section-table.cjs')
 const {buildExecutiveSummary}=require('./document-summary.cjs')
 const {buildJurisdictionPlan,projectLegalFindings}=require('./jurisdiction-review.cjs')
 const {assessCoverage}=require('./covenant-workflow.cjs')
@@ -70,7 +71,7 @@ function createTenantSingleReview({authorize,loadBundle,tenantAiService,saveDraf
   const findings=(extraction?.report?.reports||[]).flatMap(r=>r.findings.map(f=>({...f,provider:r.provider})))
   const summary=buildExecutiveSummary(plan.document,findings,extraction?.status==='review_required')
   const draft={kind:'single_covenant_assessment_draft',version:1,mode:'single_document',document:plan.document,
-   sourceDigest:plan.sourceDigest,assessmentDate:today,summary,stages,
+   sourceDigest:plan.sourceDigest,assessmentDate:today,summary,stages,sectionTable:buildSingleSectionTable(plan,stages),
    compliance:{status:legalStatus,legalSources:plan.legal?.manifest||[],results:legalResults,requiresAttorneyReview:true,determination:'not_determined'},
    status:documentComplete&&legalStatus==='review_required'?'ready_for_review':'incomplete',requiresHumanReview:true,published:false}
   await allowed(actor,tenantId)
