@@ -55,3 +55,23 @@ the preceding gates, audit/recovery verification, and real authenticated UI test
 Review HOA-specific fees, deadline anchors, extensions, and inspection/occupancy requirements
 with each HOA before configuration. AI review remains an optional human-reviewed future
 integration with citation and privacy controls; it cannot approve an application.
+
+### Guided synthetic test data
+
+From **Architectural Review → ACC Dashboard → Load sample projects**, an administrator
+can generate 22 fictional projects covering every defined stage, including new-build
+preliminary/final review, four existing-home improvements, active construction, required
+corrective action, final inspection, two physically complete homes with site requirements
+open (landscaping within the illustrative deadline; driveway overdue), site verification
+and final ACC clearance. Declined and withdrawn applications are included too. All scenarios
+use the existing transition/checklist functions, and each has a generated scenario label and
+status history. Example deadlines (12 months for landscaping and 3 for driveway) are test-only
+and do not modify the saved HOA policy. Dates are relative to the load date. Dashboard groups
+can overlap intentionally; completed homes with outstanding requirements appear in both
+Completed builds and Requirements & compliance.
+
+Advance a project using the visible action buttons and check required material/inspection
+items to satisfy simulated gates. Generated projects persist in the current browser only.
+Loading is idempotent and does not reset changes to existing samples or manually created
+test records; use **Remove generated samples** (confirmation required) and load again for
+a fresh scenario set. No live tenant or owner data is accessed, uploaded or seeded.

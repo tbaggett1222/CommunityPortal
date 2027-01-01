@@ -24,24 +24,12 @@ const C = {
 // ── SEED DATA ────────────────────────────────────────────────────────────────
 const SEED_COMMENTS = [];
 const COMMENTS_DATA_VERSION = 2;
-const LEGACY_SAMPLE_COMMENT_KEYS = new Set([
-  "Lot 12|Resident A|Aug 18, 2026",
-  "Lot 47|Resident B|Aug 19, 2026",
-  "Lot 88|Resident C|Aug 20, 2026",
-  "Lot 23|Resident D|Aug 21, 2026",
-  "Lot 156|Resident E|Aug 22, 2026",
-  "Lot 34|Resident F|Aug 23, 2026",
-]);
+
 
 const DEFAULT_TOTAL_LOTS = 200;
 const MAX_TOTAL_LOTS = 500;
 const MIN_TOTAL_LOTS = 1;
-const RETIRED_LOT_NUMBER_REPLACEMENTS = {
-  "26": "27R",
-  "27": "27R",
-  "28": "29R",
-  "29": "29R",
-};
+
 const MOBILE_BREAKPOINT_PX = 920;
 const MIN_LOGIN_SECRET_LENGTH = 8;
 const TWO_FACTOR_CODE_DIGITS = 6;
@@ -420,8 +408,6 @@ const store = {
 const todayLabel = () =>
   new Date().toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
 
-const isLegacySampleComment = (comment) =>
-  LEGACY_SAMPLE_COMMENT_KEYS.has(`${comment?.lot || ""}|${comment?.name || ""}|${comment?.ts || ""}`);
 
 const normalizeLotToken = (value) =>
   String(value || "")
@@ -436,8 +422,7 @@ const normalizeLotLabel = (value) => {
   if (raw.toLowerCase() === "admin") return "ADMIN";
   const token = normalizeLotToken(raw);
   if (!token) return null;
-  const canonicalToken = RETIRED_LOT_NUMBER_REPLACEMENTS[token] || token;
-  return `Lot ${canonicalToken}`;
+  return `Lot ${token}`;
 };
 
 const normalizeLoginSecret = (value) => String(value || "").trim();
@@ -458,8 +443,7 @@ const buildLotLabels = (totalLots) => {
   const lotCount = Math.max(MIN_TOTAL_LOTS, Number(totalLots) || DEFAULT_TOTAL_LOTS);
   const labels = Array.from({ length: lotCount }, (_, idx) => {
     const lotNumber = String(idx + 1);
-    const replacement = RETIRED_LOT_NUMBER_REPLACEMENTS[lotNumber];
-    return `Lot ${replacement || lotNumber}`;
+    return `Lot ${lotNumber}`;
   });
 
   labels.sort((a, b) => {
@@ -2239,8 +2223,7 @@ function LoginScreen({ onLogin, adminAccessEntries, onRequestReset, brandingSett
           <div style={{ fontSize:13, color:C.muted, marginTop:4 }}>{portalSubtitle}</div>
         </div>
         <div style={S.alert("info")}>
-          Enter your lot number(s), name, and password to access the portal. Primary voter logins lock voting rights by lot to the registered primary voter identity, preventing duplicate voting from alternate IDs.
-          Approved admin names receive admin access automatically (default bootstrap names: HOA Admin or Admin).
+          Development preview only. This browser-only sign-in does not verify your identity or authorize access to real HOA records. Use fictional names, lots and test passwords only. For secure access, use the authenticated development service.
         </div>
         {err && <div style={S.alert("danger")}>{err}</div>}
         <form onSubmit={handle} autoComplete="off">
@@ -5116,7 +5099,7 @@ function AdminVotingPage({
             <p style={{ fontSize: 13, color: C.muted, margin: "8px 0 0" }}>{dbApiBaseUrl ? "API URL configured — connection and database readiness must be verified." : "Not configured. Continue using JSON until the secure backend is ready."}</p>
           </div>
         </div>
-        <p style={{ fontSize: 12, color: C.muted, marginBottom: 0 }}>Falling Waters is a separate environment. Automated server backups and multi-HOA authorization require backend setup; this page manages the existing local exports and sync controls.</p>
+        <p style={{ fontSize: 12, color: C.muted, marginBottom: 0 }}>Other HOA portals are separate environments. Automated server backups and multi-HOA authorization require backend setup; this page manages the existing local exports and sync controls.</p>
       </div>
       <div style={S.alert(backupHealthLevel === "healthy" ? "success" : backupHealthLevel === "stale" ? "warn" : "danger")}>
         <strong>Backup health:</strong> {backupHealthText} {backupHealthGuidance}
@@ -5254,7 +5237,7 @@ function AdminVotingPage({
       <div style={S.card}>
         <div style={S.cardTitle}>PostgreSQL sync, restore, and record viewer</div>
         <div style={{ fontSize: 12, color: C.muted, lineHeight: 1.6, marginBottom: 10 }}>
-          Configure the CommunityPortal API only after its authenticated PostgreSQL backend is deployed. Never enter a PostgreSQL connection string or the Falling Waters API here.
+          Configure the CommunityPortal API only after its authenticated PostgreSQL backend is deployed. Never enter a PostgreSQL connection string or another HOA’s API here.
         </div>
         {dbErr && <div style={S.alert("danger")}>{dbErr}</div>}
         {dbMsg && <div style={S.alert("success")}>{dbMsg}</div>}
@@ -6750,10 +6733,63 @@ function accDeadline(date,months){
  const d=new Date(date+"T00:00:00Z");if(!Number.isFinite(d.getTime())||d.toISOString().slice(0,10)!==date)return "";
  const day=d.getUTCDate();d.setUTCDate(1);d.setUTCMonth(d.getUTCMonth()+months);const last=new Date(Date.UTC(d.getUTCFullYear(),d.getUTCMonth()+1,0)).getUTCDate();d.setUTCDate(Math.min(day,last));return d.toISOString().slice(0,10);
 }
+const ACC_SAMPLE_REVIEW=["under_review","preliminary_approved","final_submitted","final_review","approved"];
+const ACC_SAMPLE_ACTIVE=[...ACC_SAMPLE_REVIEW,"authorized","construction"];
+const ACC_SAMPLE_IMPROVEMENT=["under_review","approved","authorized","construction"];
+const ACC_SAMPLE_CASES=Object.freeze([
+ {key:"new-submitted",title:"New home — preliminary application",path:[]},
+ {key:"new-review",title:"New home — ACC review underway",path:["under_review"]},
+ {key:"new-revisions",title:"New home — revise site plan",path:["under_review","revision_requested"]},
+ {key:"new-preliminary",title:"New home — preliminary design approved",path:ACC_SAMPLE_REVIEW.slice(0,2)},
+ {key:"new-final-submitted",title:"New home — final design submitted",path:ACC_SAMPLE_REVIEW.slice(0,3)},
+ {key:"new-final-review",title:"New home — final review underway",path:ACC_SAMPLE_REVIEW.slice(0,4)},
+ {key:"new-final-revisions",title:"New home — revise final materials",path:[...ACC_SAMPLE_REVIEW.slice(0,4),"final_revision"]},
+ {key:"new-approved",title:"New home — design approved, permit pending",path:ACC_SAMPLE_REVIEW},
+ {key:"new-authorized",title:"New home — construction authorized",path:ACC_SAMPLE_ACTIVE.slice(0,-1)},
+ {key:"new-construction",title:"New home — active construction",path:ACC_SAMPLE_ACTIVE},
+ {key:"new-inspection",title:"New home — awaiting final inspection",path:[...ACC_SAMPLE_ACTIVE,"inspection"]},
+ {key:"new-corrective",title:"New home — construction corrective action",path:[...ACC_SAMPLE_ACTIVE,"non_compliant"]},
+ {key:"new-outstanding",title:"Home complete — landscaping within deadline",path:[...ACC_SAMPLE_ACTIVE,"site_requirements_outstanding"],occupancyDays:30,open:["Landscaping"]},
+ {key:"new-overdue",title:"Home complete — driveway overdue",path:[...ACC_SAMPLE_ACTIVE,"site_requirements_outstanding"],occupancyDays:180,open:["Driveway"]},
+ {key:"new-site-verification",title:"Home complete — corrective work verified, final review pending",path:[...ACC_SAMPLE_ACTIVE,"site_requirements_outstanding","site_verification"],occupancyDays:90,open:[]},
+ {key:"new-cleared",title:"Home complete — final ACC clearance",path:[...ACC_SAMPLE_ACTIVE,"inspection","completed"],occupancyDays:60},
+ {key:"new-declined",title:"New home — design declined",path:["under_review","declined"]},
+ {key:"new-withdrawn",title:"New home — application withdrawn",path:["withdrawn"]},
+ {key:"improve-submitted",title:"Deck addition — application submitted",type:"improvement",path:[]},
+ {key:"improve-revisions",title:"Exterior renovation — revisions requested",type:"improvement",path:["under_review","revision_requested"]},
+ {key:"improve-active",title:"Home improvement — authorized and underway",type:"improvement",path:ACC_SAMPLE_IMPROVEMENT},
+ {key:"improve-cleared",title:"Home improvement — complete and ACC cleared",type:"improvement",path:[...ACC_SAMPLE_IMPROVEMENT,"inspection","completed"]}
+]);
+function accSampleCase(key){return ACC_SAMPLE_CASES.find(item=>item.key===key);}
+function loadAccSampleRecords(existing,now=new Date().toISOString()){
+ const stamp=Date.parse(now);
+ if(!Number.isFinite(stamp))throw Error("Invalid test date");
+ const dayAt=days=>new Date(stamp-days*86400000).toISOString();
+ const records=[...existing];
+ for(const scenario of ACC_SAMPLE_CASES){
+  if(records.some(record=>record.sampleKey===scenario.key))continue;
+  // Independent illustrative policy, not the HOA's saved configuration.
+  const policy=accPolicy({...ACC_DEFAULT_POLICY,landscapeMonths:12,drivewayMonths:3});
+  const initialAge=(scenario.occupancyDays||0)+Math.max(15,scenario.path.length+1)+(scenario.occupancyDays?120:0);
+  let record=newAccDemoRecord(records,dayAt(initialAge),scenario.type||"new_build",policy);
+  for(let i=0;i<scenario.path.length;i++){
+   const next=scenario.path[i];
+   // Only mark evidence when the actual transition requires it.
+   if(["preliminary_approved","approved","authorized","completed"].includes(next))record={...record,checked:[...new Set([...record.checked,...accRequired(record)])]};
+   const at=dayAt(Math.max(0,initialAge-Math.floor(initialAge*(i+1)/scenario.path.length)));
+   const advanced=transitionAccDemoRecord(record,next,at);
+   if(advanced===record)throw Error("Invalid sample lifecycle: "+scenario.key);
+   record=advanced;
+  }
+  records.push({...record,sampleKey:scenario.key,builder:scenario.path.includes("authorized")?ACC_BUILDERS[records.length%ACC_BUILDERS.length]:"",siteItems:scenario.open??record.siteItems,coRecorded:record.homeComplete&&record.type==="new_build",occupancyDate:scenario.occupancyDays?dayAt(scenario.occupancyDays).slice(0,10):""});
+ }
+ return records;
+}
+
 function loadAccDemo(){
  try{
   const data=JSON.parse(localStorage.getItem(ACC_DEMO_KEY)||"null");
-  const records=(Array.isArray(data?.records)?data.records:[]).filter(r=>r&&/^DEMO-BUILD-[1-9]\d*$/.test(r.id)&&["new_build","improvement"].includes(r.type)&&Object.hasOwn(ACC_STAGES,r.stage)&&Array.isArray(r.history)&&r.history.length&&r.history[0].stage==="submitted"&&r.history.at(-1).stage===r.stage&&r.history.every((e,i)=>Object.hasOwn(ACC_STAGES,e.stage)&&/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/.test(e.at)&&(!i||ACC_TRANSITIONS[r.history[i-1].stage]?.includes(e.stage)))).map(r=>({id:r.id,type:r.type,stage:r.stage,history:r.history.map(e=>({stage:e.stage,at:e.at})),builder:ACC_BUILDERS.includes(r.builder)?r.builder:"",policy:accPolicy(r.policy),checked:Object.values(ACC_ITEMS).flat().filter(item=>Array.isArray(r.checked)&&r.checked.includes(item)),siteItems:ACC_ITEMS.site.filter(item=>Array.isArray(r.siteItems)&&r.siteItems.includes(item)),occupancyDate:accDeadline(r.occupancyDate,1)?r.occupancyDate:"",homeComplete:r.homeComplete===true||r.history.some(e=>["site_requirements_outstanding","completed"].includes(e.stage)),coRecorded:r.coRecorded===true}));
+  const records=(Array.isArray(data?.records)?data.records:[]).filter(r=>r&&/^DEMO-BUILD-[1-9]\d*$/.test(r.id)&&["new_build","improvement"].includes(r.type)&&Object.hasOwn(ACC_STAGES,r.stage)&&Array.isArray(r.history)&&r.history.length&&r.history[0].stage==="submitted"&&r.history.at(-1).stage===r.stage&&r.history.every((e,i)=>Object.hasOwn(ACC_STAGES,e.stage)&&/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/.test(e.at)&&(!i||ACC_TRANSITIONS[r.history[i-1].stage]?.includes(e.stage)))).map(r=>({id:r.id,type:r.type,sampleKey:accSampleCase(r.sampleKey)?.key||"",stage:r.stage,history:r.history.map(e=>({stage:e.stage,at:e.at})),builder:ACC_BUILDERS.includes(r.builder)?r.builder:"",policy:accPolicy(r.policy),checked:Object.values(ACC_ITEMS).flat().filter(item=>Array.isArray(r.checked)&&r.checked.includes(item)),siteItems:ACC_ITEMS.site.filter(item=>Array.isArray(r.siteItems)&&r.siteItems.includes(item)),occupancyDate:accDeadline(r.occupancyDate,1)?r.occupancyDate:"",homeComplete:r.homeComplete===true||r.history.some(e=>["site_requirements_outstanding","completed"].includes(e.stage)),coRecorded:r.coRecorded===true}));
   return {records,policy:accPolicy(data?.policy)};
  }catch{return {records:[],policy:accPolicy(ACC_DEFAULT_POLICY)};}
 }
@@ -6768,6 +6804,7 @@ function ArchitecturalReviewPage({docs=[],isAdmin,onClassify,navigateToPage}){
  const tabs=[["overview","ACC Dashboard"],["applications","New build applications"],["improvements","Home improvements"],["active","Active builds"],["attention","Requirements & compliance"],["completed","Completed builds"],["builders","Builder directory"],["documents","ACC documents"],["reports","ACC reports"],...(isAdmin?[["configuration","ACC configuration"]]:[])];
  const rows=isAdmin?demo.records:[];
  const scoped=rows.filter(groups[tab]||(()=>false));
+ const sampleCount=rows.filter(r=>accSampleCase(r.sampleKey)).length;
  const persist=next=>{if(!isAdmin)return;try{localStorage.setItem(ACC_DEMO_KEY,JSON.stringify(next));setDemo(next);setNotice("Synthetic development records saved in this browser.");}catch{setNotice("Browser storage unavailable; test change was not saved.");}};
  const updateRecord=(r,patch)=>persist({...demo,records:rows.map(item=>item.id===r.id?patch:item)});
  const btn=(label,action,active=false,disabled=false)=>h("button",{type:"button",style:{...S.btn(active?"primary":"outline"),minHeight:44},onClick:action,disabled},label);
@@ -6780,13 +6817,15 @@ function ArchitecturalReviewPage({docs=[],isAdmin,onClassify,navigateToPage}){
   h("nav",{"aria-label":"Architectural Review sections",style:{display:"flex",gap:8,flexWrap:"wrap"}},...tabs.map(([id,label])=>h("button",{key:id,type:"button","aria-current":tab===id?"page":undefined,style:{...S.btn("primary"),minHeight:44,background:tab===id?C.forest:C.white,color:tab===id?C.white:C.forest,border:"1px solid "+C.forest},onClick:()=>{setTab(id);setNotice("");}},label))),
   h("div",{role:"status",style:{...S.alert("info"),margin:0}},h("strong",null,"Development preview — synthetic records only. "),"Secure owner submissions, private attachment uploads, shared records and official approvals are not connected. Do not enter real owner or builder information. Earlier synthetic records are retained separately; start a new test for the expanded workflow."),
   notice&&h("p",{role:"status",style:{margin:0}},notice),
+  tab==="overview"&&isAdmin&&h("section",{style:card,"aria-label":"Sample ACC projects"},h("h2",{style:S.cardTitle},"Try the ACC workflow"),h("p",{style:{color:C.muted,marginTop:0}},"Load 22 fictional projects covering every lifecycle stage, including home improvements, construction authorization, completed homes with outstanding or overdue site work, and final clearance. Sample deadlines are illustrative; your HOA configuration is not changed."),h("div",{style:{display:"flex",gap:10,flexWrap:"wrap",alignItems:"center"}},btn(sampleCount===ACC_SAMPLE_CASES.length?"Sample projects loaded":"Load sample projects",()=>persist({...demo,records:loadAccSampleRecords(rows)}),true,sampleCount===ACC_SAMPLE_CASES.length),sampleCount>0&&btn("Remove generated samples",()=>{if(window.confirm("Remove generated sample projects and their test changes? Manually created test records will remain."))persist({...demo,records:rows.filter(r=>!accSampleCase(r.sampleKey))});}),h("span",{role:"status",style:{color:C.muted}},sampleCount+" / "+ACC_SAMPLE_CASES.length+" sample projects loaded"))),
   tab==="overview"&&h("section",{style:card},h("h2",{style:S.cardTitle},"ACC workspaces"),h("div",{style:{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(min(100%,220px),1fr))",gap:12}},...tabs.filter(([id])=>id!=="overview").map(([id,label])=>h("button",{key:id,type:"button",style:{...S.btn("primary"),background:C.forest,color:C.white,textAlign:"center",padding:18,minHeight:100,whiteSpace:"normal"},onClick:()=>setTab(id)},h("strong",{style:{display:"block",fontSize:16}},label),isAdmin&&groups[id]?h("span",{style:{display:"block",marginTop:6}},rows.filter(groups[id]).length+" test records"):id==="documents"?h("span",null,architecturalDocumentRecords(docs).length+" reference documents"):null))),h("p",{style:{lineHeight:1.6,color:C.muted,margin:"16px 0 0"}},"Design approval is not construction authorization. Physical completion and occupancy are distinct from final ACC clearance; track outstanding requirements independently.")),
   !!groups[tab]&&h("section",{style:card},h("h2",{style:S.cardTitle},tabs.find(t=>t[0]===tab)[1]),!isAdmin?h("p",null,"Secure owner applications and individual project status are not available yet. Review the ACC documents for application instructions."):h("div",{style:{display:"grid",gap:12}},
    ["applications","improvements"].includes(tab)&&btn(tab==="applications"?"Create synthetic new-build submission":"Create synthetic improvement submission",()=>persist({...demo,records:[...rows,newAccDemoRecord(rows,new Date().toISOString(),tab==="improvements"?"improvement":"new_build",demo.policy)]}),true),
    !scoped.length&&h("p",{style:{color:C.muted}},"No synthetic records in this section."),
    ...scoped.map(r=>h("article",{key:r.id,style:{border:"1px solid "+C.border,borderRadius:8,padding:14,display:"grid",gap:10}},
     h("div",{style:{display:"flex",flexWrap:"wrap",gap:10,justifyContent:"space-between"}},h("strong",null,r.id," · ",r.type==="new_build"?"New build":"Home improvement"),h("span",{style:groups.attention(r)?S.badge("#8a410a","#fff0d8"):S.badge(C.forest,C.parchmentDark)},ACC_STAGES[r.stage])),
-    h("p",{style:{margin:0,color:C.muted,fontSize:13}},"Application checklist version "+r.policy.version+" · synthetic property record"),
+    accSampleCase(r.sampleKey)&&h("strong",{style:{color:C.forest}},accSampleCase(r.sampleKey).title),
+    h("p",{style:{margin:0,color:C.muted,fontSize:13}},r.sampleKey?"Generated sample · illustrative checklist and deadlines":"Application checklist version "+r.policy.version+" · synthetic property record"),
     accRequired(r).length>0&&h("fieldset",{style:{border:"1px solid "+C.border,borderRadius:8,padding:10}},h("legend",null,"Required checklist (simulate verified materials)"),...accRequired(r).map(item=>h("label",{key:item,style:{display:"flex",gap:8,margin:"6px 0"}},h("input",{type:"checkbox",checked:r.checked.includes(item),onChange:e=>toggle(r,"checked",item,e.target.checked)}),item))),
     r.homeComplete&&h("div",{style:{display:"grid",gap:8}},h("strong",null,"Physical project complete — separate from ACC clearance"),r.type==="new_build"&&h("label",null,h("input",{type:"checkbox",checked:r.coRecorded,onChange:e=>updateRecord(r,{...r,coRecorded:e.target.checked})})," Synthetic Certificate of Occupancy recorded"),r.type==="new_build"&&h("label",{style:{display:"grid",gap:5}},"Synthetic actual occupancy date (not CO date)",h("input",{type:"date",style:S.input,value:r.occupancyDate,onChange:e=>updateRecord(r,{...r,occupancyDate:accDeadline(e.target.value,1)?e.target.value:""})}))),
     groups.attention(r)&&r.homeComplete&&h("fieldset",{style:{border:"1px solid "+C.border,borderRadius:8,padding:10}},h("legend",null,"Outstanding ACC requirements (test)"),...r.policy.site.map(item=>h("label",{key:item,style:{display:"grid",gridTemplateColumns:"auto 1fr",gap:8,margin:"8px 0"}},h("input",{type:"checkbox",checked:r.siteItems.includes(item),onChange:e=>toggle(r,"siteItems",item,e.target.checked)}),h("span",null,item,h("small",{style:{display:"block",color:C.muted}},itemStatus(r,item)))))),
@@ -6795,7 +6834,7 @@ function ArchitecturalReviewPage({docs=[],isAdmin,onClassify,navigateToPage}){
     h("details",null,h("summary",null,"Status history"),h("ol",{style:{lineHeight:1.7}},...r.history.map((e,i)=>h("li",{key:i},ACC_STAGES[e.stage]," · ",new Date(e.at).toLocaleString())))))))),
   tab==="configuration"&&isAdmin&&h("section",{style:card},h("h2",{style:S.cardTitle},"ACC configuration — synthetic template v"+demo.policy.version),h("p",null,"Select required checklist items and deadlines for future test applications. Existing records retain their original template version. No community rules are assumed; verify the adopted guidelines before setting deadlines."),...["preliminary","final","improvement","site"].map(key=>h("fieldset",{key,style:{border:"1px solid "+C.border,borderRadius:8,padding:12,marginBottom:10}},h("legend",null,{preliminary:"Preliminary application",final:"Final design application",improvement:"Home improvement application",site:"Site requirements"}[key]),...ACC_ITEMS[key].map(item=>h("label",{key:item,style:{display:"flex",gap:8,margin:"6px 0"}},h("input",{type:"checkbox",checked:demo.policy[key].includes(item),onChange:e=>setPolicy({[key]:e.target.checked?[...demo.policy[key],item]:demo.policy[key].filter(x=>x!==item)})}),item)))),...["landscapeMonths","drivewayMonths"].map(key=>h("label",{key,style:{display:"grid",gap:6,marginBottom:10}},(key==="landscapeMonths"?"Landscaping":"Driveway")+" deadline after actual occupancy",h("select",{style:S.select,value:demo.policy[key],onChange:e=>setPolicy({[key]:Number(e.target.value)})},h("option",{value:0},"Not configured"),...Array.from({length:36},(_,i)=>h("option",{key:i+1,value:i+1},(i+1)+" months"))))),h("p",{style:{color:C.muted,fontSize:13}},"Authorization and final inspection evidence remain mandatory. Fees, approved exceptions, custom evidence and notifications require the secure backend.")),
   tab==="builders"&&h("section",{style:card},h("h2",{style:S.cardTitle},"Builder & Contractor Directory"),h("p",{style:{color:C.muted}},"A neutral directory, not an HOA recommendation. Verified licenses, insurance and business details require secure records."),isAdmin?ACC_BUILDERS.map(name=>h("p",{key:name},name," — synthetic / not verified")):h("p",null,"No verified directory is published.")),
-  tab==="reports"&&h("section",{style:card},h("h2",{style:S.cardTitle},"ACC status report"),!isAdmin?h("p",null,"Reports are restricted to authorized reviewers."):h("div",{style:{display:"grid",gap:10}},h("p",null,"Synthetic records — ",rows.length," projects"),...rows.map(r=>h("div",{key:r.id,style:{borderBottom:"1px solid "+C.border,padding:8}},h("strong",null,r.id," · ",ACC_STAGES[r.stage]),h("p",null,r.siteItems.length?r.siteItems.map(item=>item+": "+itemStatus(r,item)).join("; "):"No open site checklist items recorded."))),btn("Print synthetic report",()=>window.print()))),
+  tab==="reports"&&h("section",{style:card},h("h2",{style:S.cardTitle},"ACC status report"),!isAdmin?h("p",null,"Reports are restricted to authorized reviewers."):h("div",{style:{display:"grid",gap:10}},h("p",null,"Synthetic records — ",rows.length," projects"),...rows.map(r=>h("div",{key:r.id,style:{borderBottom:"1px solid "+C.border,padding:8}},h("strong",null,r.id," · ",ACC_STAGES[r.stage]),accSampleCase(r.sampleKey)&&h("p",null,accSampleCase(r.sampleKey).title),h("p",null,r.siteItems.length?r.siteItems.map(item=>item+": "+itemStatus(r,item)).join("; "):"No open site checklist items recorded."))),btn("Print synthetic report",()=>window.print()))),
   tab==="documents"&&h(ArchitecturalDocuments,{docs,isAdmin,onClassify,navigateToPage}));
 }
 
@@ -6893,8 +6932,7 @@ export default function App() {
     const safeSavedComments = Array.isArray(savedComments) ? savedComments : [];
     const savedVersion = store.get("cp_comments_data_version");
     if (savedVersion !== COMMENTS_DATA_VERSION) {
-      const cleaned = safeSavedComments.filter((comment) => !isLegacySampleComment(comment));
-      const normalized = normalizeCommentCollectionLots(cleaned).value;
+      const normalized = normalizeCommentCollectionLots(safeSavedComments).value;
       store.set("cp_comments", normalized);
       store.set("cp_comments_data_version", COMMENTS_DATA_VERSION);
       return normalized;
@@ -8966,6 +9004,7 @@ const handleSaveModuleSettings = draft => {
           </div>
         </div>
         <div style={contentStyle}>
+          <div role="status" style={S.alert("info")}><strong>Development preview — synthetic data only.</strong> Browser sign-in and local records are not a secure HOA system. Do not enter real owner information, passwords, ballots, or private attachments.</div>
           {sharedDataErr && (
             <div style={S.alert("danger")}>
               <strong>Shared data sync issue:</strong> {sharedDataErr}
