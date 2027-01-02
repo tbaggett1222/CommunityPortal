@@ -1,7 +1,7 @@
 const test=require('node:test'),assert=require('node:assert/strict')
 const {randomUUID}=require('node:crypto')
 const {spawnSync}=require('node:child_process')
-const {createIntegratedReview,createRenderClient,createClaudeClient,validateReview,fromEnv}=require('./support-integrated-review.cjs')
+const {createIntegratedReview,createRenderClient,createClaudeClient,validateReview,fromEnv,renderPipeline}=require('./support-integrated-review.cjs')
 const fixtures=require('../document-worker-dev/review-fixtures.json')
 const tenantId='communityportal-dev-test'
 const extraction=selected=>({syntheticOnly:true,documents:selected.map(f=>({id:f.id,sha256:f.sha256,page:1,lines:f.lines,scan:'clean'}))})
@@ -52,4 +52,22 @@ test('Claude client sends verified source excerpts and checks response',async()=
 })
 test('off by default; non-development configuration rejected',()=>{
  assert.equal(fromEnv({}),null);assert.throws(()=>fromEnv({PORTAL_SUPPORT_DOCUMENT_PIPELINE:'yes'}),/PIPELINE_CONFIG/)
+})
+
+test('responsive review renders manual controls, verified evidence and escaped content',()=>{
+ const sources=fixtures.map(f=>({...f,page:1}))
+ const value=review(sources);value.summary='<script>test</script>'
+ const html=renderPipeline({single:{state:'verified',result:{review:value}},comparison:{state:'ready'}},'<token>')
+ assert.match(html,/id="single-review"/)
+ assert.match(html,/id="comparison-review"/)
+ assert.match(html,/Verified fictional draft/)
+ assert.match(html,/review-sources/)
+ assert.match(html,/review-risk-medium/)
+ assert.match(html,/Risk of inaction/)
+ assert.match(html,/Recommended action/)
+ assert.match(html,/&lt;script&gt;test&lt;\/script&gt;/)
+ assert.match(html,/value="&lt;token&gt;"/)
+ assert.doesNotMatch(html,/<script>/)
+ assert.equal((html.match(/method="post"/g)||[]).length,1)
+ assert.match(renderPipeline({single:{state:'running'},comparison:{state:'ready'}},'token'),/<button disabled>/)
 })

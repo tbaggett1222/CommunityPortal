@@ -127,19 +127,24 @@ function fromEnv(env){
  return createIntegratedReview({render:createRenderClient(env.PORTAL_SUPPORT_RENDER_WORKFLOW_KEY),claude:createClaudeClient(env.ANTHROPIC_API_KEY)})
 }
 function renderPipeline(states,csrf){
- let html='<p>Development only. These tests store one or two server-generated fictional covenants, scan their retrieved versions in Render, and submit verified text to Claude. Render retains fictional inputs and outputs. No real HOA files, automatic retries or publication. Each mode can be run once per web-service process; Render and Claude usage may incur costs.</p>'
+ const status={ready:'Ready to test',running:'Processing',failed:'Review unavailable',verified:'Verified fictional draft — not published.'}
+ const riskStyle=r=>['low','medium','high','unknown'].includes(r)?r:'unknown'
+ let html='<p class="review-notice">Development only. These tests store one or two server-generated fictional covenants, scan their retrieved versions in Render, and submit verified text to Claude. Render retains fictional inputs and outputs. No real HOA files, automatic analysis, retries or publication. Each mode can be run once per web-service process; Render and Claude usage may incur costs.</p>'
+ html+='<nav class="review-nav" aria-label="Document review navigation"><a href="#single-review">Single CC&amp;R assessment</a><a href="#comparison-review">Multiple CC&amp;R comparison</a><a class="review-secondary" href="/admin/document-intelligence">Recheck status</a><a class="review-secondary" href="/admin/documents">Return to document workspace</a></nav>'
+ const busy=Object.values(states).some(s=>s.state==='running')
  for(const mode of Object.keys(modes)){
-  const s=states[mode]
-  html+='<h2>'+ (mode==='single'?'Single CC&R assessment':'Multiple CC&R comparison')+'</h2>'
-  if(s.state==='ready')html+='<form method="post" action="/admin/document-intelligence"><input type="hidden" name="csrf" value="'+e(csrf)+'"><input type="hidden" name="mode" value="'+mode+'"><button>Run '+e(mode)+' fictional review</button></form>'
-  else if(s.state==='running')html+='<p>Running. Recheck this page; do not retry.</p>'
-  else if(s.state==='failed')html+='<p>Review unavailable. '+e(failureMessages[s.code]||failureMessages.workspace)+' Pending files remain quarantined. No automatic retry or publication.</p>'
+  const s=states[mode],title=mode==='single'?'Single CC&amp;R assessment':'Multiple CC&amp;R comparison'
+  html+='<section class="review-mode" id="'+mode+'-review" aria-labelledby="'+mode+'-heading"><header class="review-mode-header"><h2 id="'+mode+'-heading">'+title+'</h2><span class="review-status review-'+e(s.state)+'">'+e(status[s.state]||status.failed)+'</span></header>'
+  if(s.state==='ready')html+='<p>Use the server-owned fictional '+(mode==='single'?'covenant to assess its provisions.':'covenants to evaluate their differences and similarities.')+'</p><form method="post" action="/admin/document-intelligence"><input type="hidden" name="csrf" value="'+e(csrf)+'"><input type="hidden" name="mode" value="'+mode+'"><button'+(busy?' disabled':'')+'>Run '+e(mode)+' fictional review</button></form>'
+  else if(s.state==='running')html+='<p role="status">Running. Recheck this page; do not retry.</p>'
+  else if(s.state==='failed')html+='<p role="status">'+e(failureMessages[s.code]||failureMessages.workspace)+' Pending files remain quarantined. No automatic retry or publication.</p>'
   else if(s.state==='verified'){
-   html+='<p><strong>Verified fictional draft — not published.</strong></p><p>'+e(s.result.review.summary)+'</p><table><thead><tr><th>Provision</th><th>Source evidence (page 1)</th><th>Assessment</th><th>Risk</th><th>Risk of inaction</th><th>Recommended action</th></tr></thead><tbody>'
-   for(const r of s.result.review.rows)html+='<tr><th>'+e(r.topic)+'</th><td>'+r.sources.map(s=>'<p>'+e(s.title)+': '+e(s.quote)+'</p>').join('')+'</td><td>'+e(r.summary)+'</td><td>'+e(r.risk)+'</td><td>'+e(r.riskOfInaction)+'</td><td>'+e(r.recommendedAction)+'</td></tr>'
-   html+='</tbody></table>'
+   html+='<div class="review-summary"><h3>Summary</h3><p>'+e(s.result.review.summary)+'</p></div><div class="review-findings">'
+   for(const r of s.result.review.rows)html+='<article class="review-finding"><header><h3>'+e(r.topic)+'</h3><span class="review-risk review-risk-'+riskStyle(r.risk)+'">Risk: '+e(r.risk)+'</span></header><h4>Source evidence (page 1)</h4><div class="review-sources">'+r.sources.map(s=>'<blockquote><strong>'+e(s.title)+'</strong><p>'+e(s.quote)+'</p></blockquote>').join('')+'</div><div class="review-assessment"><section><h4>Assessment</h4><p>'+e(r.summary)+'</p></section><section><h4>Risk of inaction</h4><p>'+e(r.riskOfInaction)+'</p></section><section><h4>Recommended action</h4><p>'+e(r.recommendedAction)+'</p></section></div></article>'
+   html+='</div>'
   }
+  html+='</section>'
  }
- return html+'<p><a href="/admin/document-intelligence">Recheck status</a> <a href="/admin/documents">Return to document workspace</a></p>'
+ return html+'<nav class="review-nav" aria-label="Review actions"><a class="review-secondary" href="/admin/document-intelligence">Recheck status</a><a class="review-secondary" href="/admin/documents">Return to document workspace</a></nav>'
 }
 module.exports={createIntegratedReview,createRenderClient,createClaudeClient,validateExtraction,validateReview,fromEnv,renderPipeline}
