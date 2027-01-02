@@ -1,6 +1,6 @@
 const test=require('node:test'),assert=require('node:assert/strict')
 const {randomUUID}=require('node:crypto'),{Readable}=require('node:stream')
-const {createFixtureWorkspace,createDocumentWorkspace,renderWorkspace}=require('./support-document-workspace.cjs')
+const {createFixtureWorkspace,createDocumentWorkspace,renderWorkspace,failureCode}=require('./support-document-workspace.cjs')
 const {syntheticPdf}=require('./support-document-storage.cjs')
 const tenantId='communityportal-dev-test',identity={actor:{id:'synthetic-admin'},tenantId,expiresAt:1000}
 function setup(){
@@ -70,4 +70,24 @@ test('mounted document routes require authenticated membership and same-origin o
   assert.equal((await request('/admin/documents/file/'+id+'/'+v+'?download=1','GET',cookie)).headers['content-type'],'application/pdf')
   allowed=false;assert.equal((await request('/admin/documents','GET',cookie)).status,401)
  }finally{server.closeAllConnections();await new Promise(r=>server.close(r))}
+})
+
+test('development failure diagnostics use fixed codes and never render raw errors',()=>{
+ const password='secret-not-for-output'
+ assert.equal(failureCode('database_role',{code:'28P01',message:password}),'database_auth')
+ assert.equal(failureCode('database_role',{code:'ETIMEDOUT',message:password}),'database_connect')
+ assert.equal(failureCode('storage_write',{name:'AccessDenied',message:password}),'storage_write')
+ assert.equal(failureCode(password,{}),'workspace')
+ assert.match(renderWorkspace({unavailable:'database_auth'}),/database_auth/)
+ assert.match(renderWorkspace({unavailable:'storage_write'}),/storage_write/)
+ assert.doesNotMatch(renderWorkspace({unavailable:password}),/secret-not-for-output/)
+})
+test('document DB authentication failure is reported without attempting storage or membership',async()=>{
+ const logs=[]
+ const env={PORTAL_SUPPORT_DOCUMENT_WORKSPACE:'yes',PORTAL_SUPPORT_DEV_ONLY:'yes',PORTAL_SUPPORT_GENERATION_ENABLED:'no',PORTAL_SUPPORT_SESSION_TEST:'yes',PORTAL_SUPPORT_MEMBERSHIP_PROBE:'yes',PORTAL_DB_ENV:'development',PORTAL_SUPPORT_DOCUMENT_STORAGE_ORIGIN:'https://br-calm-river-blkx24oo.storage.c-17.us-east-1.aws.neon.tech',PORTAL_SUPPORT_DOCUMENT_STORAGE_ACCESS_KEY:'fake',PORTAL_SUPPORT_DOCUMENT_STORAGE_SECRET_KEY:'fake',PORTAL_EXPECTED_DB_HOST:'test-db',PORTAL_SUPPORT_TOKEN_ISSUER:'issuer',PORTAL_SUPPORT_EXPECTED_TEST_SUBJECT:'subject'}
+ class Pool{on(){} async query(){throw Object.assign(Error('private connection details'),{code:'28P01'})}async end(){}}
+ class S3Client{send(){assert.fail('storage must not be used')}}
+ const run=createDocumentWorkspace(env,{now:()=>0,logger:code=>logs.push(code),load:()=>({Pool,S3Client,PutObjectCommand:class{},GetObjectCommand:class{},connectionOptions:(_,key)=>({user:key.includes('IDENTITY')?'communityportal_dev_identity_reader':'communityportal_dev_document_runtime',database:'communityportal_dev',host:'test-db',ssl:{rejectUnauthorized:true}}),readRoles:()=>assert.fail('membership read must not run'),createMembershipCheck:()=>async()=>true})})
+ assert.deepEqual(await run({issuer:'issuer',subject:'subject',expiresAt:1000},{action:'list'}),{unavailable:'database_auth'})
+ assert.deepEqual(logs,['database_auth'])
 })
