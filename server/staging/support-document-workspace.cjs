@@ -193,13 +193,27 @@ function createDocumentWorkspace(env,{load=()=>({...require('@aws-sdk/client-s3'
       await c.query('COMMIT');if(!Number.isSafeInteger(r.rows[0]?.n))throw Error('Invalid count');return r.rows[0].n
      }catch(error){try{await c.query('ROLLBACK')}catch{}throw error}finally{c.release()}
     }
+    // Persistence mode must reuse previously scanned, exact known fixtures; never allocate a ninth document.
+    const reuse=drafts?async f=>{
+     const c=await docPool.connect()
+     try{
+      await c.query('BEGIN READ ONLY')
+      await c.query("SELECT set_config('portal.tenant_id',$1,true)",[TENANT])
+      const r=await c.query(`SELECT document_id AS id,version_id AS "versionId" FROM public.communityportal_document_versions
+       WHERE tenant_id=$1 AND category='ccr' AND state='clean' AND document_id LIKE $2 AND title=$3 AND sha256=$4 AND size_bytes=$5
+       ORDER BY created_at DESC,document_id,version_id LIMIT 1`,[TENANT,'review-fixture-'+f.id+'-%',f.title,f.sha256,f.sizeBytes])
+      await c.query('COMMIT')
+      if(r.rows.length!==1)throw Error('Verified fixture unavailable')
+      return r.rows[0]
+     }catch(error){try{await c.query('ROLLBACK')}catch{}throw error}finally{c.release()}
+    }:null
     let claim=null
     try{
      if(drafts){
       claim=await drafts.claim(command.mode)
       if(!claim)return {unavailable:'workspace',pipelineStage:'workspace'}
      }
-     const result=await pipeline({identity,catalog,storage:trackedStorage,authorize:access.authorize,count,mode:command.mode})
+     const result=await pipeline({identity,catalog,storage:trackedStorage,authorize:access.authorize,count,mode:command.mode,reuse:reuse?async f=>{const ref=await reuse(f);return original.getCleanCovenant(ref.id,ref.versionId)}:null})
      if(drafts)await drafts.finish(command.mode,claim,result)
      return result
     }
