@@ -11,6 +11,28 @@ const TENANT='communityportal-dev-test',OTHER='communityportal-dev-denied',ROLE=
 const ORIGIN='https://br-calm-river-blkx24oo.storage.c-17.us-east-1.aws.neon.tech'
 const FIXTURES=Object.freeze({ccr:'Synthetic CC&R',acc_guidelines:'Synthetic ACC guidelines',contractor_invoice:'Synthetic contractor invoice'})
 const PREFIX='synthetic-doc-'
+const FAILURE=Object.freeze({
+ database_auth:'Document database login rejected. Check the restricted role password in Render.',
+ database_connect:'Document database connection failed or timed out.',
+ database_role:'Restricted document database verification failed.',
+ membership:'Test membership or tenant isolation verification failed.',
+ authorization:'Document access authorization failed or expired.',
+ catalog_list:'Document library query failed.',
+ catalog_reserve:'Document catalog reservation failed.',
+ catalog_update:'Document catalog state update failed.',
+ catalog_read:'Document catalog read failed.',
+ storage_write:'Private storage upload failed. Check the branch storage credentials and bucket.',
+ storage_read:'Private storage retrieval failed.',
+ fixture_integrity:'Synthetic fixture integrity or scan verification failed.',
+ workspace:'Document workspace operation failed.'
+})
+function failureCode(stage,error){
+ if(stage==='database_role'){
+  if(['28P01','28000'].includes(error?.code))return 'database_auth'
+  if(['ECONNREFUSED','ECONNRESET','ETIMEDOUT','ENOTFOUND','57P01','08001','08006'].includes(error?.code))return 'database_connect'
+ }
+ return Object.hasOwn(FAILURE,stage)?stage:'workspace'
+}
 const fixtureId=id=>typeof id==='string'&&/^synthetic-doc-[a-f0-9-]{36}$/.test(id)
 const sha=b=>createHash('sha256').update(b).digest('hex')
 const body=syntheticPdf(),hash=sha(body)
@@ -83,7 +105,7 @@ function createFixtureWorkspace({authorize,catalog,storage,list,now=Date.now}){
   throw Error('Unknown action')
  }
 }
-function createDocumentWorkspace(env,{load=()=>({...require('@aws-sdk/client-s3'),Pool:require('pg').Pool,connectionOptions:require('./connection.cjs').connectionOptions,readRoles:require('../data/role-membership-repository.cjs').createRoleMembershipRepository,createMembershipCheck:require('./support-membership-probe.cjs').createMembershipCheck}),now=Date.now}={}){
+function createDocumentWorkspace(env,{load=()=>({...require('@aws-sdk/client-s3'),Pool:require('pg').Pool,connectionOptions:require('./connection.cjs').connectionOptions,readRoles:require('../data/role-membership-repository.cjs').createRoleMembershipRepository,createMembershipCheck:require('./support-membership-probe.cjs').createMembershipCheck}),now=Date.now,logger=code=>console.info('CommunityPortal document workspace: '+code)}={}){
  if(env.PORTAL_SUPPORT_DOCUMENT_WORKSPACE!=='yes')return null
  if(env.PORTAL_SUPPORT_DEV_ONLY!=='yes'||env.PORTAL_SUPPORT_GENERATION_ENABLED!=='no'||env.PORTAL_SUPPORT_SESSION_TEST!=='yes'||env.PORTAL_SUPPORT_MEMBERSHIP_PROBE!=='yes'||env.PORTAL_DB_ENV!=='development'||env.PORTAL_SUPPORT_DOCUMENT_STORAGE_ORIGIN!==ORIGIN||!env.PORTAL_SUPPORT_DOCUMENT_STORAGE_ACCESS_KEY||!env.PORTAL_SUPPORT_DOCUMENT_STORAGE_SECRET_KEY)throw Error('Development fixture configuration required')
  const {Pool,connectionOptions,readRoles,createMembershipCheck,S3Client,PutObjectCommand,GetObjectCommand}=load()
@@ -97,15 +119,18 @@ function createDocumentWorkspace(env,{load=()=>({...require('@aws-sdk/client-s3'
  return async(verified,command)=>{
   if(verified?.issuer!==env.PORTAL_SUPPORT_TOKEN_ISSUER||verified?.subject!==env.PORTAL_SUPPORT_EXPECTED_TEST_SUBJECT||!Number.isSafeInteger(verified.expiresAt)||verified.expiresAt<=now()||busy)return null
   busy=true
-  let docPool,identityPool
+  let docPool,identityPool,stage='database_role'
+  function failed(code){try{logger(code)}catch{}return {unavailable:code}}
+  function track(code,fn){return async(...args)=>{stage=code;return fn(...args)}}
   try{
    docPool=new Pool({...opts,max:1,application_name:'communityportal-documents-dev'})
    identityPool=new Pool({...identityOpts,max:1,application_name:'communityportal-doc-identity-dev'})
    docPool.on('error',()=>{});identityPool.on('error',()=>{})
    await verifyRuntime(docPool)
+   stage='membership'
    const lookup=readRoles(identityPool),q={issuer:verified.issuer,subject:verified.subject}
    const snap=await lookup({...q,tenantId:TENANT})
-   if(!snap?.member||!snap.policy||await lookup({...q,tenantId:OTHER})!==null)return null
+   if(!snap?.member||!snap.policy||await lookup({...q,tenantId:OTHER})!==null)return failed('membership')
    const actor=Object.freeze({id:snap.member.actorId}),identity={actor,tenantId:TENANT,expiresAt:verified.expiresAt}
    const access=createRoleAccess({now,currentMembership:async i=>{
     if(i.actor!==actor||i.tenantId!==TENANT)return null
@@ -113,25 +138,32 @@ function createDocumentWorkspace(env,{load=()=>({...require('@aws-sdk/client-s3'
     return current?.member?{...current.member,sessionExpiresAt:verified.expiresAt}:null
    },readPolicy:async t=>t===TENANT?(await lookup({...q,tenantId:TENANT}))?.policy:null,
    checkFeature:async i=>i.tenantId===TENANT&&['documents.read','documents.write','documents.governance.read','documents.governance.write','documents.finance.read','documents.finance.write','unity.write'].includes(i.action),checkScope:async()=>false})
-   const catalog=createDocumentCatalog({pool:docPool,tenantId:TENANT})
+   const original=createDocumentCatalog({pool:docPool,tenantId:TENANT})
+   const catalog={tenantId:TENANT,reserve:track('catalog_reserve',original.reserve),markStored:track('catalog_update',original.markStored),get:track('catalog_read',original.get),recordScan:track('catalog_update',original.recordScan)}
+   const trackedStorage={putImmutable:track('storage_write',storage.putImmutable),openObject:track('storage_read',storage.openObject)}
    async function list(){
+    stage='catalog_list'
     const c=await docPool.connect()
     try{await c.query('BEGIN READ ONLY');await c.query("SELECT set_config('portal.tenant_id',$1,true)",[TENANT])
      const r=await c.query(`SELECT tenant_id AS "tenantId",document_id AS id,version_id AS "versionId",title,category,state,sha256,size_bytes AS "sizeBytes" FROM public.communityportal_document_versions WHERE tenant_id=$1 AND document_id LIKE 'synthetic-doc-%' ORDER BY created_at DESC LIMIT 13`,[TENANT])
      await c.query('COMMIT');return r.rows
     }catch(e){try{await c.query('ROLLBACK')}catch{}throw e}finally{c.release()}
    }
-   return await createFixtureWorkspace({authorize:access.authorize,catalog,storage,list,now})(identity,command)
-  }catch{return null}finally{
+   stage='authorization'
+   return await createFixtureWorkspace({authorize:track('authorization',access.authorize),catalog,storage:trackedStorage,list,now})(identity,command)
+  }catch(error){return failed(failureCode(stage,error))}finally{
    await Promise.allSettled([docPool?.end(),identityPool?.end()]);busy=false
   }
  }
 }
 function renderWorkspace(data,csrf){
- if(!data)return '<p>Document workspace unavailable. Check the restricted database role and private storage configuration.</p><a href="/session">Return</a>'
+ if(!data||data.unavailable||!Array.isArray(data.allowed)||!Array.isArray(data.records)){
+  const code=Object.hasOwn(FAILURE,data?.unavailable)?data.unavailable:'workspace'
+  return '<p>Document workspace unavailable. '+FAILURE[code]+'</p><p>Development diagnostic: '+code+'. No real documents or AI used.</p><a href="/admin/documents">Retry workspace</a> <a href="/session">Return</a>'
+ }
  const options=data.allowed.map(k=>'<option value="'+e(k)+'">'+e(FIXTURES[k])+'</option>').join('')
  const form=options?'<form method="post" action="/admin/documents"><input type="hidden" name="csrf" value="'+e(csrf)+'"><label>Sample document <select name="category">'+options+'</select></label> <button>Create and verify synthetic PDF</button></form>':''
  const rows=data.records.map(r=>'<li><strong>'+e(r.title)+'</strong> — '+e(r.state==='clean'?'Fixture verified':r.state)+' '+(r.state==='clean'?'<a href="/admin/documents/file/'+e(r.id)+'/'+e(r.versionId)+'">Review PDF</a> <a href="/admin/documents/file/'+e(r.id)+'/'+e(r.versionId)+'?download=1">Download</a>':'')+'</li>').join('')
  return '<p>Development fixtures only. The server generates known PDFs, stores immutable versions privately, and compares retrieved bytes. This is not malware scanning; real uploads and AI are disabled.</p>'+form+'<h2>Test document library</h2>'+(rows?'<ul>'+rows+'</ul>':'<p>No test documents yet.</p>')+'<a href="/session">Return</a>'
 }
-module.exports={createDocumentWorkspace,createFixtureWorkspace,renderWorkspace,verifyRuntime}
+module.exports={createDocumentWorkspace,createFixtureWorkspace,renderWorkspace,verifyRuntime,failureCode}
