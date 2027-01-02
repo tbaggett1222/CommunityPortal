@@ -63,6 +63,7 @@ function createProbe(cfg,{fetchImpl=fetch,now=Date.now,membershipCheck=null,oper
  // Only fixed stage labels; no request data, IDs, provider messages or tokens.
  const log=code=>{try{logger(code)}catch{}}
  const tx=new Map(),results=new Map(),sessions=new Map()
+ const pipelineStates={single:{state:'ready'},comparison:{state:'ready'}}
  const sessionEnabled=cfg.sessionTest===true&&typeof membershipCheck==='function'
  const digest=value=>createHash('sha256').update(value).digest('hex')
  const verify=makeVerifier(cfg,fetchImpl,now,log)
@@ -105,6 +106,30 @@ function createProbe(cfg,{fetchImpl=fetch,now=Date.now,membershipCheck=null,oper
    const ok=identity?.subject===cfg.subject&&await membershipCheck(identity)===true
    if(!ok||record.exp<=now()||sessions.get(key)!==record){void revokeSession(key,record);return denied()}
    log('synthetic_session_revalidated')
+   if(view==='document-intelligence'||view==='document-intelligence-run'){
+    const {validRoleCheck}=require('./support-role-check.cjs')
+    const {renderPipeline}=require('./support-integrated-review.cjs')
+    const roles=typeof roleCheck==='function'?await roleCheck(identity):null
+    if(!documentWorkspace?.pipelineEnabled||!validRoleCheck(roles)||!roles.capabilities.some(x=>x.action==='permissions.configure'&&x.configured))return page(res,403,'Test access denied','<a href="/session">Return</a>')
+    if(record.exp<=now()||sessions.get(key)!==record)return denied()
+    if(view==='document-intelligence-run'){
+     if(record.exp<=now()+180000||req.headers.origin!==cfg.origin||!/^application\/x-www-form-urlencoded(?:;.*)?$/i.test(req.headers['content-type']||''))return page(res,403,'Invalid or expiring session','<p>Sign in again before starting the review.</p><a href="/session">Return</a>')
+     let raw='',size=0
+     for await(const chunk of req){size+=chunk.length;if(size>512)return page(res,413,'Request too large','');raw+=chunk.toString('utf8')}
+     const form=new URLSearchParams(raw),mode=form.get('mode'),keys=[...form.keys()]
+     if(keys.length!==2||new Set(keys).size!==2||keys.some(k=>!['mode','csrf'].includes(k))||!Object.hasOwn(pipelineStates,mode)||!equal(form.get('csrf'),record.pipelineCsrf)||record.exp<=now()+180000||sessions.get(key)!==record)return page(res,403,'Invalid form','')
+     record.pipelineCsrf=null
+     if(pipelineStates[mode].state!=='ready'||Object.values(pipelineStates).some(s=>s.state==='running'))return redirect(res,'/admin/document-intelligence')
+     pipelineStates[mode]={state:'running'}
+     // One explicit paid request per mode; release HTTP while work runs.
+     Promise.resolve().then(()=>documentWorkspace({...identity,expiresAt:Math.min(identity.expiresAt,record.exp)},{action:'pipeline',mode})).then(result=>{
+      pipelineStates[mode]=result?.syntheticOnly===true&&result.mode===mode?{state:'verified',result}:{state:'failed',code:result?.pipelineStage}
+     }).catch(()=>{pipelineStates[mode]={state:'failed'}})
+     return redirect(res,'/admin/document-intelligence')
+    }
+    record.pipelineCsrf=rand()
+    return page(res,200,'Integrated document intelligence — development',renderPipeline(pipelineStates,record.pipelineCsrf),null,true)
+   }
    if(view==='claude-test'||view==='claude-test-run'){
     const {validRoleCheck}=require('./support-role-check.cjs')
     const {renderClaudeCheck}=require('./support-claude-check.cjs')
@@ -182,7 +207,7 @@ function createProbe(cfg,{fetchImpl=fetch,now=Date.now,membershipCheck=null,oper
     const data=await documentWorkspace(identity,{action:'list'})
     if(record.exp<=now()||sessions.get(key)!==record)return denied()
     record.documentCsrf=rand()
-    return page(res,data&&!data.unavailable?200:503,'Secure document workspace — development',renderWorkspace(data,record.documentCsrf),null,true)
+    return page(res,data&&!data.unavailable?200:503,'Secure document workspace — development',renderWorkspace(data,record.documentCsrf)+(documentWorkspace.pipelineEnabled?'<p><a href="/admin/document-intelligence">Run integrated document intelligence</a></p>':''),null,true)
    }
    if(view==='roles'){
     let result=null
@@ -239,7 +264,7 @@ function createProbe(cfg,{fetchImpl=fetch,now=Date.now,membershipCheck=null,oper
     }
     return page(res,200,'Test HOA operational summary','<p>Synthetic development records only.</p><p>Total active lots: '+summary.totalLots+'</p><p>Contacted lots: '+summary.contactedLots+'</p><p>Not contacted: '+summary.notContactedLots+'</p><a href="/session">Return to session</a>')
    }
-   return page(res,200,'Development session active','<p>Test identity and active test HOA membership verified. Access to the other test HOA remains denied.</p><p>No real HOA data or automatic AI generation are available. This short session expires automatically.</p><a href="/session">Recheck session</a> '+(operationsCheck?'<a href="/dashboard">Open development dashboard</a> <a href="/session/operations">View test HOA summary</a> ':'')+(databaseInfo?'<a href="/admin">Administration Center</a> ':'')+(registryCheck?'<a href="/admin/registry">Manage test residents and lots</a> ':'')+(reviewCheck?'<a href="/admin/review">Test secure review API</a> ':'')+(storageCheck?'<a href="/admin/storage">View private storage test</a> ':'')+(roleCheck?'<a href="/admin/roles">Test roles and permissions</a> ':'')+(documentWorkspace?'<a href="/admin/documents">Secure document workspace</a> ':'')+(claudeCheck?'<a href="/admin/claude-test">Test Claude document intelligence</a> ':'')+'<form method="post" action="/session/logout" style="display:inline"><button>Sign out</button></form>',null,true)
+   return page(res,200,'Development session active','<p>Test identity and active test HOA membership verified. Access to the other test HOA remains denied.</p><p>No real HOA data or automatic AI generation are available. This short session expires automatically.</p><a href="/session">Recheck session</a> '+(operationsCheck?'<a href="/dashboard">Open development dashboard</a> <a href="/session/operations">View test HOA summary</a> ':'')+(databaseInfo?'<a href="/admin">Administration Center</a> ':'')+(registryCheck?'<a href="/admin/registry">Manage test residents and lots</a> ':'')+(reviewCheck?'<a href="/admin/review">Test secure review API</a> ':'')+(storageCheck?'<a href="/admin/storage">View private storage test</a> ':'')+(roleCheck?'<a href="/admin/roles">Test roles and permissions</a> ':'')+(documentWorkspace?'<a href="/admin/documents">Secure document workspace</a> ':'')+(documentWorkspace?.pipelineEnabled?'<a href="/admin/document-intelligence">Integrated document intelligence</a> ':'')+(claudeCheck?'<a href="/admin/claude-test">Test Claude document intelligence</a> ':'')+'<form method="post" action="/session/logout" style="display:inline"><button>Sign out</button></form>',null,true)
   }catch{void revokeSession(key,record);return denied()}
   finally{record.busy=false}
  }
@@ -267,6 +292,8 @@ function createProbe(cfg,{fetchImpl=fetch,now=Date.now,membershipCheck=null,oper
    return page(res,200,'CommunityPortal Development','<p>Verify secure sign-in with the test account. No HOA records or live AI services are available.</p><form method="post" action="/auth/login"><button>Test ZITADEL sign-in</button></form>'+ (sessionEnabled?'<p>Or test a short server-side session using the same test identity.</p><form method="post" action="/auth/session/login"><button>Test secure session</button></form>':''),cfg.issuer)
   }
   if(sessionEnabled&&req.method==='GET'&&req.url==='/session')return sessionPage(req,res)
+  if(sessionEnabled&&documentWorkspace?.pipelineEnabled&&req.url==='/admin/document-intelligence'&&req.method==='GET')return sessionPage(req,res,'document-intelligence')
+  if(sessionEnabled&&documentWorkspace?.pipelineEnabled&&req.url==='/admin/document-intelligence'&&req.method==='POST')return sessionPage(req,res,'document-intelligence-run')
   if(sessionEnabled&&claudeCheck&&req.url==='/admin/claude-test'&&req.method==='GET')return sessionPage(req,res,'claude-test')
   if(sessionEnabled&&claudeCheck&&req.url==='/admin/claude-test'&&req.method==='POST')return sessionPage(req,res,'claude-test-run')
   if(sessionEnabled&&typeof documentWorkspace==='function'&&req.url==='/admin/documents'&&req.method==='GET')return sessionPage(req,res,'documents')
