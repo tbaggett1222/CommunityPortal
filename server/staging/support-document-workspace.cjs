@@ -122,8 +122,9 @@ function createDocumentWorkspace(env,{load=()=>({...require('@aws-sdk/client-s3'
  const scanSocket=env.PORTAL_SUPPORT_DOCUMENT_CLAMD_SOCKET
  const malwareScan=scanSocket?require('./support-clamd.cjs').createClamdScan({socketPath:scanSocket}):null
  const storage=createPrivateS3Store({client:boundedClient,bucket:'uploads',PutObjectCommand,GetObjectCommand})
- let busy=false
- return async(verified,command)=>{
+ let busy=false,pipeline=null
+ try{pipeline=require('./support-integrated-review.cjs').fromEnv(env)}catch{logger('pipeline_configuration_rejected')}
+ const workspace=async(verified,command)=>{
   if(verified?.issuer!==env.PORTAL_SUPPORT_TOKEN_ISSUER||verified?.subject!==env.PORTAL_SUPPORT_EXPECTED_TEST_SUBJECT||!Number.isSafeInteger(verified.expiresAt)||verified.expiresAt<=now()||busy)return null
   busy=true
   let docPool,identityPool,stage='database_role'
@@ -157,11 +158,25 @@ function createDocumentWorkspace(env,{load=()=>({...require('@aws-sdk/client-s3'
     }catch(e){try{await c.query('ROLLBACK')}catch{}throw e}finally{c.release()}
    }
    stage='authorization'
+   if(command?.action==='pipeline'){
+    if(!pipeline)return failed('workspace')
+    const count=async()=>{
+     const c=await docPool.connect()
+     try{await c.query('BEGIN READ ONLY');await c.query("SELECT set_config('portal.tenant_id',$1,true)",[TENANT])
+      const r=await c.query("SELECT count(*)::int AS n FROM public.communityportal_document_versions WHERE tenant_id=$1 AND document_id LIKE 'review-fixture-%'",[TENANT])
+      await c.query('COMMIT');if(!Number.isSafeInteger(r.rows[0]?.n))throw Error('Invalid count');return r.rows[0].n
+     }catch(error){try{await c.query('ROLLBACK')}catch{}throw error}finally{c.release()}
+    }
+    try{return await pipeline({identity,catalog,storage:trackedStorage,authorize:access.authorize,count,mode:command.mode})}
+    catch(error){const code=['authorization','storage','render','scan','claude','limit'].includes(error?.pipelineStage)?error.pipelineStage:'workspace';try{logger('pipeline_failed_'+code)}catch{}return {unavailable:'workspace',pipelineStage:code}}
+   }
    return await createFixtureWorkspace({authorize:track('authorization',access.authorize),catalog,storage:trackedStorage,list,malwareScan:malwareScan?track('scanner',malwareScan):null,now})(identity,command)
   }catch(error){return failed(failureCode(stage,error))}finally{
    await Promise.allSettled([docPool?.end(),identityPool?.end()]);busy=false
   }
  }
+ workspace.pipelineEnabled=!!pipeline
+ return workspace
 }
 function renderWorkspace(data,csrf){
  if(!data||data.unavailable||!Array.isArray(data.allowed)||!Array.isArray(data.records)){
