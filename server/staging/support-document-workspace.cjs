@@ -1,4 +1,4 @@
-// Development integration only. No request-provided bytes, real documents, or AI.
+// Development integration only. Browser upload accepts only the exact known fixture. No real documents or AI.
 // Known fixtures use the same private catalog, intake, and scanner orchestration as real documents.
 const {randomUUID,createHash}=require('node:crypto')
 const {createDocumentCatalog,version}=require('../data/document-catalog.cjs')
@@ -11,6 +11,7 @@ const TENANT='communityportal-dev-test',OTHER='communityportal-dev-denied',ROLE=
 const ORIGIN='https://br-calm-river-blkx24oo.storage.c-17.us-east-1.aws.neon.tech'
 const FIXTURES=Object.freeze({ccr:'Synthetic CC&R',acc_guidelines:'Synthetic ACC guidelines',contractor_invoice:'Synthetic contractor invoice'})
 const PREFIX='synthetic-doc-'
+const SCAN_PREFIX='synthetic-doc-scan-'
 const FAILURE=Object.freeze({
  database_auth:'Document database login rejected. Check the restricted role password in Render.',
  database_connect:'Document database connection failed or timed out.',
@@ -24,6 +25,7 @@ const FAILURE=Object.freeze({
  storage_write:'Private storage upload failed. Check the branch storage credentials and bucket.',
  storage_read:'Private storage retrieval failed.',
  fixture_integrity:'Synthetic fixture integrity or scan verification failed.',
+ scanner:'The configured malware scanner could not complete verification. The document remains quarantined.',
  workspace:'Document workspace operation failed.'
 })
 function failureCode(stage,error){
@@ -33,7 +35,7 @@ function failureCode(stage,error){
  }
  return Object.hasOwn(FAILURE,stage)?stage:'workspace'
 }
-const fixtureId=id=>typeof id==='string'&&/^synthetic-doc-[a-f0-9-]{36}$/.test(id)
+const fixtureId=id=>typeof id==='string'&&/^synthetic-doc-(?:upload-|scan-)?[a-f0-9-]{36}$/.test(id)
 const sha=b=>createHash('sha256').update(b).digest('hex')
 const body=syntheticPdf(),hash=sha(body)
 const e=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))
@@ -60,11 +62,12 @@ async function verifyRuntime(pool){
  const v=r.rows[0]
  if(r.rows.length!==1||v.role!==ROLE||v.db!=='communityportal_dev'||v.owner===ROLE||['relrowsecurity','relforcerowsecurity','can_read','can_insert','can_update'].some(k=>v[k]!==true)||['rolsuper','rolbypassrls','rolcreaterole','rolcreatedb','rolinherit','rolreplication','has_membership','schema_create','excessive','identity_read','comparison_read','single_read','selection_access'].some(k=>v[k]!==false))throw Error('Unsafe document database role')
 }
-function createFixtureWorkspace({authorize,catalog,storage,list,now=Date.now}){
+function createFixtureWorkspace({authorize,catalog,storage,list,malwareScan=null,now=Date.now}){
  const intake=createDocumentIntake({authorize,catalogForTenant:async t=>{if(t!==TENANT)throw Error('Wrong tenant');return catalog},storage})
  // NOT a malware scanner. The fixture is generated on this server and byte-for-byte matched.
  // No external or user-controlled file may use this test path.
  const scan=createDocumentScanner({catalogForTenant:async t=>{if(t!==TENANT)throw Error('Wrong tenant');return catalog},storage,scanBytes:async({bytes,sha256})=>bytes.equals(body)&&sha256===hash?'clean':'rejected'})
+ const realScan=malwareScan&&createDocumentScanner({catalogForTenant:async t=>{if(t!==TENANT)throw Error('Wrong tenant');return catalog},storage,scanBytes:malwareScan})
  async function can(identity,kind,operation){
   if(identity.tenantId!==TENANT||!Object.hasOwn(FIXTURES,kind)||!await canAccessDocument({authorize,...identity,category:kind,operation}))throw Error('Not authorized')
   if(kind==='ccr'&&operation==='write'&&!await authorize({...identity,action:'unity.write'}))throw Error('Not authorized')
@@ -77,16 +80,18 @@ function createFixtureWorkspace({authorize,catalog,storage,list,now=Date.now}){
    for(const row of rows){validateRecord(row);try{await can(identity,row.category,'read');visible.push({id:row.id,versionId:row.versionId,title:row.title,category:row.category,state:row.state})}catch{}}
    const allowed=[]
    for(const kind of Object.keys(FIXTURES)){try{await can(identity,kind,'write');allowed.push(kind)}catch{}}
-   return {records:visible,allowed}
+   return {records:visible,allowed,scannerConfigured:!!realScan}
   }
-  if(command.action==='create'){
+  if(command.action==='create'||command.action==='upload'){
    const kind=command.category
    await can(identity,kind,'write')
+   const uploaded=command.action==='upload'
+   if(uploaded&&(!Buffer.isBuffer(command.bytes)||!command.bytes.equals(body)))throw Error('Only the downloaded synthetic PDF is accepted')
    // Bounded persistent synthetic records. Failed/pending versions count too.
    if((await list()).length>=12)throw Error('Synthetic fixture limit reached')
-   const id=PREFIX+randomUUID()
+   const id=(uploaded?(realScan?SCAN_PREFIX:PREFIX+'upload-'):PREFIX)+randomUUID()
    const saved=validateRecord(await intake({...identity,id,title:FIXTURES[kind],category:kind,bytes:body}))
-   const cleared=validateRecord(await scan({tenantId:TENANT,id,versionId:saved.versionId,signal:AbortSignal.timeout(15000)}))
+   const cleared=validateRecord(await (uploaded&&realScan?realScan:scan)({tenantId:TENANT,id,versionId:saved.versionId,signal:AbortSignal.timeout(25000)}))
    if(cleared.state!=='clean')throw Error('Fixture integrity failed')
    return {created:true}
   }
@@ -114,6 +119,8 @@ function createDocumentWorkspace(env,{load=()=>({...require('@aws-sdk/client-s3'
  if(opts.user!==ROLE||opts.database!=='communityportal_dev'||opts.host!==env.PORTAL_EXPECTED_DB_HOST||opts.ssl?.rejectUnauthorized!==true||identityOpts.user!=='communityportal_dev_identity_reader')throw Error('Restricted document and identity roles required')
  const client=new S3Client({endpoint:ORIGIN,region:'us-east-1',forcePathStyle:true,maxAttempts:1,requestChecksumCalculation:'WHEN_REQUIRED',responseChecksumValidation:'WHEN_REQUIRED',credentials:{accessKeyId:env.PORTAL_SUPPORT_DOCUMENT_STORAGE_ACCESS_KEY,secretAccessKey:env.PORTAL_SUPPORT_DOCUMENT_STORAGE_SECRET_KEY}})
  const boundedClient={send:(command,options={})=>client.send(command,{...options,abortSignal:options.abortSignal?AbortSignal.any([options.abortSignal,AbortSignal.timeout(15000)]):AbortSignal.timeout(15000)})}
+ const scanSocket=env.PORTAL_SUPPORT_DOCUMENT_CLAMD_SOCKET
+ const malwareScan=scanSocket?require('./support-clamd.cjs').createClamdScan({socketPath:scanSocket}):null
  const storage=createPrivateS3Store({client:boundedClient,bucket:'uploads',PutObjectCommand,GetObjectCommand})
  let busy=false
  return async(verified,command)=>{
@@ -150,7 +157,7 @@ function createDocumentWorkspace(env,{load=()=>({...require('@aws-sdk/client-s3'
     }catch(e){try{await c.query('ROLLBACK')}catch{}throw e}finally{c.release()}
    }
    stage='authorization'
-   return await createFixtureWorkspace({authorize:track('authorization',access.authorize),catalog,storage:trackedStorage,list,now})(identity,command)
+   return await createFixtureWorkspace({authorize:track('authorization',access.authorize),catalog,storage:trackedStorage,list,malwareScan:malwareScan?track('scanner',malwareScan):null,now})(identity,command)
   }catch(error){return failed(failureCode(stage,error))}finally{
    await Promise.allSettled([docPool?.end(),identityPool?.end()]);busy=false
   }
@@ -163,7 +170,9 @@ function renderWorkspace(data,csrf){
  }
  const options=data.allowed.map(k=>'<option value="'+e(k)+'">'+e(FIXTURES[k])+'</option>').join('')
  const form=options?'<form method="post" action="/admin/documents"><input type="hidden" name="csrf" value="'+e(csrf)+'"><label>Sample document <select name="category">'+options+'</select></label> <button>Create and verify synthetic PDF</button></form>':''
- const rows=data.records.map(r=>'<li><strong>'+e(r.title)+'</strong> — '+e(r.state==='clean'?'Fixture verified':r.state)+' '+(r.state==='clean'?'<a href="/admin/documents/file/'+e(r.id)+'/'+e(r.versionId)+'">Review PDF</a> <a href="/admin/documents/file/'+e(r.id)+'/'+e(r.versionId)+'?download=1">Download</a>':'')+'</li>').join('')
- return '<p>Development fixtures only. The server generates known PDFs, stores immutable versions privately, and compares retrieved bytes. This is not malware scanning; real uploads and AI are disabled.</p>'+form+'<h2>Test document library</h2>'+(rows?'<ul>'+rows+'</ul>':'<p>No test documents yet.</p>')+'<a href="/session">Return</a>'
+ const upload=options?'<h2>Upload a test PDF</h2><p>Download the verified synthetic PDF below, then upload that exact file. Other files are rejected before storage.</p><form method="post" action="/admin/documents/upload" enctype="multipart/form-data"><input type="hidden" name="csrf" value="'+e(csrf)+'"><label>Category <select name="category">'+options+'</select></label><p><label>PDF <input type="file" name="pdf" accept="application/pdf,.pdf" required></label></p><button>Upload and verify test PDF</button></form>':''
+ const scanStatus=data.scannerConfigured?'Local malware scanner configured; only new browser uploads can use it.':'Malware scanner not connected. Test PDFs are checked for exact fixture integrity only.'
+ const rows=data.records.map(r=>'<li><strong>'+e(r.title)+'</strong> — '+e(r.state==='clean'?(r.id.startsWith(SCAN_PREFIX)?'Fixture and scanner verified':'Fixture verified'):r.state==='scan_pending'?'Quarantined — scan pending':r.state)+' '+(r.state==='clean'?'<a href="/admin/documents/file/'+e(r.id)+'/'+e(r.versionId)+'">Review PDF</a> <a href="/admin/documents/file/'+e(r.id)+'/'+e(r.versionId)+'?download=1">Download</a>':'')+'</li>').join('')
+ return '<p>Development fixtures only. The server generates known PDFs, stores immutable versions privately, and compares retrieved bytes. This is not malware scanning; real uploads and AI are disabled.</p>'+form+upload+'<p>'+scanStatus+'</p><h2>Test document library</h2>'+(rows?'<ul>'+rows+'</ul>':'<p>No test documents yet.</p>')+'<a href="/session">Return</a>'
 }
 module.exports={createDocumentWorkspace,createFixtureWorkspace,renderWorkspace,verifyRuntime,failureCode}
