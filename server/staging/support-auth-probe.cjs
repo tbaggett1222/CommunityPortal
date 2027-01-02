@@ -132,7 +132,7 @@ function createProbe(cfg,{fetchImpl=fetch,now=Date.now,membershipCheck=null,oper
      record.documentCsrf=null
      const result=await documentWorkspace(identity,{action:'create',category:f.get('category')})
      if(record.exp<=now()||sessions.get(key)!==record)return denied()
-     return result?.created===true?redirect(res,'/admin/documents'):page(res,503,'Fixture unavailable','<p>No file was made available for review. Check development configuration.</p><a href="/admin/documents">Return</a>')
+     return result?.created===true?redirect(res,'/admin/documents'):page(res,503,'Fixture unavailable',renderWorkspace(result,null))
     }
     if(view==='documents-file'){
      const match=req.url.match(/^\/admin\/documents\/file\/(synthetic-doc-[a-f0-9-]{36})\/([a-f0-9-]{36})(\?download=1)?$/)
@@ -147,7 +147,7 @@ function createProbe(cfg,{fetchImpl=fetch,now=Date.now,membershipCheck=null,oper
     const data=await documentWorkspace(identity,{action:'list'})
     if(record.exp<=now()||sessions.get(key)!==record)return denied()
     record.documentCsrf=rand()
-    return page(res,data?200:503,'Secure document workspace — development',renderWorkspace(data,record.documentCsrf))
+    return page(res,data&&!data.unavailable?200:503,'Secure document workspace — development',renderWorkspace(data,record.documentCsrf))
    }
    if(view==='roles'){
     let result=null
