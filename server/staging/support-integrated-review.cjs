@@ -55,7 +55,8 @@ function createRenderClient(key,{fetchImpl=fetch,sleep=delay,now=Date.now}={}){
   while(now()<until){
    const result=await json(await fetchImpl(api+'/'+id,{headers,redirect:'error',signal:AbortSignal.timeout(10000)}))
    if(result.id!==id)throw Error('RENDER_FORMAT')
-   if(result.status==='succeeded'){
+   if(['completed','succeeded'].includes(result.status)){
+    if(result.error)throw Error('RENDER_FAILED')
     if(!Array.isArray(result.results)||result.results.length!==1)throw Error('RENDER_FORMAT')
     return result.results[0]
    }
