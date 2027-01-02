@@ -24,14 +24,26 @@ test('denied scope, tampered storage or invalid remote evidence never invokes Cl
 test('source quotes must match exact same document and provision',()=>{
  const sources=fixtures.map(f=>({...f,page:1}));const r=review(sources);r.rows[0].sources[1].quote=sources[0].lines[1];assert.throws(()=>validateReview(r,sources),/REVIEW_VALIDATION/)
 })
-test('Render client sends only allowlisted fictional inputs and accepts one matching terminal result',async()=>{
+for(const status of ['completed','succeeded'])test('Render client accepts '+status+' with one matching terminal result',async()=>{
  let calls=0;const id='trn-test'
  const run=createRenderClient('fake',{sleep:async()=>{},fetchImpl:async(url,config)=>{
   calls++;if(calls===1){assert.equal(url,'https://api.render.com/v1/task-runs');const body=JSON.parse(config.body);assert.equal(body.task,'communityportal-dev/document-review-fixture');assert.deepEqual(body.input,[[{id:fixtures[0].id,pdf:fixtures[0].pdf,sha256:fixtures[0].sha256}]]);return Response.json({id})}
-  assert.equal(url,'https://api.render.com/v1/task-runs/'+id);return Response.json({id,status:'succeeded',results:[extraction(fixtures.slice(0,1))]})
+  assert.equal(url,'https://api.render.com/v1/task-runs/'+id);return Response.json({id,status,results:[extraction(fixtures.slice(0,1))]})
  }})
  await assert.rejects(run([{...fixtures[0],pdf:'unknown'}]),/FIXTURE_INTEGRITY/);assert.equal(calls,0)
  assert.equal((await run(fixtures.slice(0,1))).syntheticOnly,true);assert.equal(calls,2)
+})
+test('Render client rejects failed or malformed terminal responses',async()=>{
+ const id='trn-test',result=extraction(fixtures.slice(0,1))
+ for(const [response,expected] of [
+  [{id,status:'failed',results:[result]},/RENDER_FAILED/],
+  [{id,status:'completed',error:'example error',results:[result]},/RENDER_FAILED/],
+  [{id,status:'completed',results:[]},/RENDER_FORMAT/],
+  [{id:'trn-other',status:'completed',results:[result]},/RENDER_FORMAT/]
+ ]){
+  const call=createRenderClient('fake',{sleep:async()=>{},fetchImpl:async(_url,config)=>Response.json(config.method==='POST'?{id}:response)})
+  await assert.rejects(call(fixtures.slice(0,1)),expected)
+ }
 })
 test('Claude client sends verified source excerpts and checks response',async()=>{
  const sources=fixtures.map(f=>({id:f.id,title:f.title,lines:f.lines,page:1}))
