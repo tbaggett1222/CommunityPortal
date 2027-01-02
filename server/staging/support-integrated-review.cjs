@@ -76,7 +76,7 @@ function createClaudeClient(key,{fetchImpl=fetch}={}){
  }
 }
 function createIntegratedReview({render,claude,now=Date.now}){
- return async({identity,catalog,storage,authorize,count,mode})=>{
+ return async({identity,catalog,storage,authorize,count,mode,reuse=null})=>{
   let stage='authorization'
   try{
   if(!Object.hasOwn(modes,mode)||identity.tenantId!==TENANT||catalog.tenantId!==TENANT)throw Error('PIPELINE_SCOPE')
@@ -84,21 +84,32 @@ function createIntegratedReview({render,claude,now=Date.now}){
   if(!await allowed())throw Error('PIPELINE_SCOPE')
   const selected=fixtures.slice(0,modes[mode])
   stage='limit'
-  if(await count()+selected.length>8)throw Error('FIXTURE_LIMIT')
+  if(!reuse&&await count()+selected.length>8)throw Error('FIXTURE_LIMIT')
   stage='storage'
-  const intake=createDocumentIntake({authorize,catalogForTenant:async()=>catalog,storage})
+  if(reuse!==null&&typeof reuse!=='function')throw Error('FIXTURE_INTEGRITY')
+  const intake=reuse?null:createDocumentIntake({authorize,catalogForTenant:async()=>catalog,storage})
+  const matches=(stored,f,body,state)=>stored?.tenantId===TENANT&&typeof stored.id==='string'&&stored.id.startsWith('review-fixture-'+f.id+'-')&&/^review-fixture-[ab]-[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(stored.id)&&stored.state===state&&stored.category==='ccr'&&stored.title===f.title&&stored.sha256===f.sha256&&stored.sizeBytes===body.length
+  async function readBytes(stored,body){
+   const chunks=[];let n=0
+   for await(const part of await storage.openObject({key:objectKey(TENANT,stored.id,version(stored.versionId)),signal:AbortSignal.timeout(15000)})){n+=part.length;if(n>body.length)throw Error('FIXTURE_INTEGRITY');chunks.push(Buffer.from(part))}
+   const bytes=Buffer.concat(chunks)
+   if(!bytes.equals(body))throw Error('FIXTURE_INTEGRITY')
+   return bytes
+  }
   const rows=[]
   for(const f of selected){
    if(!await allowed())throw Error('PIPELINE_SCOPE')
    const body=Buffer.from(f.pdf,'base64')
    if(sha(body)!==f.sha256)throw Error('FIXTURE_INTEGRITY')
-   const id='review-fixture-'+f.id+'-'+randomUUID()
-   const stored=await intake({...identity,id,title:f.title,category:'ccr',bytes:body})
-   if(stored.tenantId!==TENANT||stored.id!==id||stored.state!=='scan_pending'||stored.category!=='ccr'||stored.sha256!==f.sha256||stored.sizeBytes!==body.length)throw Error('FIXTURE_INTEGRITY')
-   const chunks=[];let n=0
-   for await(const part of await storage.openObject({key:objectKey(TENANT,id,version(stored.versionId)),signal:AbortSignal.timeout(15000)})){n+=part.length;if(n>body.length)throw Error('FIXTURE_INTEGRITY');chunks.push(Buffer.from(part))}
-   const bytes=Buffer.concat(chunks)
-   if(!bytes.equals(body))throw Error('FIXTURE_INTEGRITY')
+   let stored
+   if(reuse)stored=await reuse({id:f.id,title:f.title,sha256:f.sha256,sizeBytes:body.length})
+   else{
+    const id='review-fixture-'+f.id+'-'+randomUUID()
+    stored=await intake({...identity,id,title:f.title,category:'ccr',bytes:body})
+    if(stored?.id!==id)throw Error('FIXTURE_INTEGRITY')
+   }
+   if(!matches(stored,f,body,reuse?'clean':'scan_pending'))throw Error('FIXTURE_INTEGRITY')
+   const bytes=await readBytes(stored,body)
    rows.push({stored,fixture:f,bytes})
   }
   if(!await allowed())throw Error('PIPELINE_SCOPE')
@@ -108,10 +119,17 @@ function createIntegratedReview({render,claude,now=Date.now}){
   // verifies the catalog hash, so an altered object is never marked clean.
   stage='scan'
   const scanner=createDocumentScanner({catalogForTenant:async()=>catalog,storage,scanBytes:async({bytes,sha256})=>rows.some(row=>row.fixture.sha256===sha256&&row.bytes.equals(bytes))?'clean':null})
-  for(const {stored} of rows){
+  for(const {stored,fixture,bytes} of rows){
    if(!await allowed())throw Error('PIPELINE_SCOPE')
-   const clean=await scanner({tenantId:TENANT,id:stored.id,versionId:stored.versionId,signal:AbortSignal.timeout(15000)})
-   if(clean?.state!=='clean'||clean.sha256!==stored.sha256)throw Error('FIXTURE_INTEGRITY')
+   if(reuse){
+    // Already clean: no catalog mutation. Recheck immutable version and bytes after Render's fresh scan.
+    const clean=await catalog.get(stored.id,stored.versionId)
+    if(!matches(clean,fixture,bytes,'clean')||clean.id!==stored.id||clean.versionId!==stored.versionId)throw Error('FIXTURE_INTEGRITY')
+    await readBytes(clean,bytes)
+   }else{
+    const clean=await scanner({tenantId:TENANT,id:stored.id,versionId:stored.versionId,signal:AbortSignal.timeout(15000)})
+    if(clean?.state!=='clean'||clean.sha256!==stored.sha256)throw Error('FIXTURE_INTEGRITY')
+   }
   }
   if(!await allowed())throw Error('PIPELINE_SCOPE')
   stage='claude'
@@ -129,7 +147,7 @@ function fromEnv(env){
 function renderPipeline(states,csrf,persistent=false){
  const status={ready:'Ready to test',running:'Processing',failed:'Review unavailable',verified:'Verified fictional draft — not published.'}
  const riskStyle=r=>['low','medium','high','unknown'].includes(r)?r:'unknown'
- let html='<p class="review-notice">Development only. These tests store one or two server-generated fictional covenants, scan their retrieved versions in Render, and submit verified text to Claude. Render retains fictional inputs and outputs. No real HOA files, automatic analysis, retries or publication. '+(persistent?'Saved fixture revisions are reused; an interrupted review is not retried automatically.':'Each mode can be run once per web-service process.')+' Render and Claude usage may incur costs.</p>'
+ let html='<p class="review-notice">Development only. These tests '+(persistent?'reuse existing clean':'store')+' server-generated fictional covenants, scan their retrieved versions in Render, and submit verified text to Claude. Render retains fictional inputs and outputs. No real HOA files, automatic analysis, retries or publication. '+(persistent?'Saved fixture revisions are reused; an interrupted review is not retried automatically.':'Each mode can be run once per web-service process.')+' Render and Claude usage may incur costs.</p>'
  html+='<nav class="review-nav" aria-label="Document review navigation"><a href="#single-review">Single CC&amp;R assessment</a><a href="#comparison-review">Multiple CC&amp;R comparison</a><a class="review-secondary" href="/admin/document-intelligence">Recheck status</a><a class="review-secondary" href="/admin/documents">Return to document workspace</a></nav>'
  const busy=Object.values(states).some(s=>s.state==='running')
  for(const mode of Object.keys(modes)){
@@ -137,7 +155,7 @@ function renderPipeline(states,csrf,persistent=false){
   html+='<section class="review-mode" id="'+mode+'-review" aria-labelledby="'+mode+'-heading"><header class="review-mode-header"><h2 id="'+mode+'-heading">'+title+'</h2><span class="review-status review-'+e(s.state)+'">'+e(status[s.state]||status.failed)+'</span></header>'
   if(s.state==='ready')html+='<p>Use the server-owned fictional '+(mode==='single'?'covenant to assess its provisions.':'covenants to evaluate their differences and similarities.')+'</p><form method="post" action="/admin/document-intelligence"><input type="hidden" name="csrf" value="'+e(csrf)+'"><input type="hidden" name="mode" value="'+mode+'"><button'+(busy?' disabled':'')+'>Run '+e(mode)+' fictional review</button></form>'
   else if(s.state==='running')html+='<p role="status">'+(persistent?'Processing or interrupted. Recheck this page; do not retry.':'Running. Recheck this page; do not retry.')+'</p>'
-  else if(s.state==='failed')html+='<p role="status">'+e(failureMessages[s.code]||failureMessages.workspace)+' Pending files remain quarantined. No automatic retry or publication.</p>'
+  else if(s.state==='failed')html+='<p role="status">'+e(failureMessages[s.code]||failureMessages.workspace)+' No automatic retry or publication. Existing pending files remain quarantined.</p>'
   else if(s.state==='verified'){
    html+='<div class="review-summary"><h3>Summary</h3><p>'+e(s.result.review.summary)+'</p></div><div class="review-findings">'
    for(const r of s.result.review.rows)html+='<article class="review-finding"><header><h3>'+e(r.topic)+'</h3><span class="review-risk review-risk-'+riskStyle(r.risk)+'">Risk: '+e(r.risk)+'</span></header><h4>Source evidence (page 1)</h4><div class="review-sources">'+r.sources.map(s=>'<blockquote><strong>'+e(s.title)+'</strong><p>'+e(s.quote)+'</p></blockquote>').join('')+'</div><div class="review-assessment"><section><h4>Assessment</h4><p>'+e(r.summary)+'</p></section><section><h4>Risk of inaction</h4><p>'+e(r.riskOfInaction)+'</p></section><section><h4>Recommended action</h4><p>'+e(r.recommendedAction)+'</p></section></div></article>'
