@@ -59,9 +59,10 @@ test('mounted document routes require authenticated membership and same-origin o
   const start=await request('/auth/session/login','POST'),url=new URL(start.headers.location)
   const login=await request('/auth/callback?code=fake-code&state='+url.searchParams.get('state'),'GET',start.headers['set-cookie'][0].split(';')[0])
   const cookie=login.headers['set-cookie'].find(c=>c.startsWith('__Host-portal-dev-session=')).split(';')[0]
-  const page=await request('/admin/documents','GET',cookie);assert.equal(page.status,200)
+  const page=await request('/admin/documents','GET',cookie);assert.equal(page.status,200);assert.equal(page.headers['referrer-policy'],'same-origin')
   const csrf=page.body.match(/name="csrf" value="([^"]+)"/)[1],form='csrf='+encodeURIComponent(csrf)+'&category=ccr'
   assert.equal((await request('/admin/documents','POST',cookie,form,'https://evil.example.test')).status,403)
+  const nullOrigin=await request('/admin/documents','POST',cookie,form,'null');assert.equal(nullOrigin.status,403);assert.match(nullOrigin.body,/form origin was not verified/)
   assert.equal((await request('/admin/documents','POST',cookie,form+'&file=private')).status,403)
   assert.equal((await request('/admin/documents','POST',cookie,form)).status,303)
   assert.equal((await request('/admin/documents','POST',cookie,form)).status,403)
