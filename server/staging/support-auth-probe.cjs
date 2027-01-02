@@ -59,7 +59,7 @@ async function checkIntrospectionCredentials(cfg,{fetchImpl=fetch,logger=code=>c
  const result=await verify('invalid-probe-'+rand())
  if(result)log('unexpected_active_token')
 }
-function createProbe(cfg,{fetchImpl=fetch,now=Date.now,membershipCheck=null,operationsCheck=null,registryCheck=null,databaseInfo=null,reviewCheck=null,storageCheck=null,roleCheck=null,documentWorkspace=null,logger=code=>console.info("CommunityPortal auth probe: "+code)}={}){
+function createProbe(cfg,{fetchImpl=fetch,now=Date.now,membershipCheck=null,operationsCheck=null,registryCheck=null,databaseInfo=null,reviewCheck=null,storageCheck=null,roleCheck=null,documentWorkspace=null,claudeCheck=null,logger=code=>console.info("CommunityPortal auth probe: "+code)}={}){
  // Only fixed stage labels; no request data, IDs, provider messages or tokens.
  const log=code=>{try{logger(code)}catch{}}
  const tx=new Map(),results=new Map(),sessions=new Map()
@@ -105,6 +105,27 @@ function createProbe(cfg,{fetchImpl=fetch,now=Date.now,membershipCheck=null,oper
    const ok=identity?.subject===cfg.subject&&await membershipCheck(identity)===true
    if(!ok||record.exp<=now()||sessions.get(key)!==record){void revokeSession(key,record);return denied()}
    log('synthetic_session_revalidated')
+   if(view==='claude-test'||view==='claude-test-run'){
+    const {validRoleCheck}=require('./support-role-check.cjs')
+    const {renderClaudeCheck}=require('./support-claude-check.cjs')
+    const roles=typeof roleCheck==='function'?await roleCheck(identity):null
+    if(!validRoleCheck(roles)||!roles.capabilities.some(x=>x.action==='permissions.configure'&&x.configured))return page(res,403,'Test access denied','<a href="/session">Return</a>')
+    if(record.exp<=now()||sessions.get(key)!==record)return denied()
+    if(view==='claude-test-run'){
+     if(record.exp<=now()+100000)return page(res,401,'Session expiring','<p>Sign in again before running the test.</p><a href="/">Return</a>')
+     if(req.headers.origin!==cfg.origin||!/^application\/x-www-form-urlencoded(?:;.*)?$/i.test(req.headers['content-type']||''))return page(res,403,'Invalid form','')
+     let raw='',size=0
+     for await(const chunk of req){size+=chunk.length;if(size>150)return page(res,413,'Request too large','');raw+=chunk.toString('utf8')}
+     const form=new URLSearchParams(raw)
+     if([...form.keys()].length!==1||!equal(form.get('csrf'),record.claudeCsrf)||record.exp<=now()+100000||sessions.get(key)!==record)return page(res,403,'Invalid form','')
+     record.claudeCsrf=null
+     await claudeCheck.run()
+     if(record.exp<=now()||sessions.get(key)!==record)return denied()
+     return redirect(res,'/admin/claude-test')
+    }
+    record.claudeCsrf=rand()
+    return page(res,200,'Claude document intelligence — development',renderClaudeCheck(claudeCheck.status(),record.claudeCsrf),null,true)
+   }
    if(view==='review'||view==='review-api'){
     let result=null
     try{result=await reviewCheck(identity)}catch{}
@@ -218,7 +239,7 @@ function createProbe(cfg,{fetchImpl=fetch,now=Date.now,membershipCheck=null,oper
     }
     return page(res,200,'Test HOA operational summary','<p>Synthetic development records only.</p><p>Total active lots: '+summary.totalLots+'</p><p>Contacted lots: '+summary.contactedLots+'</p><p>Not contacted: '+summary.notContactedLots+'</p><a href="/session">Return to session</a>')
    }
-   return page(res,200,'Development session active','<p>Test identity and active test HOA membership verified. Access to the other test HOA remains denied.</p><p>No real HOA data or AI are available. This short session expires automatically.</p><a href="/session">Recheck session</a> '+(operationsCheck?'<a href="/dashboard">Open development dashboard</a> <a href="/session/operations">View test HOA summary</a> ':'')+(databaseInfo?'<a href="/admin">Administration Center</a> ':'')+(registryCheck?'<a href="/admin/registry">Manage test residents and lots</a> ':'')+(reviewCheck?'<a href="/admin/review">Test secure review API</a> ':'')+(storageCheck?'<a href="/admin/storage">View private storage test</a> ':'')+(roleCheck?'<a href="/admin/roles">Test roles and permissions</a> ':'')+(documentWorkspace?'<a href="/admin/documents">Secure document workspace</a> ':'')+'<form method="post" action="/session/logout" style="display:inline"><button>Sign out</button></form>',null,true)
+   return page(res,200,'Development session active','<p>Test identity and active test HOA membership verified. Access to the other test HOA remains denied.</p><p>No real HOA data or automatic AI generation are available. This short session expires automatically.</p><a href="/session">Recheck session</a> '+(operationsCheck?'<a href="/dashboard">Open development dashboard</a> <a href="/session/operations">View test HOA summary</a> ':'')+(databaseInfo?'<a href="/admin">Administration Center</a> ':'')+(registryCheck?'<a href="/admin/registry">Manage test residents and lots</a> ':'')+(reviewCheck?'<a href="/admin/review">Test secure review API</a> ':'')+(storageCheck?'<a href="/admin/storage">View private storage test</a> ':'')+(roleCheck?'<a href="/admin/roles">Test roles and permissions</a> ':'')+(documentWorkspace?'<a href="/admin/documents">Secure document workspace</a> ':'')+(claudeCheck?'<a href="/admin/claude-test">Test Claude document intelligence</a> ':'')+'<form method="post" action="/session/logout" style="display:inline"><button>Sign out</button></form>',null,true)
   }catch{void revokeSession(key,record);return denied()}
   finally{record.busy=false}
  }
@@ -246,6 +267,8 @@ function createProbe(cfg,{fetchImpl=fetch,now=Date.now,membershipCheck=null,oper
    return page(res,200,'CommunityPortal Development','<p>Verify secure sign-in with the test account. No HOA records or live AI services are available.</p><form method="post" action="/auth/login"><button>Test ZITADEL sign-in</button></form>'+ (sessionEnabled?'<p>Or test a short server-side session using the same test identity.</p><form method="post" action="/auth/session/login"><button>Test secure session</button></form>':''),cfg.issuer)
   }
   if(sessionEnabled&&req.method==='GET'&&req.url==='/session')return sessionPage(req,res)
+  if(sessionEnabled&&claudeCheck&&req.url==='/admin/claude-test'&&req.method==='GET')return sessionPage(req,res,'claude-test')
+  if(sessionEnabled&&claudeCheck&&req.url==='/admin/claude-test'&&req.method==='POST')return sessionPage(req,res,'claude-test-run')
   if(sessionEnabled&&typeof documentWorkspace==='function'&&req.url==='/admin/documents'&&req.method==='GET')return sessionPage(req,res,'documents')
   if(sessionEnabled&&typeof documentWorkspace==='function'&&req.url==='/admin/documents'&&req.method==='POST')return sessionPage(req,res,'documents-write')
   if(sessionEnabled&&typeof documentWorkspace==='function'&&req.url==='/admin/documents/upload'&&req.method==='POST')return sessionPage(req,res,'documents-upload')
