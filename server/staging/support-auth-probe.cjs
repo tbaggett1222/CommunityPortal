@@ -30,16 +30,16 @@ async function readJSON(response){
  try{while(true){const {done,value}=await reader.read();if(done)break;total+=value.byteLength;if(total>65536)throw Error('Response too large');chunks.push(Buffer.from(value))}}finally{await reader.cancel().catch(()=>{})}
  return JSON.parse(Buffer.concat(chunks).toString('utf8'))
 }
-function headers(res){
+function headers(res,{sameOriginForms=false}={}){
  res.setHeader('Content-Type','text/html; charset=utf-8')
  res.setHeader('Cache-Control','no-store')
  res.setHeader('X-Content-Type-Options','nosniff')
- res.setHeader('Referrer-Policy','no-referrer')
+ res.setHeader('Referrer-Policy',sameOriginForms?'same-origin':'no-referrer')
  res.setHeader('X-Frame-Options','DENY')
  res.setHeader('Content-Security-Policy',"default-src 'none'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'; style-src 'unsafe-inline'")
 }
-function page(res,status,title,body,loginIssuer=null){
- headers(res)
+function page(res,status,title,body,loginIssuer=null,sameOriginForms=false){
+ headers(res,{sameOriginForms})
  if(loginIssuer){
   res.setHeader('Referrer-Policy','same-origin')
   res.setHeader('Content-Security-Policy',"default-src 'none'; form-action 'self' "+loginIssuer+"; base-uri 'none'; frame-ancestors 'none'; style-src 'unsafe-inline'")
@@ -124,7 +124,9 @@ function createProbe(cfg,{fetchImpl=fetch,now=Date.now,membershipCheck=null,oper
    if(view==='documents'||view==='documents-write'||view==='documents-file'){
     const {renderWorkspace}=require('./support-document-workspace.cjs')
     if(view==='documents-write'){
-     if(record.exp<=now()+30000||req.headers.origin!==cfg.origin||!/^application\/x-www-form-urlencoded(?:;.*)?$/i.test(req.headers['content-type']||''))return page(res,403,'Invalid request','')
+     if(record.exp<=now()+30000)return page(res,401,'Session expiring','<p>Sign in again before creating a synthetic document.</p><a href="/">Return</a>')
+     if(req.headers.origin!==cfg.origin)return page(res,403,'Invalid request','<p>The form origin was not verified. Reload the secure document workspace.</p><a href="/admin/documents">Return</a>')
+     if(!/^application\/x-www-form-urlencoded(?:;.*)?$/i.test(req.headers['content-type']||''))return page(res,403,'Invalid request','<p>The document form encoding was not accepted.</p><a href="/admin/documents">Return</a>')
      let raw='',size=0
      for await(const chunk of req){size+=chunk.length;if(size>512)return page(res,413,'Request too large','');raw+=chunk.toString('utf8')}
      const f=new URLSearchParams(raw),keys=[...f.keys()]
@@ -147,7 +149,7 @@ function createProbe(cfg,{fetchImpl=fetch,now=Date.now,membershipCheck=null,oper
     const data=await documentWorkspace(identity,{action:'list'})
     if(record.exp<=now()||sessions.get(key)!==record)return denied()
     record.documentCsrf=rand()
-    return page(res,data&&!data.unavailable?200:503,'Secure document workspace — development',renderWorkspace(data,record.documentCsrf))
+    return page(res,data&&!data.unavailable?200:503,'Secure document workspace — development',renderWorkspace(data,record.documentCsrf),null,true)
    }
    if(view==='roles'){
     let result=null
@@ -190,7 +192,7 @@ function createProbe(cfg,{fetchImpl=fetch,now=Date.now,membershipCheck=null,oper
      try{const result=await registryCheck(identity,command);if(result?.updated!==true)return page(res,403,'Registry change denied','<a href="/admin/registry">Reload registry</a>');log('synthetic_registry_change_verified');return redirect(res,'/admin/registry')}
      catch{log('synthetic_registry_change_rejected');return page(res,409,'Registry change not accepted','<p>Check registration status, existing primary designation, or active lot. Refresh before retrying.</p><a href="/admin/registry">Reload registry</a>')}
     }
-    try{const data=await registryCheck(identity);if(!data||record.exp<=now()||sessions.get(key)!==record)return denied();record.csrf=rand();return page(res,200,'Resident and lot administration',renderRegistry(data,record.csrf,!!databaseInfo))}
+    try{const data=await registryCheck(identity);if(!data||record.exp<=now()||sessions.get(key)!==record)return denied();record.csrf=rand();return page(res,200,'Resident and lot administration',renderRegistry(data,record.csrf,!!databaseInfo),null,true)}
     catch{return page(res,503,'Registry unavailable','<a href="/session">Return</a>')}
    }
    if(view==='operations'||view==='dashboard'){
@@ -200,11 +202,11 @@ function createProbe(cfg,{fetchImpl=fetch,now=Date.now,membershipCheck=null,oper
     if(!validSummary(summary)){log('operations_denied');return page(res,403,'Development data denied','<p>No operational data was returned.</p><a href="/session">Return</a>')}
     log('synthetic_operations_read_verified')
     if(view==='dashboard'){
-     headers(res);res.writeHead(200);return res.end(renderDashboard(summary,{adminEnabled:!!databaseInfo}))
+     headers(res,{sameOriginForms:true});res.writeHead(200);return res.end(renderDashboard(summary,{adminEnabled:!!databaseInfo}))
     }
     return page(res,200,'Test HOA operational summary','<p>Synthetic development records only.</p><p>Total active lots: '+summary.totalLots+'</p><p>Contacted lots: '+summary.contactedLots+'</p><p>Not contacted: '+summary.notContactedLots+'</p><a href="/session">Return to session</a>')
    }
-   return page(res,200,'Development session active','<p>Test identity and active test HOA membership verified. Access to the other test HOA remains denied.</p><p>No real HOA data or AI are available. This short session expires automatically.</p><a href="/session">Recheck session</a> '+(operationsCheck?'<a href="/dashboard">Open development dashboard</a> <a href="/session/operations">View test HOA summary</a> ':'')+(databaseInfo?'<a href="/admin">Administration Center</a> ':'')+(registryCheck?'<a href="/admin/registry">Manage test residents and lots</a> ':'')+(reviewCheck?'<a href="/admin/review">Test secure review API</a> ':'')+(storageCheck?'<a href="/admin/storage">View private storage test</a> ':'')+(roleCheck?'<a href="/admin/roles">Test roles and permissions</a> ':'')+(documentWorkspace?'<a href="/admin/documents">Secure document workspace</a> ':'')+'<form method="post" action="/session/logout" style="display:inline"><button>Sign out</button></form>')
+   return page(res,200,'Development session active','<p>Test identity and active test HOA membership verified. Access to the other test HOA remains denied.</p><p>No real HOA data or AI are available. This short session expires automatically.</p><a href="/session">Recheck session</a> '+(operationsCheck?'<a href="/dashboard">Open development dashboard</a> <a href="/session/operations">View test HOA summary</a> ':'')+(databaseInfo?'<a href="/admin">Administration Center</a> ':'')+(registryCheck?'<a href="/admin/registry">Manage test residents and lots</a> ':'')+(reviewCheck?'<a href="/admin/review">Test secure review API</a> ':'')+(storageCheck?'<a href="/admin/storage">View private storage test</a> ':'')+(roleCheck?'<a href="/admin/roles">Test roles and permissions</a> ':'')+(documentWorkspace?'<a href="/admin/documents">Secure document workspace</a> ':'')+'<form method="post" action="/session/logout" style="display:inline"><button>Sign out</button></form>',null,true)
   }catch{void revokeSession(key,record);return denied()}
   finally{record.busy=false}
  }
