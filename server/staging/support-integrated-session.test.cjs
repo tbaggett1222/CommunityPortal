@@ -8,10 +8,20 @@ const cfg=config({PORTAL_SUPPORT_DEV_ONLY:'yes',PORTAL_SUPPORT_GENERATION_ENABLE
  PORTAL_SUPPORT_TOKEN_ISSUER:issuer,PORTAL_SUPPORT_INTROSPECTION_URL:issuer+'/oauth/v2/introspect',PORTAL_SUPPORT_ALLOWED_ORIGIN:origin,
  PORTAL_SUPPORT_TOKEN_AUDIENCE:'1001',PORTAL_SUPPORT_INTROSPECTION_CLIENT_ID:'1002',PORTAL_SUPPORT_TOKEN_CLIENT_ID:'1003',
  PORTAL_SUPPORT_EXPECTED_TEST_SUBJECT:'1004',PORTAL_SUPPORT_INTROSPECTION_SECRET:'fake-test-only',PORTAL_SUPPORT_SESSION_TEST:'yes',PORTAL_SUPPORT_MEMBERSHIP_PROBE:'yes'})
-test('integrated review route denies unauthenticated requests, checks CSRF and role, and starts once',async()=>{
+for(const persistence of [false,true])test('integrated review route denies unauthenticated requests, checks CSRF and role, and starts once (persistence '+persistence+')',async()=>{
  let challenge,allowed=true,available=true,calls=0,time=Date.now(),pipelineCalls=0,roleAllowed=true
- const documentWorkspace=async(identity,command)=>{pipelineCalls++;assert.equal(command.action,'pipeline');assert.equal(command.mode,'single');return {syntheticOnly:true,mode:command.mode,review:{summary:'Fictional verified draft',rows:[]}}}
+ let persisted=null
+ const documentWorkspace=async(identity,command)=>{
+  if(command.action==='pipeline-status'){
+   assert.equal(persistence,true)
+   return {states:{single:persisted?{state:'verified',result:persisted}:{state:'ready'},comparison:{state:'ready'}}}
+  }
+  pipelineCalls++;assert.equal(command.action,'pipeline');assert.equal(command.mode,'single')
+  persisted={syntheticOnly:true,mode:command.mode,review:{summary:'Fictional verified draft',rows:[]}}
+  return persisted
+ }
  documentWorkspace.pipelineEnabled=true
+ documentWorkspace.pipelinePersistence=persistence
  const json=v=>new Response(JSON.stringify(v),{headers:{'Content-Type':'application/json'}})
  const server=createBootstrapHost(createProbe(cfg,{now:()=>time,logger:()=>{},membershipCheck:async()=>allowed,documentWorkspace,
   roleCheck:async identity=>{
@@ -60,6 +70,9 @@ test('integrated review route denies unauthenticated requests, checks CSRF and r
   assert.equal((await request('/admin/document-intelligence','POST',cookie,data)).status,403)
   const result=await request('/admin/document-intelligence','GET',cookie)
   assert.match(result.body,/Fictional verified draft/)
+  assert.equal(pipelineCalls,1)
+  const reopened=await request('/admin/document-intelligence','GET',cookie)
+  assert.match(reopened.body,/Fictional verified draft/)
   assert.equal(pipelineCalls,1)
   allowed=false
   assert.equal((await request('/admin/document-intelligence','GET',cookie)).status,401)
