@@ -121,8 +121,20 @@ function createProbe(cfg,{fetchImpl=fetch,now=Date.now,membershipCheck=null,oper
     return page(res,ok?200:503,'Secure review API — development',ok?'<p><strong>Database connection verified.</strong> The restricted review queue accepted a synthetic job, rejected a duplicate, isolated the other tenant and completed the job. All test changes were rolled back. No document data or AI calls were used.</p><p>Document storage, provider execution and publication are not enabled.</p><a href="/admin/review">Retest secure queue</a> <a href="/api/covenant-review/status">View API result</a> <a href="/session">Return</a>':'<p>Review connection unavailable. No AI or document operation was performed.</p><a href="/session">Return</a>')
    }
 
-   if(view==='documents'||view==='documents-write'||view==='documents-file'){
+   if(view==='documents'||view==='documents-write'||view==='documents-upload'||view==='documents-file'){
     const {renderWorkspace}=require('./support-document-workspace.cjs')
+    if(view==='documents-upload'){
+     if(record.exp<=now()+30000)return page(res,401,'Session expiring','<p>Sign in again before uploading a test PDF.</p><a href="/">Return</a>')
+     if(req.headers.origin!==cfg.origin)return page(res,403,'Invalid request','<a href="/admin/documents">Return</a>')
+     const {readFixtureUpload}=require('./support-document-upload.cjs')
+     let form
+     try{form=await readFixtureUpload(req)}catch{return page(res,400,'Test upload rejected','<p>Only the exact downloaded synthetic PDF is accepted. No attachment was stored.</p><a href="/admin/documents">Return</a>')}
+     if(!equal(form.csrf,record.documentCsrf)||record.exp<=now()+30000||sessions.get(key)!==record)return page(res,403,'Invalid or expired form','<a href="/admin/documents">Return</a>')
+     record.documentCsrf=null
+     const result=await documentWorkspace(identity,{action:'upload',category:form.category,bytes:form.bytes})
+     if(record.exp<=now()||sessions.get(key)!==record)return denied()
+     return result?.created===true?redirect(res,'/admin/documents'):page(res,503,'Test upload unavailable',renderWorkspace(result,null))
+    }
     if(view==='documents-write'){
      if(record.exp<=now()+30000)return page(res,401,'Session expiring','<p>Sign in again before creating a synthetic document.</p><a href="/">Return</a>')
      if(req.headers.origin!==cfg.origin)return page(res,403,'Invalid request','<p>The form origin was not verified. Reload the secure document workspace.</p><a href="/admin/documents">Return</a>')
@@ -137,7 +149,7 @@ function createProbe(cfg,{fetchImpl=fetch,now=Date.now,membershipCheck=null,oper
      return result?.created===true?redirect(res,'/admin/documents'):page(res,503,'Fixture unavailable',renderWorkspace(result,null))
     }
     if(view==='documents-file'){
-     const match=req.url.match(/^\/admin\/documents\/file\/(synthetic-doc-[a-f0-9-]{36})\/([a-f0-9-]{36})(\?download=1)?$/)
+     const match=req.url.match(/^\/admin\/documents\/file\/(synthetic-doc-(?:upload-|scan-)?[a-f0-9-]{36})\/([a-f0-9-]{36})(\?download=1)?$/)
      if(!match)return page(res,404,'File unavailable','')
      const result=await documentWorkspace(identity,{action:'open',id:match[1],versionId:match[2]})
      if(record.exp<=now()||sessions.get(key)!==record)return denied()
@@ -236,6 +248,7 @@ function createProbe(cfg,{fetchImpl=fetch,now=Date.now,membershipCheck=null,oper
   if(sessionEnabled&&req.method==='GET'&&req.url==='/session')return sessionPage(req,res)
   if(sessionEnabled&&typeof documentWorkspace==='function'&&req.url==='/admin/documents'&&req.method==='GET')return sessionPage(req,res,'documents')
   if(sessionEnabled&&typeof documentWorkspace==='function'&&req.url==='/admin/documents'&&req.method==='POST')return sessionPage(req,res,'documents-write')
+  if(sessionEnabled&&typeof documentWorkspace==='function'&&req.url==='/admin/documents/upload'&&req.method==='POST')return sessionPage(req,res,'documents-upload')
   if(sessionEnabled&&typeof documentWorkspace==='function'&&req.method==='GET'&&req.url.startsWith('/admin/documents/file/'))return sessionPage(req,res,'documents-file')
   if(sessionEnabled&&typeof roleCheck==='function'&&req.method==='GET'&&req.url==='/admin/roles')return sessionPage(req,res,'roles')
   if(sessionEnabled&&typeof storageCheck==='function'&&req.method==='GET'&&req.url==='/admin/storage')return sessionPage(req,res,'storage')
