@@ -7,16 +7,56 @@ const tenantId='communityportal-dev-test'
 const extraction=selected=>({syntheticOnly:true,documents:selected.map(f=>({id:f.id,sha256:f.sha256,page:1,lines:f.lines,scan:'clean'}))})
 function review(sources){return {summary:'Fictional draft',rows:['Amendments','Leasing','Architectural review'].map((topic,i)=>({topic,sources:sources.map(s=>({id:s.id,page:1,quote:s.lines[i+1]})),summary:'Review source',risk:'medium',riskOfInaction:'Potential ambiguity',recommendedAction:'Review with counsel'}))}}
 function setup({alter=false,deny=false,corrupt=false}={}){
- const rows=new Map(),objects=new Map(),calls={render:0,claude:0}
- const catalog={tenantId,async reserve(m){const versionId=randomUUID(),r={...m,tenantId,versionId,state:'upload_pending'};rows.set(versionId,r);return r},async markStored(id,v){const r=rows.get(v);r.state='scan_pending';return r},async get(id,v){return rows.get(v)},async recordScan(id,v,state){const r=rows.get(v);r.state=state;return r}}
- const storage={async putImmutable({key,body}){objects.set(key,Buffer.from(body))},async openObject({key}){const body=Buffer.from(objects.get(key));if(alter)body[10]^=1;return [body]}}
+ const rows=new Map(),objects=new Map(),calls={render:0,claude:0,uploads:0,reserves:0,scanUpdates:0}
+ const catalog={tenantId,async reserve(m){calls.reserves++;const versionId=randomUUID(),r={...m,tenantId,versionId,state:'upload_pending'};rows.set(versionId,r);return r},async markStored(id,v){const r=rows.get(v);r.state='scan_pending';return r},async get(id,v){return rows.get(v)},async recordScan(id,v,state){calls.scanUpdates++;const r=rows.get(v);r.state=state;return r}}
+ const storage={async putImmutable({key,body}){calls.uploads++;objects.set(key,Buffer.from(body))},async openObject({key}){const body=Buffer.from(objects.get(key));if(alter)body[10]^=1;return [body]}}
  const run=createIntegratedReview({render:async selected=>{calls.render++;for(const f of selected){const p=spawnSync('pdftotext',['-layout','-','-'],{input:Buffer.from(f.pdf,'base64'),encoding:'utf8'});assert.equal(p.status,0);assert.deepEqual(p.stdout.split(/\r?\n/).map(s=>s.trim()).filter(Boolean),f.lines)}const r=extraction(selected);if(corrupt)r.documents[0].sha256='0'.repeat(64);return r},claude:async sources=>{calls.claude++;return review(sources)}})
- return {rows,calls,run:mode=>run({identity:{tenantId,actor:{id:'synthetic'},expiresAt:Date.now()+600000},catalog,storage,authorize:async()=>!deny,count:async()=>rows.size,mode})}
+ return {rows,objects,calls,run:(mode,reuse=null)=>run({identity:{tenantId,actor:{id:'synthetic'},expiresAt:Date.now()+600000},catalog,storage,authorize:async()=>!deny,count:async()=>{if(reuse)throw Error('Reuse must not count capacity');return rows.size},mode,reuse})}
 }
 for(const mode of ['single','comparison'])test(mode+' stores retrieves scans and reviews correct source set',async()=>{
  const x=setup(),r=await x.run(mode)
  assert.equal(r.documents.length,mode==='single'?1:2);assert.equal(r.review.rows[0].sources.length,r.documents.length)
  assert.equal(x.calls.claude,1);assert.equal(x.calls.render,1);assert.ok([...x.rows.values()].every(r=>r.state==='clean'))
+})
+test('reuse existing clean immutable versions for both modes at capacity; no catalog updates or uploads',async()=>{
+ const x=setup(),seed=await x.run('comparison')
+ const before={...x.calls}
+ const reuse=async f=>[...x.rows.values()].find(row=>row.sha256===f.sha256)
+ for(const mode of ['single','comparison']){
+  const r=await x.run(mode,reuse)
+  assert.deepEqual(r.documents,seed.documents.slice(0,mode==='single'?1:2))
+ }
+ assert.equal(x.calls.uploads,before.uploads);assert.equal(x.calls.reserves,before.reserves);assert.equal(x.calls.scanUpdates,before.scanUpdates)
+ assert.equal(x.calls.render,before.render+2);assert.equal(x.calls.claude,before.claude+2)
+})
+test('reuse rejects missing, pending, wrong-tenant, wrong-title or altered stored bytes before paid provider calls',async()=>{
+ for(const invalid of ['missing','pending','tenant','title','bytes']){
+  const x=setup();await x.run('comparison')
+  const before={...x.calls}
+  if(invalid==='bytes')for(const bytes of x.objects.values())bytes[10]^=1
+  const reuse=async f=>{
+   const row=[...x.rows.values()].find(r=>r.sha256===f.sha256)
+   if(invalid==='missing')return null
+   if(invalid==='pending')return {...row,state:'scan_pending'}
+   if(invalid==='tenant')return {...row,tenantId:'other'}
+   if(invalid==='title')return {...row,title:'Other title'}
+   return row
+  }
+  await assert.rejects(x.run('comparison',reuse),/PIPELINE_FAILED/)
+  assert.deepEqual(x.calls,before)
+ }
+})
+test('reuse rechecks storage after Render and suppresses Claude on a changed version',async()=>{
+ const x=setup();await x.run('single')
+ const before={...x.calls},row=[...x.rows.values()][0]
+ let reads=0
+ const reuse=async()=>row
+ // A clean row becomes unavailable during extraction. Catalog lookup checks the latest state.
+ const runner=createIntegratedReview({render:async selected=>{row.state='rejected';return extraction(selected)},claude:async()=>{assert.fail('Claude must not run')}})
+ const catalog={tenantId,get:async()=>row,recordScan:async()=>assert.fail('No catalog writes')}
+ await assert.rejects(runner({identity:{tenantId,actor:{id:'synthetic'},expiresAt:Date.now()+600000},catalog,storage:{openObject:async()=>{reads++;return [...x.objects.values()]}},authorize:async()=>true,count:async()=>assert.fail('No quota count'),mode:'single',reuse}),/PIPELINE_FAILED/)
+ assert.equal(reads,1)
+ assert.deepEqual(x.calls,before)
 })
 test('denied scope, tampered storage or invalid remote evidence never invokes Claude',async()=>{
  for(const options of [{deny:true},{alter:true},{corrupt:true}]){const x=setup(options);await assert.rejects(x.run('single'));assert.equal(x.calls.claude,0);assert.ok([...x.rows.values()].every(r=>r.state!=='clean'))}
