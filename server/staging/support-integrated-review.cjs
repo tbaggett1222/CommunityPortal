@@ -126,17 +126,17 @@ function fromEnv(env){
  if(env.PORTAL_SUPPORT_DEV_ONLY!=='yes'||env.PORTAL_DB_ENV!=='development'||env.PORTAL_SUPPORT_GENERATION_ENABLED!=='no'||env.PORTAL_SUPPORT_SESSION_TEST!=='yes'||env.PORTAL_SUPPORT_MEMBERSHIP_PROBE!=='yes'||env.PORTAL_SUPPORT_ROLE_CHECK!=='yes'||env.PORTAL_SUPPORT_DOCUMENT_WORKSPACE!=='yes')throw Error('PIPELINE_CONFIG')
  return createIntegratedReview({render:createRenderClient(env.PORTAL_SUPPORT_RENDER_WORKFLOW_KEY),claude:createClaudeClient(env.ANTHROPIC_API_KEY)})
 }
-function renderPipeline(states,csrf){
+function renderPipeline(states,csrf,persistent=false){
  const status={ready:'Ready to test',running:'Processing',failed:'Review unavailable',verified:'Verified fictional draft — not published.'}
  const riskStyle=r=>['low','medium','high','unknown'].includes(r)?r:'unknown'
- let html='<p class="review-notice">Development only. These tests store one or two server-generated fictional covenants, scan their retrieved versions in Render, and submit verified text to Claude. Render retains fictional inputs and outputs. No real HOA files, automatic analysis, retries or publication. Each mode can be run once per web-service process; Render and Claude usage may incur costs.</p>'
+ let html='<p class="review-notice">Development only. These tests store one or two server-generated fictional covenants, scan their retrieved versions in Render, and submit verified text to Claude. Render retains fictional inputs and outputs. No real HOA files, automatic analysis, retries or publication. '+(persistent?'Saved fixture revisions are reused; an interrupted review is not retried automatically.':'Each mode can be run once per web-service process.')+' Render and Claude usage may incur costs.</p>'
  html+='<nav class="review-nav" aria-label="Document review navigation"><a href="#single-review">Single CC&amp;R assessment</a><a href="#comparison-review">Multiple CC&amp;R comparison</a><a class="review-secondary" href="/admin/document-intelligence">Recheck status</a><a class="review-secondary" href="/admin/documents">Return to document workspace</a></nav>'
  const busy=Object.values(states).some(s=>s.state==='running')
  for(const mode of Object.keys(modes)){
   const s=states[mode],title=mode==='single'?'Single CC&amp;R assessment':'Multiple CC&amp;R comparison'
   html+='<section class="review-mode" id="'+mode+'-review" aria-labelledby="'+mode+'-heading"><header class="review-mode-header"><h2 id="'+mode+'-heading">'+title+'</h2><span class="review-status review-'+e(s.state)+'">'+e(status[s.state]||status.failed)+'</span></header>'
   if(s.state==='ready')html+='<p>Use the server-owned fictional '+(mode==='single'?'covenant to assess its provisions.':'covenants to evaluate their differences and similarities.')+'</p><form method="post" action="/admin/document-intelligence"><input type="hidden" name="csrf" value="'+e(csrf)+'"><input type="hidden" name="mode" value="'+mode+'"><button'+(busy?' disabled':'')+'>Run '+e(mode)+' fictional review</button></form>'
-  else if(s.state==='running')html+='<p role="status">Running. Recheck this page; do not retry.</p>'
+  else if(s.state==='running')html+='<p role="status">'+(persistent?'Processing or interrupted. Recheck this page; do not retry.':'Running. Recheck this page; do not retry.')+'</p>'
   else if(s.state==='failed')html+='<p role="status">'+e(failureMessages[s.code]||failureMessages.workspace)+' Pending files remain quarantined. No automatic retry or publication.</p>'
   else if(s.state==='verified'){
    html+='<div class="review-summary"><h3>Summary</h3><p>'+e(s.result.review.summary)+'</p></div><div class="review-findings">'

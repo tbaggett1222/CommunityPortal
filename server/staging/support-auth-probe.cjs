@@ -64,6 +64,7 @@ function createProbe(cfg,{fetchImpl=fetch,now=Date.now,membershipCheck=null,oper
  const log=code=>{try{logger(code)}catch{}}
  const tx=new Map(),results=new Map(),sessions=new Map()
  const pipelineStates={single:{state:'ready'},comparison:{state:'ready'}}
+ let localPipelineRunning=false
  const sessionEnabled=cfg.sessionTest===true&&typeof membershipCheck==='function'
  const digest=value=>createHash('sha256').update(value).digest('hex')
  const verify=makeVerifier(cfg,fetchImpl,now,log)
@@ -112,6 +113,12 @@ function createProbe(cfg,{fetchImpl=fetch,now=Date.now,membershipCheck=null,oper
     const roles=typeof roleCheck==='function'?await roleCheck(identity):null
     if(!documentWorkspace?.pipelineEnabled||!validRoleCheck(roles)||!roles.capabilities.some(x=>x.action==='permissions.configure'&&x.configured))return page(res,403,'Test access denied','<a href="/session">Return</a>')
     if(record.exp<=now()||sessions.get(key)!==record)return denied()
+    if(documentWorkspace.pipelinePersistence&&!localPipelineRunning){
+     const saved=await documentWorkspace({...identity,expiresAt:Math.min(identity.expiresAt,record.exp)},{action:'pipeline-status'})
+     if(!saved?.states||!['single','comparison'].every(m=>['ready','running','failed','verified'].includes(saved.states[m]?.state)))return page(res,503,'Saved reviews unavailable','<p>No new analysis was started. Check the development review database.</p><a href="/session">Return</a>')
+     if(record.exp<=now()||sessions.get(key)!==record)return denied()
+     for(const m of ['single','comparison'])pipelineStates[m]=saved.states[m]
+    }
     if(view==='document-intelligence-run'){
      if(record.exp<=now()+180000||req.headers.origin!==cfg.origin||!/^application\/x-www-form-urlencoded(?:;.*)?$/i.test(req.headers['content-type']||''))return page(res,403,'Invalid or expiring session','<p>Sign in again before starting the review.</p><a href="/session">Return</a>')
      let raw='',size=0
@@ -121,14 +128,15 @@ function createProbe(cfg,{fetchImpl=fetch,now=Date.now,membershipCheck=null,oper
      record.pipelineCsrf=null
      if(pipelineStates[mode].state!=='ready'||Object.values(pipelineStates).some(s=>s.state==='running'))return redirect(res,'/admin/document-intelligence')
      pipelineStates[mode]={state:'running'}
+     localPipelineRunning=true
      // One explicit paid request per mode; release HTTP while work runs.
      Promise.resolve().then(()=>documentWorkspace({...identity,expiresAt:Math.min(identity.expiresAt,record.exp)},{action:'pipeline',mode})).then(result=>{
       pipelineStates[mode]=result?.syntheticOnly===true&&result.mode===mode?{state:'verified',result}:{state:'failed',code:result?.pipelineStage}
-     }).catch(()=>{pipelineStates[mode]={state:'failed'}})
+     }).catch(()=>{pipelineStates[mode]={state:'failed'}}).finally(()=>{localPipelineRunning=false})
      return redirect(res,'/admin/document-intelligence')
     }
     record.pipelineCsrf=rand()
-    return page(res,200,'Integrated document intelligence — development',renderPipeline(pipelineStates,record.pipelineCsrf),null,true,'review')
+    return page(res,200,'Integrated document intelligence — development',renderPipeline(pipelineStates,record.pipelineCsrf,documentWorkspace.pipelinePersistence),null,true,'review')
    }
    if(view==='claude-test'||view==='claude-test-run'){
     const {validRoleCheck}=require('./support-role-check.cjs')

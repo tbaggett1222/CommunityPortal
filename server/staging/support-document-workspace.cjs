@@ -123,6 +123,7 @@ function createDocumentWorkspace(env,{load=()=>({...require('@aws-sdk/client-s3'
  const malwareScan=scanSocket?require('./support-clamd.cjs').createClamdScan({socketPath:scanSocket}):null
  const storage=createPrivateS3Store({client:boundedClient,bucket:'uploads',PutObjectCommand,GetObjectCommand})
  let busy=false,pipeline=null
+ const persistent=env.PORTAL_SUPPORT_DOCUMENT_REVIEW_PERSISTENCE==='yes'
  try{pipeline=require('./support-integrated-review.cjs').fromEnv(env)}catch{logger('pipeline_configuration_rejected')}
  const workspace=async(verified,command)=>{
   if(verified?.issuer!==env.PORTAL_SUPPORT_TOKEN_ISSUER||verified?.subject!==env.PORTAL_SUPPORT_EXPECTED_TEST_SUBJECT||!Number.isSafeInteger(verified.expiresAt)||verified.expiresAt<=now()||busy)return null
@@ -158,6 +159,31 @@ function createDocumentWorkspace(env,{load=()=>({...require('@aws-sdk/client-s3'
     }catch(e){try{await c.query('ROLLBACK')}catch{}throw e}finally{c.release()}
    }
    stage='authorization'
+   let drafts=null
+   if(persistent&&['pipeline','pipeline-status'].includes(command?.action)){
+    if(!pipeline)return failed('workspace')
+    const r=await docPool.query(`SELECT relrowsecurity,relforcerowsecurity,pg_get_userbyid(relowner) AS owner,
+     has_table_privilege(current_user,oid,'SELECT') AS readable,
+     has_table_privilege(current_user,oid,'INSERT') AS insertable,
+     has_column_privilege(current_user,oid,'state','UPDATE') AS can_update,
+     has_table_privilege(current_user,oid,'DELETE,TRUNCATE,REFERENCES,TRIGGER') AS excessive
+     FROM pg_class WHERE oid='public.communityportal_dev_review_drafts'::regclass`)
+    const v=r.rows[0]
+    if(r.rows.length!==1||v.owner===ROLE||!v.relrowsecurity||!v.relforcerowsecurity||!v.readable||!v.insertable||!v.can_update||v.excessive!==false)return failed('workspace')
+    drafts=require('./support-review-drafts.cjs').createDraftStore({pool:docPool,identity,authorize:access.authorize,now})
+    if(command.action==='pipeline-status'){
+     const states={}
+     for(const mode of ['single','comparison']){
+      const state=await drafts.read(mode)
+      if(state.state==='verified')for(const d of state.result.documents){
+       const row=await original.getCleanCovenant(d.id,d.versionId)
+       if(row.sha256!==d.sha256||row.title!==d.title)throw Error('Stored draft source unavailable')
+      }
+      states[mode]=state
+     }
+     return {states}
+    }
+   }
    if(command?.action==='pipeline'){
     if(!pipeline)return failed('workspace')
     const count=async()=>{
@@ -167,8 +193,17 @@ function createDocumentWorkspace(env,{load=()=>({...require('@aws-sdk/client-s3'
       await c.query('COMMIT');if(!Number.isSafeInteger(r.rows[0]?.n))throw Error('Invalid count');return r.rows[0].n
      }catch(error){try{await c.query('ROLLBACK')}catch{}throw error}finally{c.release()}
     }
-    try{return await pipeline({identity,catalog,storage:trackedStorage,authorize:access.authorize,count,mode:command.mode})}
-    catch(error){const code=['authorization','storage','render','scan','claude','limit'].includes(error?.pipelineStage)?error.pipelineStage:'workspace';try{logger('pipeline_failed_'+code)}catch{}return {unavailable:'workspace',pipelineStage:code}}
+    let claim=null
+    try{
+     if(drafts){
+      claim=await drafts.claim(command.mode)
+      if(!claim)return {unavailable:'workspace',pipelineStage:'workspace'}
+     }
+     const result=await pipeline({identity,catalog,storage:trackedStorage,authorize:access.authorize,count,mode:command.mode})
+     if(drafts)await drafts.finish(command.mode,claim,result)
+     return result
+    }
+    catch(error){if(drafts&&claim)try{await drafts.finish(command.mode,claim,null)}catch{}const code=['authorization','storage','render','scan','claude','limit'].includes(error?.pipelineStage)?error.pipelineStage:'workspace';try{logger('pipeline_failed_'+code)}catch{}return {unavailable:'workspace',pipelineStage:code}}
    }
    return await createFixtureWorkspace({authorize:track('authorization',access.authorize),catalog,storage:trackedStorage,list,malwareScan:malwareScan?track('scanner',malwareScan):null,now})(identity,command)
   }catch(error){return failed(failureCode(stage,error))}finally{
@@ -176,6 +211,7 @@ function createDocumentWorkspace(env,{load=()=>({...require('@aws-sdk/client-s3'
   }
  }
  workspace.pipelineEnabled=!!pipeline
+ workspace.pipelinePersistence=persistent
  return workspace
 }
 function renderWorkspace(data,csrf){
