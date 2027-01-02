@@ -38,14 +38,14 @@ function headers(res,{sameOriginForms=false}={}){
  res.setHeader('X-Frame-Options','DENY')
  res.setHeader('Content-Security-Policy',"default-src 'none'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'; style-src 'unsafe-inline'")
 }
-function page(res,status,title,body,loginIssuer=null,sameOriginForms=false){
+function page(res,status,title,body,loginIssuer=null,sameOriginForms=false,layout='default'){
  headers(res,{sameOriginForms})
  if(loginIssuer){
   res.setHeader('Referrer-Policy','same-origin')
   res.setHeader('Content-Security-Policy',"default-src 'none'; form-action 'self' "+loginIssuer+"; base-uri 'none'; frame-ancestors 'none'; style-src 'unsafe-inline'")
  }
  res.writeHead(status)
- res.end('<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>'+title+'</title><style>body{margin:0;background:#f5f2eb;color:#173528;font:16px system-ui}main{max-width:580px;margin:12vh auto;padding:32px;background:#fff;border:1px solid #d5d9d5;border-radius:14px}h1{font:700 30px Georgia,serif}button,a{color:#fff;background:#173528;padding:12px 18px;border:0;border-radius:8px;display:inline-block;text-decoration:none;font:inherit;cursor:pointer}p{line-height:1.5}</style><main><h1>'+title+'</h1>'+body+'</main></html>')
+ res.end('<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>'+title+'</title><style>body{margin:0;background:#f5f2eb;color:#173528;font:16px system-ui}main{max-width:580px;margin:12vh auto;padding:32px;background:#fff;border:1px solid #d5d9d5;border-radius:14px}h1{font:700 30px Georgia,serif}button,a{color:#fff;background:#173528;padding:12px 18px;border:0;border-radius:8px;display:inline-block;text-decoration:none;font:inherit;cursor:pointer}p{line-height:1.5}.review-layout{max-width:1180px;margin:32px auto;padding:clamp(16px,3vw,32px);box-sizing:border-box}.review-layout h1{margin:0 0 16px}.review-notice{padding:14px 16px;background:#f5f2eb;border:1px solid #d5d9d5;border-radius:8px}.review-nav{display:flex;flex-wrap:wrap;gap:8px;margin:16px 0}.review-layout .review-secondary{background:#fff;color:#173528;border:1px solid #708477}.review-mode{border:1px solid #d5d9d5;border-radius:12px;padding:clamp(12px,2vw,22px);margin:20px 0;scroll-margin-top:16px}.review-mode-header,.review-finding header{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px}.review-mode h2,.review-finding h3,.review-summary h3{margin:0;font-size:1.25rem}.review-status,.review-risk{border-radius:6px;padding:5px 9px;font-size:13px;font-weight:700;background:#f5f2eb;color:#173528}.review-verified,.review-risk-low{background:#e1f2e7;color:#155633}.review-failed,.review-risk-high{background:#fce4e3;color:#92241c}.review-running,.review-risk-medium{background:#fff0d8;color:#784400}.review-summary{margin:16px 0;padding:16px;background:#f5f2eb;border-radius:8px}.review-summary p,.review-finding p{margin:6px 0 0;overflow-wrap:anywhere}.review-findings{display:grid;gap:14px}.review-finding{border:1px solid #d5d9d5;border-radius:8px;padding:16px;min-width:0}.review-finding h4{margin:14px 0 6px;font-size:14px}.review-sources,.review-assessment{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr));gap:12px}.review-sources blockquote{margin:0;padding:12px;border-left:3px solid #708477;background:#f5f2eb;min-width:0;overflow-wrap:anywhere}.review-assessment section{min-width:0}.review-layout button:disabled{opacity:.55;cursor:not-allowed}.review-layout a:focus-visible,.review-layout button:focus-visible{outline:3px solid #995e14;outline-offset:2px}@media(max-width:600px){.review-layout{margin:0;border:0;border-radius:0;max-width:100%;padding:14px}.review-layout h1{font-size:25px}.review-nav a{flex:1 1 auto;text-align:center}.review-mode,.review-finding{padding:12px}.review-mode h2{font-size:19px}}</style><main'+(layout==='review'?' class="review-layout"':'')+'><h1>'+title+'</h1>'+body+'</main></html>')
 }
 function redirect(res,target){headers(res);res.writeHead(303,{Location:target});res.end()}
 function makeVerifier(cfg,fetchImpl,now,log){
@@ -128,7 +128,7 @@ function createProbe(cfg,{fetchImpl=fetch,now=Date.now,membershipCheck=null,oper
      return redirect(res,'/admin/document-intelligence')
     }
     record.pipelineCsrf=rand()
-    return page(res,200,'Integrated document intelligence — development',renderPipeline(pipelineStates,record.pipelineCsrf),null,true)
+    return page(res,200,'Integrated document intelligence — development',renderPipeline(pipelineStates,record.pipelineCsrf),null,true,'review')
    }
    if(view==='claude-test'||view==='claude-test-run'){
     const {validRoleCheck}=require('./support-role-check.cjs')
